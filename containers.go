@@ -571,8 +571,17 @@ type composeEnvDoc struct {
 
 // composeVarPattern matches a $VAR or ${VAR} reference anywhere inside
 // a string value -- doesn't need to capture the referenced name, only
-// detect that substitution happened at all.
-var composeVarPattern = regexp.MustCompile(`\$\{[A-Za-z_][A-Za-z0-9_]*\}|\$[A-Za-z_][A-Za-z0-9_]*`)
+// detect that substitution happened at all. The braced form is a name
+// followed by "}" or by one of Compose's modifier operators (":-", "-",
+// ":?", "?", ":+", "+"): ${VAR:?VAR must be set} is the usual way to
+// require a secret, and a pattern that only knew ${VAR} left exactly
+// those secrets shown in clear on the container's page.
+var composeVarPattern = regexp.MustCompile(`\$\{[A-Za-z_][A-Za-z0-9_]*[:?+}-]|\$[A-Za-z_][A-Za-z0-9_]*`)
+
+// composeVarName captures the variable name of the first reference in a
+// string, for the bare list form ("- ${VAR}", "- ${VAR:?msg}"), where the
+// whole item is the reference and the name has to come out clean.
+var composeVarName = regexp.MustCompile(`\$\{?([A-Za-z_][A-Za-z0-9_]*)`)
 
 // substitutedEnvKeys returns the set of environment variable names any
 // service in composeYAML sets via ${...}/$VAR substitution, across
@@ -607,7 +616,11 @@ func substitutedEnvKeys(composeYAML string) ([]string, error) {
 				} else if composeVarPattern.MatchString(s) {
 					// Bare "- ${VAR}" form: compose passes through the
 					// host/agent's own environment variable of that name.
-					set[strings.Trim(s, "${}")] = true
+					// The name is captured, not trimmed out of the string:
+					// "- ${VAR:?msg}" has more around it than braces.
+					if m := composeVarName.FindStringSubmatch(s); m != nil {
+						set[m[1]] = true
+					}
 				}
 			}
 		}

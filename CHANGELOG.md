@@ -2,6 +2,11 @@
 
 All notable changes to `wharf-server` are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions match the `vX.Y.Z` git tags that trigger a release build.
 
+## [0.22.2] - 2026-12-01
+
+### Fixed
+- **A secret set with `${VAR:?message}` was shown in clear** on a Git stack's container page, instead of masked. The controller masks a Git stack's environment variables by recognising the ones the compose file sets through a `${...}` or `$VAR` reference, and it only knew the plain `${VAR}` and `$VAR`. It missed every form with an operator after the name: `${VAR:?VAR must be set}` (the usual way to require a secret), `${VAR?msg}`, `${VAR:-default}`, `${VAR-default}`, `${VAR:+x}` and `${VAR+x}`. All of them are masked now. The list is recorded at each successful deploy, so **redeploy an affected stack** (**Deploy now**) for its values to be masked; until then the page still shows them. Nothing about the secret itself changed: it was only displayed.
+
 ## [0.22.1] - 2026-12-01
 
 ### Security
