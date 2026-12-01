@@ -2,12 +2,18 @@
 
 All notable changes to `wharf-server` are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions match the `vX.Y.Z` git tags that trigger a release build.
 
-[0.22.0] - 2026-11-19
+## [0.22.1] - 2026-12-01
+
+### Security
+- The image is built with Go 1.27.4 instead of 1.27.2. Go 1.27.4 carries twelve security fixes, one of them in the standard library the controller's HTTP server is built on: an HTTP/1 server crash caused by a race in `net/http`'s `MaxBytesReader` header handling. The other eleven concern the toolchain at build time, mostly around cgo. See the [Go 1.27.4 announcement](https://groups.google.com/g/golang-announce/c/iY8TY0wWgbM/m/KsU1KfWgAQAJ).
+- The image is built on Alpine 3.24.4 instead of 3.24.2, which brings the package security updates of 3.24.3 and 3.24.4. The openssh advisory of 3.24.4 concerns `openssh-server`, which the image does not install (it only ships the client, for `git`).
+
+## [0.22.0] - 2026-11-19
 
 ### Added
 - **Infisical as a secret provider.** A Git stack's `secrets.refs.yaml` can read from Infisical, the cloud service or a self-hosted instance: `ref+infisical://<project id>/<environment>[/<folder>]#/<secret name>`. A connection (**Settings → Secret providers → Infisical**) holds the site URL (and a CA certificate for a private CA) and, optionally, default credentials: a machine identity access token, or a Universal Auth client ID and secret, which the controller logs in with and renews by itself. **Test** logs in and asks Infisical for the identity's own details, without reading a secret. [Path rules](https://wharf.forgelab.me/guide/path-rules) apply to `<project id>/<environment>/<folder>`. Needs agent 0.5.0 or later, like the other providers.
 
-[0.21.0] - 2026-11-04
+## [0.21.0] - 2026-11-04
 
 ### Added
 - **Single-use enrollment token.** An admin can generate one on the Hosts page (**Generate an enrollment token**); it is valid for one hour, stored only as a hash, shown once inside the `docker run` command (`--enrollment-token`). An agent that presents a valid token is approved automatically, with no manual click; an invalid or already used token is refused (401). An agent the controller already knows ignores it. `WHARF_REQUIRE_ENROLLMENT_TOKEN=true` makes the token mandatory for any new agent.
@@ -18,7 +24,7 @@ All notable changes to `wharf-server` are documented here. Format loosely follow
 - **A host that is not approved can no longer use the agent channel.** Until now only the interface kept a pending host from being offered as a deployment target; the protocol itself accepted any pinned certificate. Commands, deployment results, decryption, secret references, backup reports and the tunnel now answer 403 until an admin approves the host.
 - **Pending enrollments expire and are capped.** A pending agent is removed after `WHARF_PENDING_TTL` (default 24h, `0` to keep them) and no more than `WHARF_MAX_PENDING` (default 50, `0` for no limit) can wait at once; beyond that, enrollment answers 429. An agent that is still running when its pending entry is removed enrolls again and appears as a new pending entry.
 
-[0.20.6] - 2026-10-13
+## [0.20.6] - 2026-10-13
 
 ### Security
 - The image is built with Go 1.27.2 instead of 1.27.1, which fixes three denial-of-service issues in the standard library (CVE-2026-78667 in `net/http`, CVE-2026-78669 in `net/http`'s HTTP/2 and CVE-2026-97031 in `crypto/tls`), and ships `pcre2` 10.49 (CVE-2026-103111, an out-of-bounds write).
@@ -26,62 +32,62 @@ All notable changes to `wharf-server` are documented here. Format loosely follow
 ### Changed
 - Updated the database driver `modernc.org/sqlite` (v1.59.0 → v1.60.1, with `modernc.org/libc` v1.75.7 → v1.77.1). SQLite itself stays at 3.53.4. A fault while reading the shared-memory file of a database in WAL mode no longer crashes the controller: the query fails and the connection stays usable. Binding the parameters of a statement is no longer quadratic.
 
-[0.20.5] - 2026-10-13
+## [0.20.5] - 2026-10-13
 
 ### Changed
 - Opening or downloading a file of more than 6 MiB from a volume's browser now ends with a clear message (`file too large to read here`) instead of a dropped connection, because the agent checks the size before reading the file. This needs the agent fix that comes with it (it also stops the agent's memory from growing until the host runs out): update the agents.
 
-[0.20.4] - 2026-10-07
+## [0.20.4] - 2026-10-07
 
 ### Changed
 - Checkboxes use the interface's colours instead of the browser's blue: a teal tick, a dash for a stack that is only partly ticked, a clearer hover and focus. The switches are unchanged.
 
-[0.20.3] - 2026-10-07
+## [0.20.3] - 2026-10-07
 
 ### Changed
 - The volume tree of a backup job no longer lists Compose's own labels (`com.docker.compose.config-hash` and the others under `com.docker.compose.`), which are bookkeeping, not something to choose volumes by. They still count for the stack of a volume.
 
-[0.20.2] - 2026-10-07
+## [0.20.2] - 2026-10-07
 
 ### Changed
 - Volume backups now need agent 0.9.1 or later, not 0.9.0. Agent 0.9.0 backs up volumes but does not report their labels, so the stacks and label rules of a job (0.20.1) selected nothing on it, and a job that mixed a stack with ticked volumes backed up only the ticked ones without saying so. A host on an older agent is now refused with a message that says to update it.
 
-[0.20.1] - 2026-10-07
+## [0.20.1] - 2026-10-07
 
 ### Added
 - **A backup job chooses its volumes in a tree.** The host's stacks are listed with their volumes (a stack is the Compose project of a volume): tick a stack to take all its volumes, now and later; tick volumes one by one; or add label rules (`wharf.backup` for any value, `wharf.backup=nightly` for one; a volume that matches any line is taken). Unticking a volume under a ticked stack leaves it out of that job, whatever else selects it. A live preview lists what the job covers and why, and the volumes are worked out again at every run, so a volume created with a matching label is backed up without touching the job. A job that selects no volume at that moment fails with a clear error instead of succeeding empty, and a restore also offers volumes that were backed up and have since been removed. Needs agent 0.9.0, which reports the volumes' labels.
 
-[0.20.0] - 2026-10-07
+## [0.20.0] - 2026-10-07
 
 ### Added
 - **Volume backups.** Named Docker volumes are copied to a SMB (CIFS) share, on a cron schedule or with **Back up now**, into an encrypted, deduplicated [restic](https://restic.net) repository: one repository per host, one snapshot per volume. **Settings → Backup destinations** holds the share (the share password and the generated repository password are write-only; an administrator can reveal the repository password, which is audited); **Backups** holds the jobs (host, volumes, schedule, a consistency mode, a retention rule), the history of runs and the restore. A job can copy while the containers run, or stop the containers that use the volumes and start them again (also when the backup fails). Retention keeps the last N and/or N daily, weekly or monthly snapshots of each volume and never removes everything. A restore goes into a **new** volume, never over the original. A failed run sends a notification, and every start is in the audit log (category `volume_backup`, user `backup-schedule` for a scheduled run). It needs agent 0.9.0 or later; the repository is created explicitly, once per host, from the job's page. Wharf remembers whether each host's repository exists (from a test, an initialization or a run): the job's page shows it, hides the initialize button once it is there, and blocks backups and restores, with a clear message and the way out, while it is known to be missing.
 
-[0.19.1] - 2026-10-04
+## [0.19.1] - 2026-10-04
 
 ### Fixed
 - Times in the interface are now shown in the browser's own time zone instead of UTC. The controller stores and renders them in UTC, so the audit log, the deployments on the dashboard, a stack's history and the hosts' "Last seen" were hours off for anyone not on UTC. The column header names the zone (for example `(EDT)`, with the full name as a tooltip), and the original UTC value is kept as the tooltip of each time. The container's own log, which has no time zone, stays in UTC: set `TZ` on the container to change it. A container's, an image's and a volume's own "Created" date come from Docker and are unchanged.
 
-[0.19.0] - 2026-10-03
+## [0.19.0] - 2026-10-03
 
 ### Added
 - **A health check for the controller.** `GET /healthz`, on the UI ports and without a login, answers `200 ok` when the main database and the secrets store both respond and `503 unhealthy` when one does not, and says nothing more: no version, no name of what failed (the cause goes to the log, at most once a minute). The image has a `HEALTHCHECK` on it, so `docker ps` shows `(healthy)` or `(unhealthy)`, and a monitoring tool can probe it from outside, which is the only way to learn that the controller itself is down: its notifications stop with it.
 
-[0.18.3] - 2026-10-03
+## [0.18.3] - 2026-10-03
 
 ### Added
 - **The audit log now records the deployments Wharf starts by itself.** A deploy started by a new commit on a polling stack is `stack.deploy_polling` (user `polling`, with the short commit), and one started by an image policy set to auto is `stack.image_update_auto` (user `auto-update`, with the service, image and short digest). Until now only the stack's deployment history showed them, so a stack redeployed at night by an automatic update left nothing in the audit. Only a deploy that was actually queued is logged.
 
-[0.18.2] - 2026-10-02
+## [0.18.2] - 2026-10-02
 
 ### Added
 - **`{stack}` in the path of a reference.** The controller puts the id of the stack that deploys in its place, so one `secrets.refs.yaml` serves a stack on each server: `ref+bws://homelab/{stack}_PIHOLE#/value` reads `homelab/dnsweaver-1_PIHOLE` for the stack `dnsweaver-1` and `homelab/dnsweaver-2_PIHOLE` for `dnsweaver-2`. It only saves writing the id: path rules and allowed paths are checked on the resulting path, and an error shows that path. It works in the path only; any other text between braces, or `{stack}` after `#/`, is refused when the file is read.
 
-[0.18.1] - 2026-10-02
+## [0.18.1] - 2026-10-02
 
 ### Fixed
 - When Wharf could not reach Bitwarden, the connection test only said `bws: error sending request for url (…)`, which does not say why. The error now gives the whole chain of causes that `bws` prints, such as `client error (Connect): dns error: failed to lookup address information`, so a DNS problem, a refused connection or a certificate error can be told apart.
 
-## [## [0.18.0] - 2026-10-02]
+## [0.18.0] - 2026-10-02
 
 ### Added
 - **Bitwarden Secrets Manager** as a secret provider: `ref+bws://<project>/<secret key>#/value` (or `#/note`). Wharf reads it through Bitwarden's own `bws` tool, whose licence does not allow bundling it, so the controller downloads the pinned release (checked against its SHA-256) into the cache volume, only when an administrator asks and after showing the licence. A connection takes a machine account's access token and a region (US, EU or a custom server). If two projects share a name, or two secrets share a key, the reference fails instead of picking one.
@@ -91,14 +97,14 @@ All notable changes to `wharf-server` are documented here. Format loosely follow
   - The Secret providers list shows each connection's rules and its address (Bitwarden's server included), and has an Edit button.
   - A new documentation page, [Path rules](https://wharf.forgelab.me/guide/path-rules), has the syntax, the stack id, worked examples and the refused rules; the connection form and the attachment form link to it.
 
-## [## [0.17.2] - 2026-10-02]
+## [0.17.2] - 2026-10-02
 
 ### Changed
 - On the containers list, an image's freshness is now a small dot before its name (green: up to date, amber: update available) instead of a badge with words, with a legend under the table. The vulnerability badges are behind a new **Vulnerabilities** switch in the toolbar, off by default and remembered by the browser; the search still finds them.
 - In the Images panel of a stack, the Applied and Latest columns and the last one now share one two-line layout: the image name, or the Apply button, on the first line, and the vulnerability badge, or the "Update available" badge under the button, on the second. They used to sit at different heights from one column to the next.
 - The **Tools** and **Settings** groups of the sidebar are folded by default, which takes the menu from 17 links to 7. A group opens with a click and your browser remembers it; on one of its own pages the group is open, so the current page's entry is always shown. Settings is also reordered by theme: Users, Authentication; Git connections, Registry, Secret providers; Vulnerability scanning, Notifications; Audit log, Backup & Restore.
 
-## [## [0.17.1] - 2026-10-01]
+## [0.17.1] - 2026-10-01
 
 ### Fixed
 - On the stacks list, the network and disk figures flickered between their value and "…". The controller keeps a measure for 3 seconds and the page asks every 5, so when a measure took a moment, or a second tab was open, the page was served the same measure twice and could not compute a rate from it. A measure it has already seen is now ignored: the figures stay, and the curves no longer get a duplicate point. The rates are also computed over the time the figures came back rather than the time they were asked for, which matters when the engine is slow.

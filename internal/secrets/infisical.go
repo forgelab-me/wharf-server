@@ -23,9 +23,9 @@ const (
 	infisicalTokenMargin = 30 * time.Second
 )
 
-// InfisicalProvider serves ref+infisical://<project id>/<environment>[/<secret
-// path>]#/<secret name> from Infisical (cloud or self-hosted), authenticating
-// with a machine identity access token or Universal Auth (client ID + secret).
+// InfisicalProvider serves ref+infisical://<project id>/<environment>[/<folder>]#/<secret name>
+// from Infisical (cloud or self-hosted), authenticating with a machine identity
+// access token or Universal Auth (client ID + secret).
 func InfisicalProvider() Connector {
 	return &infisicalProvider{clients: map[string]*http.Client{}, tokens: map[string]infisicalToken{}}
 }
@@ -140,7 +140,7 @@ func (p *infisicalProvider) Resolve(ctx context.Context, job *Job, ref Ref) (str
 func splitInfisicalPath(path string) (project, environment, secretPath string, err error) {
 	segs := strings.SplitN(path, "/", 3)
 	if len(segs) < 2 {
-		return "", "", "", errors.New("path must be <project id>/<environment>[/<secret path>]")
+		return "", "", "", errors.New("path must be <project id>/<environment>[/<folder>]")
 	}
 	secretPath = "/"
 	if len(segs) == 3 {
