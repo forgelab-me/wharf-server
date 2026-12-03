@@ -2,6 +2,13 @@
 
 All notable changes to `wharf-server` are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions match the `vX.Y.Z` git tags that trigger a release build.
 
+## [0.24.0] - 2026-12-02
+
+### Added
+- **The branch and the compose file path of a Git stack can be changed.** Until now the only way to point a stack at another branch was to undeploy it (which stops it), delete it and create it again, and that lost its deployment history, image policies, secret connections and age key. An admin edits them from the stack's page (`POST /stacks/{id}/source`); the stack is neither stopped nor deleted. **Saving does not redeploy**: the stack keeps running what it runs, and its page says *Source changed — not deployed yet* until a deployment is queued (**Deploy now**, a webhook, an image update, or the next check of a polling stack). The change is recorded in the audit log as `stack.source_update`, with the old and new branch and path (never the repository URL). The branch must be a valid Git branch name and the path relative to the repository (no `..`), and a local stack is refused. **Creating a Git stack applies the same check**, which it did not have: a branch such as `--upload-pack=...`, an empty branch or a path outside the repository is now refused with a message instead of being stored and failing at the first deploy (and the branch and path are stored without surrounding spaces). A stack that already exists with an unusual value keeps working until its source is edited. Wharf does not check that the branch exists when you save. **The repository URL is not editable**: the credential is tied to it, and so are the files the stack's age key and secret references were made for. To use another repository, create a new stack. See [Stacks](https://wharf.forgelab.me/guide/stacks).
+
+- **A polling stack deploys at its first check after its source changes.** What the poller remembers is the head of the branch it asked about, so a change resets it, along with the stack's *Last checked* and *Last seen commit*. The next check then deploys, instead of recording a starting point like a new stack's first check, or skipping a new branch that sits on the commit the old one was last seen at. A check that was already running when the source changed is discarded rather than recorded over that reset. The controller adds a `source_changed` column to its database when it starts; there is nothing to do by hand.
+
 ## [0.23.0] - 2026-12-02
 
 ### Added

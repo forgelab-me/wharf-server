@@ -49,6 +49,12 @@ type Stack struct {
 	// instead (a strictly more precise check), so this stays empty and
 	// unused there.
 	SubstitutedEnvKeys string
+	// SourceChanged is true from the moment a Git stack's branch or compose
+	// file path is edited (UpdateStackSource) until a deployment is next
+	// queued for it: what is running was deployed from the old source. The
+	// poller reads it to deploy at its next check instead of treating that
+	// check as the baseline of a new stack, cf. poller.go's pollShouldDeploy.
+	SourceChanged bool
 }
 
 type GitConnection struct {
@@ -112,6 +118,7 @@ func Open(path string) (*Store, error) {
 		last_polled_sha  TEXT NOT NULL DEFAULT '',
 		last_polled_at   TEXT,
 		substituted_env_keys TEXT NOT NULL DEFAULT '',
+		source_changed   INTEGER NOT NULL DEFAULT 0,
 		created_at       TEXT NOT NULL DEFAULT (datetime('now'))
 	);
 	CREATE TABLE IF NOT EXISTS git_connections (
@@ -373,6 +380,10 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("migrate stacks.substituted_env_keys: %w", err)
 	}
+	if _, err := db.Exec(`ALTER TABLE stacks ADD COLUMN source_changed INTEGER NOT NULL DEFAULT 0`); err != nil && !strings.Contains(err.Error(), "duplicate column name") {
+		db.Close()
+		return nil, fmt.Errorf("migrate stacks.source_changed: %w", err)
+	}
 	if _, err := db.Exec(`ALTER TABLE hosts ADD COLUMN agent_version TEXT NOT NULL DEFAULT ''`); err != nil && !strings.Contains(err.Error(), "duplicate column name") {
 		db.Close()
 		return nil, fmt.Errorf("migrate hosts.agent_version: %w", err)
@@ -447,8 +458,8 @@ func (s *Store) GetStack(id string) (Stack, error) {
 	var connID sql.NullString
 	var lastPolledAt sql.NullString
 	err := s.db.QueryRow(
-		`SELECT id, name, source_type, repo, branch, compose_path, compose_content, encrypted_secret, host, trigger_mode, public_key, ssh_public_key, git_connection_id, webhook_secret, poll_schedule, last_polled_sha, last_polled_at, substituted_env_keys FROM stacks WHERE id = ?`, id,
-	).Scan(&st.ID, &st.Name, &st.SourceType, &st.Repo, &st.Branch, &st.ComposePath, &st.ComposeContent, &st.EncryptedSecret, &st.Host, &st.Trigger, &st.PublicKey, &st.SSHPublicKey, &connID, &st.WebhookSecret, &st.PollSchedule, &st.LastPolledSHA, &lastPolledAt, &st.SubstitutedEnvKeys)
+		`SELECT id, name, source_type, repo, branch, compose_path, compose_content, encrypted_secret, host, trigger_mode, public_key, ssh_public_key, git_connection_id, webhook_secret, poll_schedule, last_polled_sha, last_polled_at, substituted_env_keys, source_changed FROM stacks WHERE id = ?`, id,
+	).Scan(&st.ID, &st.Name, &st.SourceType, &st.Repo, &st.Branch, &st.ComposePath, &st.ComposeContent, &st.EncryptedSecret, &st.Host, &st.Trigger, &st.PublicKey, &st.SSHPublicKey, &connID, &st.WebhookSecret, &st.PollSchedule, &st.LastPolledSHA, &lastPolledAt, &st.SubstitutedEnvKeys, &st.SourceChanged)
 	if err != nil {
 		return Stack{}, fmt.Errorf("get stack %q: %w", id, err)
 	}
@@ -458,16 +469,27 @@ func (s *Store) GetStack(id string) (Stack, error) {
 }
 
 // RecordPoll updates a stack's last-seen remote sha and poll timestamp —
-// called on every scheduled check, whether or not the sha changed.
-func (s *Store) RecordPoll(stackID, sha string) error {
-	_, err := s.db.Exec(
-		`UPDATE stacks SET last_polled_sha = ?, last_polled_at = datetime('now') WHERE id = ?`,
-		sha, stackID,
+// called on every scheduled check, whether or not the sha changed. It also
+// ends a pending source change (the caller deploys on it, cf. poller.go).
+//
+// branch and composePath are the source the caller asked the remote about:
+// the check takes a few seconds, and if the stack's source was edited in
+// between (UpdateStackSource), the sha it holds belongs to the old branch and
+// must not be recorded over the reset that edit made. Nothing is written then,
+// and applied is false: the next check starts from the edited source.
+func (s *Store) RecordPoll(stackID, branch, composePath, sha string) (applied bool, err error) {
+	res, err := s.db.Exec(
+		`UPDATE stacks SET last_polled_sha = ?, last_polled_at = datetime('now'), source_changed = 0 WHERE id = ? AND branch = ? AND compose_path = ?`,
+		sha, stackID, branch, composePath,
 	)
 	if err != nil {
-		return fmt.Errorf("record poll for stack %q: %w", stackID, err)
+		return false, fmt.Errorf("record poll for stack %q: %w", stackID, err)
 	}
-	return nil
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("record poll for stack %q: %w", stackID, err)
+	}
+	return n > 0, nil
 }
 
 // SetSubstitutedEnvKeys records which environment variable names the
@@ -510,6 +532,37 @@ func (s *Store) UpdateStackTrigger(stackID, trigger, pollSchedule, webhookSecret
 	)
 	if err != nil {
 		return fmt.Errorf("update trigger for stack %q: %w", stackID, err)
+	}
+	return nil
+}
+
+// UpdateStackSource changes where a Git stack's compose file is read from: the
+// branch to clone and the path of the file inside the repository. The
+// repository itself, and the credential that goes with it, stay as they were.
+// Nothing is deployed: the stack is flagged SourceChanged so the next check of
+// a polling stack deploys (cf. RecordPoll, EnqueueDeployment), and what the
+// poller remembers is reset along with the flag -- the sha it holds is the old
+// branch's HEAD, and a new branch can sit on that very commit, or hold another
+// compose file at the same one, in which case "the sha did not move" would
+// skip a deploy the new source needs.
+//
+// Only a Git stack has a source to change: a local stack, or an id nobody
+// holds, is ErrNotFound. The caller validates both values (cf. stacks.go's
+// validateGitSource); the store writes what it is given, like RenameStack.
+func (s *Store) UpdateStackSource(id, branch, composePath string) error {
+	res, err := s.db.Exec(
+		`UPDATE stacks SET branch = ?, compose_path = ?, last_polled_sha = '', last_polled_at = NULL, source_changed = 1 WHERE id = ? AND source_type = 'git'`,
+		branch, composePath, id,
+	)
+	if err != nil {
+		return fmt.Errorf("update source of stack %q: %w", id, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("update source of stack %q: %w", id, err)
+	}
+	if n == 0 {
+		return ErrNotFound
 	}
 	return nil
 }
@@ -831,13 +884,29 @@ func newDeploymentID() string {
 	return fmt.Sprintf("%x", b)
 }
 
+// EnqueueDeployment queues a deployment. An "up" ends a pending source change
+// (Stack.SourceChanged): whoever queues it, the agent reads the stack's source
+// when it claims the deployment, so the edited branch and path are what gets
+// deployed -- a poll must not deploy them a second time.
 func (s *Store) EnqueueDeployment(stackID, hostID, trigger, action string) (Deployment, error) {
 	id := newDeploymentID()
-	_, err := s.db.Exec(
+	tx, err := s.db.Begin()
+	if err != nil {
+		return Deployment{}, fmt.Errorf("enqueue deployment: %w", err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(
 		`INSERT INTO deployments (id, stack_id, host_id, trigger_mode, action, status) VALUES (?, ?, ?, ?, ?, 'queued')`,
 		id, stackID, hostID, trigger, action,
-	)
-	if err != nil {
+	); err != nil {
+		return Deployment{}, fmt.Errorf("enqueue deployment: %w", err)
+	}
+	if action == "up" {
+		if _, err := tx.Exec(`UPDATE stacks SET source_changed = 0 WHERE id = ?`, stackID); err != nil {
+			return Deployment{}, fmt.Errorf("enqueue deployment: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
 		return Deployment{}, fmt.Errorf("enqueue deployment: %w", err)
 	}
 	return s.GetDeployment(id)

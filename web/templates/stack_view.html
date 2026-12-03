@@ -11,8 +11,21 @@
     <tr><th>Source</th><td>{{if eq .Stack.SourceType "local"}}Local (no Git){{else}}Git repository{{end}}</td></tr>
     {{if eq .Stack.SourceType "git"}}
     <tr><th>Repository</th><td><code>{{.Stack.Repo}}</code></td></tr>
-    <tr><th>Branch</th><td>{{.Stack.Branch}}</td></tr>
-    <tr><th>Compose file path</th><td><code>{{.Stack.ComposePath}}</code></td></tr>
+    <tr><th>Branch</th><td>
+      {{if eq .Role "admin"}}
+      <input type="text" name="branch" form="source-form" value="{{.Stack.Branch}}" required maxlength="255" class="address-input" style="width:240px;">
+      {{else}}{{.Stack.Branch}}{{end}}
+    </td></tr>
+    <tr><th>Compose file path</th><td>
+      {{if eq .Role "admin"}}
+      <div style="display:flex; gap:6px;">
+        <input type="text" name="compose_path" form="source-form" value="{{.Stack.ComposePath}}" required maxlength="1024" class="address-input" style="width:240px;">
+        <button type="submit" form="source-form" class="btn btn-ghost btn-sm">Save</button>
+      </div>
+      {{else}}<code>{{.Stack.ComposePath}}</code>{{end}}
+      {{if .Stack.SourceChanged}}<p style="margin-top:6px;"><span class="badge status-pending">Source changed — not deployed yet</span></p>{{end}}
+      {{if eq .Role "admin"}}<p class="muted" style="font-size:12px; margin-top:6px;">Saving the branch or path doesn't redeploy: the stack keeps running what it runs until the next deployment — <strong>Deploy now</strong> below{{if eq .Stack.Trigger "polling"}}, or the next check, which deploys the new source on its own{{end}}. The repository can't be changed here, since the credential belongs to it — create a new stack to use another one.</p>{{end}}
+    </td></tr>
     {{end}}
     <tr><th>Target host</th><td>{{.HostLabel}}</td></tr>
     <tr><th>Trigger</th><td>
@@ -30,6 +43,11 @@
       {{end}}
     </td></tr>
   </table>
+  {{if and (eq .Stack.SourceType "git") (eq .Role "admin")}}
+  <form id="source-form" method="post" action="/stacks/{{.Stack.ID}}/source">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+  </form>
+  {{end}}
 </div>
 
 {{if .Containers}}

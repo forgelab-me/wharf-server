@@ -411,6 +411,7 @@ func main() {
 	mux.HandleFunc("POST /stacks/{id}/images/{service}/apply", a.applyImageUpdateHandler)
 	mux.HandleFunc("POST /stacks/{id}/rename", a.renameStackHandler)
 	mux.HandleFunc("POST /stacks/{id}/trigger", a.setStackTriggerHandler)
+	mux.HandleFunc("POST /stacks/{id}/source", requireAdmin(a.setStackSourceHandler))
 	mux.HandleFunc("POST /stacks/{id}/poll-schedule", a.setPollScheduleHandler)
 	mux.HandleFunc("POST /stacks/{id}/poll-now", a.forcePollHandler)
 	mux.HandleFunc("GET /stacks/{id}/deployment-status", a.deploymentStatusHandler)

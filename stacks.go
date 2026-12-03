@@ -239,15 +239,28 @@ func (a *app) createStackHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	branch, composePath := r.FormValue("branch"), r.FormValue("compose_path")
+	if sourceType == "git" {
+		// The same rule as editing the source of an existing stack
+		// (setStackSourceHandler): both values end up as arguments of git and
+		// docker compose commands. A local stack has neither, whatever its
+		// hidden fields carry.
+		branch, composePath = strings.TrimSpace(branch), strings.TrimSpace(composePath)
+		if err := validateGitSource(branch, composePath); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+	}
+
 	st := store.Stack{
 		ID:           id,
 		Name:         name,
 		SourceType:   sourceType,
 		Host:         r.FormValue("host"),
 		Trigger:      trigger,
-		ComposePath:  r.FormValue("compose_path"),
+		ComposePath:  composePath,
 		Repo:         r.FormValue("repo"),
-		Branch:       r.FormValue("branch"),
+		Branch:       branch,
 		PollSchedule: pollSchedule,
 	}
 
@@ -533,6 +546,154 @@ func (a *app) renameStackHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	a.audit(r, "stack.rename", id, name)
 	redirectWithSaved(w, r, "/stacks/"+id)
+}
+
+// setStackSourceHandler serves POST /stacks/{id}/source -- admin-only (cf.
+// main.go). Changes where a Git stack's compose file comes from: its branch
+// and the path of the file in the repository, so a stack can follow another
+// branch without being undeployed, deleted and recreated (which cost its
+// deployment history, image policies, secret bindings and age key).
+//
+// The repository URL is not editable here, on purpose: with the credential
+// that goes with it (a deploy key registered for one repository, or a shared
+// connection to one Git host), it is what makes this stack this stack. Moving
+// it to another repository sends that credential to a different place and
+// pairs the stack's age key and secret bindings with files they were never
+// made for -- a new stack is the honest way to do that.
+//
+// Nothing is deployed from here. The stack keeps running what it runs, and the
+// stack's page says the source changed until the next deployment is queued
+// (Deploy now, the webhook, an image update, or -- for a polling stack -- the
+// next check, cf. pollShouldDeploy).
+func (a *app) setStackSourceHandler(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	st, err := a.store.GetStack(id)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if st.SourceType != "git" {
+		redirectWithError(w, r, "/stacks/"+id, "only a Git stack has a branch and a compose file path to change — a local stack's compose file is edited on its page")
+		return
+	}
+
+	branch := strings.TrimSpace(r.FormValue("branch"))
+	composePath := strings.TrimSpace(r.FormValue("compose_path"))
+	if err := validateGitSource(branch, composePath); err != nil {
+		redirectWithError(w, r, "/stacks/"+id, err.Error())
+		return
+	}
+	if branch == st.Branch && composePath == st.ComposePath {
+		// Not a change: leave the polling state and the "source changed" flag
+		// alone, and keep a save that did nothing out of the audit log.
+		redirectWithSavedMessage(w, r, "/stacks/"+id, "Source unchanged")
+		return
+	}
+
+	if err := a.store.UpdateStackSource(id, branch, composePath); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	// Branch and path only -- never the repository URL, which can carry a token.
+	a.audit(r, "stack.source_update", st.Name,
+		sourceFieldChange("branch", st.Branch, branch)+", "+sourceFieldChange("path", st.ComposePath, composePath))
+	redirectWithSavedMessage(w, r, "/stacks/"+id, "Source saved — deploy to apply it")
+}
+
+// sourceFieldChange describes one field of an edited source for the audit log:
+// "branch main → release", or "path docker-compose.yml (unchanged)".
+func sourceFieldChange(field, before, after string) string {
+	if before == after {
+		return field + " " + before + " (unchanged)"
+	}
+	return field + " " + before + " → " + after
+}
+
+// validateGitSource checks the two parts of a Git stack's source that live
+// inside its repository. Both values are handed, unquoted, to programs: the
+// branch to `git clone --branch` on the agent and `git ls-remote` on the
+// controller, the path to the agent's file reads and `docker compose -f`. So
+// they are checked here rather than trusted to the form.
+//
+// Stack creation used to store these two fields as typed and check neither, so
+// there was no rule to reuse: this one is deliberately a strict subset of what
+// Git and the filesystem accept, and anything it refuses would not have worked
+// at deploy time either. Creation (createStackHandler) and the edit
+// (setStackSourceHandler) both call it, so a value one accepts is a value the
+// other accepts. Callers pass the values already trimmed.
+func validateGitSource(branch, composePath string) error {
+	if err := validateBranchName(branch); err != nil {
+		return err
+	}
+	return validateComposePath(composePath)
+}
+
+// validateBranchName applies git-check-ref-format's rules for a branch, plus a
+// leading "-" (an option, to the git commands that receive it) and a length cap.
+func validateBranchName(b string) error {
+	bad := func(why string) error { return fmt.Errorf("invalid branch name %q: %s", b, why) }
+	switch {
+	case b == "":
+		return fmt.Errorf("branch can't be empty")
+	case len(b) > 255:
+		return fmt.Errorf("branch name is too long (255 characters at most)")
+	case b == "@":
+		return bad(`"@" alone is not a valid name`)
+	case strings.HasPrefix(b, "-"):
+		return bad(`it can't start with "-"`)
+	case strings.HasPrefix(b, "/") || strings.HasSuffix(b, "/") || strings.Contains(b, "//"):
+		return bad(`no leading, trailing or doubled "/"`)
+	case strings.HasSuffix(b, "."):
+		return bad(`it can't end with "."`)
+	case strings.Contains(b, ".."):
+		return bad(`it can't contain ".."`)
+	case strings.Contains(b, "@{"):
+		return bad(`it can't contain "@{"`)
+	}
+	for _, c := range b {
+		if c <= ' ' || c == 0x7f || strings.ContainsRune(`~^:?*[\`, c) {
+			return bad("it can't contain spaces, control characters or any of ~ ^ : ? * [ \\")
+		}
+	}
+	for _, part := range strings.Split(b, "/") {
+		if strings.HasPrefix(part, ".") || strings.HasSuffix(part, ".lock") {
+			return bad(`no part between "/" can start with "." or end with ".lock"`)
+		}
+	}
+	return nil
+}
+
+// validateComposePath requires a path inside the repository: relative, with
+// no ".." part, naming a file.
+func validateComposePath(p string) error {
+	bad := func(why string) error { return fmt.Errorf("invalid compose file path %q: %s", p, why) }
+	switch {
+	case p == "":
+		return fmt.Errorf("compose file path can't be empty")
+	case p == ".":
+		return bad("it must name a file")
+	case len(p) > 1024:
+		return fmt.Errorf("compose file path is too long (1024 characters at most)")
+	case strings.HasPrefix(p, "/"):
+		return bad("it must be relative to the repository root")
+	case strings.HasPrefix(p, "-"):
+		return bad(`it can't start with "-"`)
+	case strings.HasSuffix(p, "/"):
+		return bad("it must name a file, not a directory")
+	case strings.Contains(p, "//"):
+		return bad(`no doubled "/"`)
+	}
+	for _, c := range p {
+		if c < ' ' || c == 0x7f || c == '\\' {
+			return bad(`it can't contain control characters or "\"; use "/" between folders`)
+		}
+	}
+	for _, part := range strings.Split(p, "/") {
+		if part == ".." {
+			return bad(`it can't leave the repository (no ".." part)`)
+		}
+	}
+	return nil
 }
 
 // forcePollHandler serves POST /stacks/{id}/poll-now -- runs the exact

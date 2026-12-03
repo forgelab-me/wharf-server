@@ -91,25 +91,50 @@ func pollStack(a *app, stackID string) {
 		return
 	}
 
-	// A brand-new stack has never been polled (LastPolledSHA == ""), so
-	// every commit currently on the branch looks "new" by comparison --
-	// deploying right then, before the admin has had a chance to add the
-	// deploy key to the Git host or push encrypted secrets, was a real
-	// footgun found in practice. The very first poll only establishes
-	// the baseline; only a commit seen *after* that baseline triggers a
-	// deploy. "Deploy now" or "Check now" still work immediately if the
-	// admin is ready sooner.
-	firstPoll := st.LastPolledSHA == ""
-	changed := sha != st.LastPolledSHA
-	if err := a.store.RecordPoll(st.ID, sha); err != nil {
+	deploy := pollShouldDeploy(st, sha)
+	applied, err := a.store.RecordPoll(st.ID, st.Branch, st.ComposePath, sha)
+	if err != nil {
 		log.Println("poll: record poll for", st.ID, "failed:", err)
 		return
 	}
-	if !changed || firstPoll {
+	if !applied {
+		// The source was edited while the remote was being asked: this sha is
+		// the old branch's. The edit reset the state, so the next check
+		// decides again from the new source.
+		log.Println("poll:", st.ID, "source changed during the check — discarding it")
+		return
+	}
+	if !deploy {
 		return
 	}
 
 	queuePolledDeploy(a, st, sha)
+}
+
+// pollShouldDeploy decides what a check that found sha at the head of the
+// stack's branch means for st.
+//
+// A brand-new stack has never been polled (LastPolledSHA == ""), so every
+// commit currently on the branch looks "new" by comparison -- deploying right
+// then, before the admin has had a chance to add the deploy key to the Git
+// host or push encrypted secrets, was a real footgun found in practice. The
+// very first poll only establishes the baseline; only a commit seen *after*
+// that baseline triggers a deploy. "Deploy now" or "Check now" still work
+// immediately if the admin is ready sooner.
+//
+// A stack whose branch or compose path was edited (SourceChanged) is not new:
+// it has a deployment, from the old source, and the admin asked for the new
+// one. Its first check deploys whatever it finds, even a sha equal to the one
+// remembered before (the new branch can sit on the same commit, and a new
+// compose path in it is still a different file).
+func pollShouldDeploy(st store.Stack, sha string) bool {
+	if st.SourceChanged {
+		return true
+	}
+	if st.LastPolledSHA == "" {
+		return false
+	}
+	return sha != st.LastPolledSHA
 }
 
 // queuePolledDeploy deploys a stack whose branch moved, and records it in the
