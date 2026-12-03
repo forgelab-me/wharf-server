@@ -98,6 +98,7 @@ func (a *app) resolveHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	a.auditResolve(dep, "secrets.resolve", entryKeys(entries), res.Sources)
+	a.recordResolvedCerts(ctx, dep, job, entries)
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(struct {

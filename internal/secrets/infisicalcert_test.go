@@ -299,3 +299,48 @@ func TestInfisicalCertIsAConnectorOfItsOwn(t *testing.T) {
 		t.Error("the two Infisical connections must be told apart in the interface")
 	}
 }
+
+func TestInfisicalCertLatestOnlySearches(t *testing.T) {
+	f := newFakeCertManager(t,
+		certRecord{ID: "older", CommonName: certTestName, Status: "active", HasPrivateKey: true, NotAfter: "2027-01-01T00:00:00.000Z"},
+		certRecord{ID: "newer", CommonName: certTestName, Status: "active", HasPrivateKey: true, NotAfter: "2028-01-01T00:00:00.000Z"},
+	)
+	lookup, ok := InfisicalCertProvider().(CertLookup)
+	if !ok {
+		t.Fatal("the Infisical certificate provider must be a CertLookup")
+	}
+	info, err := lookup.Latest(context.Background(), f.job(), certTestApp+"/"+certTestName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.ID != "newer" || info.NotAfter.Year() != 2028 {
+		t.Errorf("Latest = %+v", info)
+	}
+	if f.searches.Load() != 1 || f.bundles.Load() != 0 || f.exports.Load() != 0 {
+		t.Errorf("searches = %d, bundles = %d, exports = %d: a lookup only searches, it never reads a private key", f.searches.Load(), f.bundles.Load(), f.exports.Load())
+	}
+}
+
+func TestInfisicalCertLatestIsRefusedOutsideTheAllowedPaths(t *testing.T) {
+	f := newFakeCertManager(t, certRecord{ID: "c1", CommonName: certTestName, Status: "active", HasPrivateKey: true})
+	eff := NewEffective(infisicalCertScheme, map[string]string{"site_url": f.srv.URL},
+		map[string]string{"client_id": "id", "client_secret": "secret"}, []string{"99999999-0000-0000-0000-000000000000"}, "test connection")
+	job := &Job{StackID: "blog", Binding: func(string) (*Effective, error) { return eff, nil }}
+
+	_, err := InfisicalCertProvider().(CertLookup).Latest(context.Background(), job, certTestApp+"/"+certTestName)
+	if err == nil || !strings.Contains(err.Error(), "outside the prefixes") {
+		t.Fatalf("error = %v, want the application refused for a stack that may not read it", err)
+	}
+	if f.searches.Load() != 0 {
+		t.Error("Infisical was called for a path the stack may not read")
+	}
+}
+
+func TestInfisicalCertLatestReportsADenial(t *testing.T) {
+	f := newFakeCertManager(t)
+	f.denySearch = true
+	_, err := InfisicalCertProvider().(CertLookup).Latest(context.Background(), f.job(), certTestApp+"/"+certTestName)
+	if err == nil || !strings.Contains(err.Error(), "not allowed to read on certificates") {
+		t.Fatalf("error = %v, want Infisical's own refusal", err)
+	}
+}

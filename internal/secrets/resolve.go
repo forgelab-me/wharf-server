@@ -187,8 +187,8 @@ func (r *Resolver) Resolve(ctx context.Context, job *Job, entries []Entry) (Resu
 				failures = append(failures, Failure{e.Key, ref, err})
 				continue
 			}
-			if !eff.PathAllowed(ref.Path) {
-				failures = append(failures, Failure{e.Key, ref, fmt.Errorf("path %q is outside the prefixes allowed for this stack (%s)", ref.Path, eff.AllowedSummary())})
+			if err := eff.CheckPath(ref.Path); err != nil {
+				failures = append(failures, Failure{e.Key, ref, err})
 				continue
 			}
 		}

@@ -20,6 +20,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/forgelab-me/wharf-server/internal/store"
 )
@@ -347,6 +348,9 @@ func (a *app) stackViewHandler(w http.ResponseWriter, r *http.Request) {
 	if rows, err := imagePolicyViewRows(a, id); err == nil {
 		data["ImagePolicies"] = rows
 		policies = rows
+	}
+	if rows, err := certPolicyViewRows(a, id, time.Now()); err == nil && len(rows) > 0 {
+		data["CertPolicies"] = rows
 	}
 	if rows, err := stackContainerRows(a, id); err == nil {
 		data["Containers"] = rows

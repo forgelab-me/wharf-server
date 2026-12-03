@@ -117,6 +117,15 @@ func (e *Effective) PathAllowed(path string) bool {
 	return PathAllowed(prefixes, path) || RuleAllowed(e.Rules, path)
 }
 
+// CheckPath is PathAllowed with the error to give when a path is not: the same
+// words wherever a stack's read is refused, at a deploy or in a check.
+func (e *Effective) CheckPath(path string) error {
+	if e.PathAllowed(path) {
+		return nil
+	}
+	return fmt.Errorf("path %q is outside the prefixes allowed for this stack (%s)", path, e.AllowedSummary())
+}
+
 // AllowedSummary lists what a stack may read, for error messages.
 func (e *Effective) AllowedSummary() string {
 	var parts []string

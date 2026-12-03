@@ -133,14 +133,11 @@ func (p *certProvider) Resolve(ctx context.Context, job *Job, ref Ref) (string, 
 		return "", fmt.Errorf("%s cannot make a PKCS#12 file: use #/cert and #/key", p.src.Name())
 	}
 
-	base := p.scheme + "|" + eff.Identity + "|" + ref.Path
-	picked, err := job.Memo(base+"|pick", func() (any, error) {
-		return p.pick(ctx, eff, loc)
-	})
+	base := p.certKey(eff, ref.Path)
+	cert, err := p.picked(ctx, job, eff, loc, ref.Path)
 	if err != nil {
 		return "", err
 	}
-	cert := picked.(certCandidate)
 
 	if pkcs12Field {
 		// one export serves both fields: the file is only readable with the
@@ -164,6 +161,66 @@ func (p *certProvider) Resolve(ctx context.Context, job *Job, ref Ref) (string, 
 		return "", err
 	}
 	return p.bundleField(fetched.(certBundle), ref.Field, loc.CommonName)
+}
+
+// certKey is what a job remembers a reference by: the connection, so that two
+// stacks that authenticate differently never share an answer, and the path.
+func (p *certProvider) certKey(eff *Effective, path string) string {
+	return p.scheme + "|" + eff.Identity + "|" + path
+}
+
+// picked is pick, once per job and reference: the fields of one certificate
+// read in a deploy, and a Latest asked after them, all see the same one.
+func (p *certProvider) picked(ctx context.Context, job *Job, eff *Effective, loc certLocator, path string) (certCandidate, error) {
+	picked, err := job.Memo(p.certKey(eff, path)+"|pick", func() (any, error) {
+		return p.pick(ctx, eff, loc)
+	})
+	if err != nil {
+		return certCandidate{}, err
+	}
+	return picked.(certCandidate), nil
+}
+
+// CertInfo is what is known of a certificate without reading it: which one it
+// is and when it expires, never its content or its key.
+type CertInfo struct {
+	ID       string
+	NotAfter time.Time
+}
+
+// CertLookup is implemented by a provider whose references designate
+// certificates, and can tell which one without reading it.
+type CertLookup interface {
+	// Latest returns the certificate a reference to path designates now. It
+	// goes through the job's binding for the provider, so the stack's own
+	// credentials and allowed paths apply exactly as when a deploy reads the
+	// reference, and it is refused for a path the stack may not read. It uses
+	// the store's search and nothing else: it never asks for a certificate's
+	// bundle, a PKCS#12 export or a private key. Within one job it is the
+	// certificate that Resolve picked for the same path.
+	Latest(ctx context.Context, job *Job, path string) (CertInfo, error)
+}
+
+// Latest implements CertLookup.
+func (p *certProvider) Latest(ctx context.Context, job *Job, path string) (CertInfo, error) {
+	eff, err := job.Effective(p.scheme)
+	if err != nil {
+		return CertInfo{}, err
+	}
+	if err := eff.CheckPath(path); err != nil {
+		return CertInfo{}, err
+	}
+	loc, err := p.src.ParsePath(path)
+	if err != nil {
+		return CertInfo{}, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, CallTimeout)
+	defer cancel()
+	cert, err := p.picked(ctx, job, eff, loc, path)
+	if err != nil {
+		return CertInfo{}, err
+	}
+	return CertInfo{ID: cert.ID, NotAfter: cert.NotAfter}, nil
 }
 
 func validCertField(field string) bool {

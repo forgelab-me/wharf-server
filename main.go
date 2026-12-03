@@ -344,6 +344,9 @@ func main() {
 	if err := registerImagePolling(a); err != nil {
 		log.Fatal("register image polling: ", err)
 	}
+	if err := registerCertPolling(a); err != nil {
+		log.Fatal("register certificate polling: ", err)
+	}
 	if err := registerVersionChecking(a); err != nil {
 		log.Fatal("register version checking: ", err)
 	}
@@ -409,6 +412,8 @@ func main() {
 	mux.HandleFunc("POST /stacks/{id}/secrets", a.updateStackSecretHandler)
 	mux.HandleFunc("POST /stacks/{id}/images/{service}/policy", a.setImagePolicyHandler)
 	mux.HandleFunc("POST /stacks/{id}/images/{service}/apply", a.applyImageUpdateHandler)
+	mux.HandleFunc("POST /stacks/{id}/certificates/policy", a.setCertPolicyHandler)
+	mux.HandleFunc("POST /stacks/{id}/certificates/apply", a.applyCertUpdateHandler)
 	mux.HandleFunc("POST /stacks/{id}/rename", a.renameStackHandler)
 	mux.HandleFunc("POST /stacks/{id}/trigger", a.setStackTriggerHandler)
 	mux.HandleFunc("POST /stacks/{id}/source", requireAdmin(a.setStackSourceHandler))

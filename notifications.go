@@ -2,7 +2,9 @@
 // ntfy, or a generic JSON receiver) that gets a message on the handful
 // of events worth knowing about without staring at the UI: a deployment
 // failing, an enrolled agent going dark, an agent or the controller
-// itself falling behind on updates. Cf. internal/keys.NotificationTarget
+// itself falling behind on updates, and a certificate policy that proposes a
+// renewed certificate or sees the one in use about to expire (certpoller.go,
+// hourly like the others are periodic). Cf. internal/keys.NotificationTarget
 // for where the target itself is stored (the custodian, not the main
 // store -- a webhook URL grants "post as this bot" to whoever holds it,
 // closer to a credential than to ordinary settings).
@@ -40,10 +42,20 @@ type notifyState struct {
 	hostDown             map[string]bool
 	agentOutdated        map[string]bool
 	serverUpdateNotified bool
+	// The two certificate events (cf. certpoller.go) are remembered per
+	// tracked certificate, with the id of the certificate they were about: a
+	// newer one, or a renewed one that in turn nears its end, is a new event.
+	certAvailable map[string]string
+	certExpiring  map[string]string
 }
 
 func newNotifyState() *notifyState {
-	return &notifyState{hostDown: map[string]bool{}, agentOutdated: map[string]bool{}}
+	return &notifyState{
+		hostDown:      map[string]bool{},
+		agentOutdated: map[string]bool{},
+		certAvailable: map[string]string{},
+		certExpiring:  map[string]string{},
+	}
 }
 
 // registerNotificationChecks schedules the periodic check -- no

@@ -12,6 +12,9 @@ import (
 	"time"
 )
 
+// InfisicalCertScheme is the scheme of ref+infisicalcert:// references.
+const InfisicalCertScheme = infisicalCertScheme
+
 const (
 	infisicalCertScheme = "infisicalcert"
 

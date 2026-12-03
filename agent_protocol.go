@@ -581,6 +581,10 @@ func (a *app) deploymentResultHandler(w http.ResponseWriter, r *http.Request) {
 		a.notifyDeploymentFailed(stackName, req.Output)
 	}
 
+	// The certificates this deployment resolved become what the stack runs only
+	// if it succeeded (cf. certpolicies.go); any other end forgets them.
+	a.finishDeploymentCerts(dep, req.Status)
+
 	// Fire-and-forget: image policy discovery/digest resync is bookkeeping
 	// for the auto-update feature, not part of the deployment itself — a
 	// registry hiccup here must never make an already-succeeded deployment

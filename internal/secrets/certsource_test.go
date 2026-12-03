@@ -311,3 +311,94 @@ func TestValidCertPassword(t *testing.T) {
 		}
 	}
 }
+
+func TestCertLookupReportsTheCertificateAResolvePicksWithoutReadingAnythingElse(t *testing.T) {
+	day := func(y int) time.Time { return time.Date(y, 1, 1, 0, 0, 0, 0, time.UTC) }
+	src := &memCertSource{certs: []certCandidate{
+		{ID: "evil", CommonName: "api.forgelab.me.evil", NotAfter: day(2035)},
+		{ID: "old", CommonName: "api.forgelab.me", NotAfter: day(2027)},
+		{ID: "new", CommonName: "API.forgelab.me", NotAfter: day(2028)},
+	}}
+	p := memProvider(src)
+
+	info, err := p.Latest(context.Background(), memJob(), "main/api.forgelab.me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.ID != "new" || !info.NotAfter.Equal(day(2028)) {
+		t.Errorf("Latest = %+v, want the exact name that expires last (the same pick as a deploy)", info)
+	}
+	if src.reads != 0 {
+		t.Errorf("Latest read %d certificate bundle(s): it must only look at the list", src.reads)
+	}
+	if _, ok := any(p).(CertLookup); !ok {
+		t.Error("the certificate provider must be a CertLookup")
+	}
+}
+
+func TestCertLookupSharesTheJobsPickWithResolve(t *testing.T) {
+	day := func(y int) time.Time { return time.Date(y, 1, 1, 0, 0, 0, 0, time.UTC) }
+	src := newMemSource()
+	src.certs = []certCandidate{{ID: "c1", CommonName: "api.forgelab.me", HasPrivateKey: true, NotAfter: day(2028)}}
+	p := memProvider(src)
+	job := memJob()
+
+	if _, err := p.Resolve(context.Background(), job, memRef("cert")); err != nil {
+		t.Fatal(err)
+	}
+	// a renewal lands in the store after the deploy resolved: the job still reports what it used
+	src.certs = append(src.certs, certCandidate{ID: "c2", CommonName: "api.forgelab.me", HasPrivateKey: true, NotAfter: day(2029)})
+	info, err := p.Latest(context.Background(), job, "main/api.forgelab.me")
+	if err != nil || info.ID != "c1" {
+		t.Fatalf("Latest = %+v, %v; want the certificate this job's Resolve picked", info, err)
+	}
+	if src.finds != 1 {
+		t.Errorf("searches = %d, want 1: one search per job and reference", src.finds)
+	}
+	// another job starts again from the store
+	if info, _ := p.Latest(context.Background(), memJob(), "main/api.forgelab.me"); info.ID != "c2" {
+		t.Errorf("a new job sees the renewal: %+v", info)
+	}
+}
+
+func TestCertLookupKeepsTheStacksAllowedPaths(t *testing.T) {
+	src := newMemSource()
+	eff := NewEffective(memScheme, map[string]string{"site_url": "https://unused.invalid"}, map[string]string{"token": "t"}, []string{"main/other"}, "test")
+	job := &Job{StackID: "blog", Binding: func(string) (*Effective, error) { return eff, nil }}
+
+	_, err := memProvider(src).Latest(context.Background(), job, "main/api.forgelab.me")
+	if err == nil || !strings.Contains(err.Error(), "outside the prefixes allowed for this stack") {
+		t.Fatalf("error = %v, want the path refused like a deploy refuses it", err)
+	}
+	if src.finds != 0 {
+		t.Errorf("the store was searched %d time(s) for a path the stack may not read", src.finds)
+	}
+}
+
+func TestCertLookupNeedsTheStacksBinding(t *testing.T) {
+	src := newMemSource()
+	_, err := memProvider(src).Latest(context.Background(), &Job{StackID: "blog"}, "main/api.forgelab.me")
+	if !IsNoBinding(err) {
+		t.Fatalf("error = %v, want a missing binding", err)
+	}
+	if src.finds != 0 {
+		t.Error("the store was searched without a connection")
+	}
+}
+
+func TestCertLookupErrors(t *testing.T) {
+	src := newMemSource()
+	src.certs = nil
+	if _, err := memProvider(src).Latest(context.Background(), memJob(), "main/api.forgelab.me"); err == nil || !strings.Contains(err.Error(), "no active certificate named") {
+		t.Errorf("an empty store: %v", err)
+	}
+	src = newMemSource()
+	src.findErr = errors.New("store down")
+	if _, err := memProvider(src).Latest(context.Background(), memJob(), "main/api.forgelab.me"); err == nil || !strings.Contains(err.Error(), "store down") {
+		t.Errorf("a failing store: %v", err)
+	}
+	src = newMemSource()
+	if _, err := memProvider(src).Latest(context.Background(), memJob(), "no-name"); err == nil || !strings.Contains(err.Error(), "<vault>/<name>") {
+		t.Errorf("a path the store cannot read: %v", err)
+	}
+}

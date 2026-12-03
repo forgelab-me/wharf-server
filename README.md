@@ -86,6 +86,8 @@ server/
 ├── secret_connections.go, stack_secrets.go, secret_tools.go   secret providers: connections, a stack's bindings, the Bitwarden tool download
 ├── imagepolicies.go       pin/auto/propose image-update tracking
 ├── imagepoller.go         background digest-check scheduler
+├── certpolicies.go        pin/auto/propose tracking of the certificates a stack reads (ref+infisicalcert://): what a deployment used, the panel, its handlers
+├── certpoller.go          the hourly check of those certificates (search only, never a key), the redeploy and the two notifications
 ├── vulnscan.go, vulnscan_ui.go   optional image vulnerability scanning (engine, pages, badges)
 ├── poller.go              Git polling-trigger scheduler
 ├── stats.go               live CPU/mem/disk stats (container + host)

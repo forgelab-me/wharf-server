@@ -176,6 +176,32 @@ func Open(path string) (*Store, error) {
 		checked_at TEXT,
 		last_error TEXT NOT NULL DEFAULT ''
 	);
+	CREATE TABLE IF NOT EXISTS cert_policies (
+		stack_id            TEXT NOT NULL,
+		application_id      TEXT NOT NULL,
+		common_name         TEXT NOT NULL,
+		path                TEXT NOT NULL DEFAULT '',
+		policy              TEXT NOT NULL DEFAULT 'pinned',
+		applied_id          TEXT NOT NULL DEFAULT '',
+		applied_not_after   TEXT NOT NULL DEFAULT '',
+		available_id        TEXT NOT NULL DEFAULT '',
+		available_not_after TEXT NOT NULL DEFAULT '',
+		checked_at          TEXT,
+		last_error          TEXT NOT NULL DEFAULT '',
+		updated_at          TEXT NOT NULL DEFAULT (datetime('now')),
+		PRIMARY KEY (stack_id, application_id, common_name)
+	);
+	CREATE TABLE IF NOT EXISTS deployment_certs (
+		deployment_id  TEXT NOT NULL,
+		stack_id       TEXT NOT NULL,
+		application_id TEXT NOT NULL,
+		common_name    TEXT NOT NULL,
+		path           TEXT NOT NULL DEFAULT '',
+		cert_id        TEXT NOT NULL,
+		not_after      TEXT NOT NULL DEFAULT '',
+		created_at     TEXT NOT NULL DEFAULT (datetime('now')),
+		PRIMARY KEY (deployment_id, application_id, common_name)
+	);
 	CREATE TABLE IF NOT EXISTS host_containers (
 		host_id      TEXT NOT NULL,
 		container_id TEXT NOT NULL,
@@ -579,7 +605,7 @@ func (s *Store) RenameStack(id, name string) error {
 }
 
 // DeleteStack removes a stack and everything scoped to it in the main
-// store — deployment history and image policies. It does not touch
+// store — deployment history and image and certificate policies. It does not touch
 // host_containers (nothing to do: a stack this is safe to delete has
 // nothing running, cf. the "already undeployed" check callers are
 // expected to make first) nor the custodian's keys (a separate store —
@@ -596,6 +622,12 @@ func (s *Store) DeleteStack(id string) error {
 	}
 	if _, err := tx.Exec(`DELETE FROM image_policies WHERE stack_id = ?`, id); err != nil {
 		return fmt.Errorf("delete stack %q: image policies: %w", id, err)
+	}
+	if _, err := tx.Exec(`DELETE FROM cert_policies WHERE stack_id = ?`, id); err != nil {
+		return fmt.Errorf("delete stack %q: certificate policies: %w", id, err)
+	}
+	if _, err := tx.Exec(`DELETE FROM deployment_certs WHERE stack_id = ?`, id); err != nil {
+		return fmt.Errorf("delete stack %q: deployment certificates: %w", id, err)
 	}
 	if _, err := tx.Exec(`DELETE FROM stack_secret_bindings WHERE stack_id = ?`, id); err != nil {
 		return fmt.Errorf("delete stack %q: secret bindings: %w", id, err)

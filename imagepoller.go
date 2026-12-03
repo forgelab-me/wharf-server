@@ -83,7 +83,7 @@ func pollImages(a *app) {
 		if !ok || digest == "" || digest == p.AppliedDigest {
 			continue
 		}
-		if p.Policy != "auto" || !shouldApplyNow(p) {
+		if p.Policy != "auto" || !shouldApplyNow(p.Policy) {
 			continue // propose: leave it for the UI/Apply button
 		}
 		enqueueImageUpdate(a, p, digest)
@@ -96,9 +96,10 @@ func pollImages(a *app) {
 // throwaway service like nginx vs. "03:00 only" for something slow to
 // restart like Nextcloud or SonarQube) is a change to this one function
 // plus one new column, not a rewrite of the poller or the propose/Apply
-// flow.
-func shouldApplyNow(policy store.ImagePolicy) bool {
-	return policy.Policy == "auto"
+// flow. It takes the policy's name, not an image policy, because the
+// certificate policies (certpoller.go) ask the same question.
+func shouldApplyNow(policy string) bool {
+	return policy == "auto"
 }
 
 // enqueueImageUpdate redeploys a stack whose "auto" policy saw a new digest, and
