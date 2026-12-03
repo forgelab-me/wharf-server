@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
@@ -290,5 +291,66 @@ func TestCommandsHandlerRefusesAnAgentTooOldForSecretRefs(t *testing.T) {
 	st.SetHostAgentVersion(host.ID, "0.5.0")
 	if _, out := claim(); strings.Contains(out, "secret providers") {
 		t.Fatalf("an up-to-date agent must pass the gate: %q", out)
+	}
+}
+
+// stubBinaryProvider needs no connection: it hands back base64 content for
+// the field "file", like the certificate provider does for a PKCS#12 file.
+type stubBinaryProvider struct{}
+
+func (stubBinaryProvider) Scheme() string { return "stub" }
+func (stubBinaryProvider) Resolve(_ context.Context, _ *secrets.Job, ref secrets.Ref) (string, error) {
+	return "MAABAg==", nil
+}
+func (stubBinaryProvider) Binary(ref secrets.Ref) bool { return ref.Field == "file" }
+
+func TestResolveHandlerReportsBinaryKeysToAnAgentThatCanWriteThem(t *testing.T) {
+	f := newResolveFixture(t)
+	f.a.resolver = secrets.NewResolver(stubBinaryProvider{})
+	dep, err := f.a.store.GetDeployment(f.depID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.a.store.SetHostAgentVersion(dep.HostID, minAgentForBinarySecrets)
+
+	w := f.call(t, f.depID, "CERT_PFX: ref+stub://app/name#/file\nCERT_PASSWORD: ref+stub://app/name#/text\n", resolveTestCert)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", w.Code, w.Body)
+	}
+	var got struct {
+		Env    map[string]string `json:"env"`
+		Binary []string          `json:"binary"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Binary) != 1 || got.Binary[0] != "CERT_PFX" {
+		t.Errorf("binary = %v, want only CERT_PFX", got.Binary)
+	}
+	if got.Env["CERT_PFX"] != "MAABAg==" {
+		t.Errorf("env = %v", got.Env)
+	}
+}
+
+func TestResolveHandlerRefusesBinaryKeysForAnAgentThatWouldWriteThemAsText(t *testing.T) {
+	for _, version := range []string{"", "0.11.0"} {
+		f := newResolveFixture(t)
+		f.a.resolver = secrets.NewResolver(stubBinaryProvider{})
+		dep, err := f.a.store.GetDeployment(f.depID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.a.store.SetHostAgentVersion(dep.HostID, version)
+
+		w := f.call(t, f.depID, "CERT_PFX: ref+stub://app/name#/file\n", resolveTestCert)
+		if w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), "CERT_PFX") || !strings.Contains(w.Body.String(), minAgentForBinarySecrets) {
+			t.Errorf("agent %q: status = %d, body = %q, want a refusal that names the key and the agent version", version, w.Code, w.Body)
+		}
+		if strings.Contains(w.Body.String(), "MAABAg==") {
+			t.Errorf("agent %q: the refusal carries the value", version)
+		}
+		if actions := f.auditActions(t); len(actions) == 0 || actions[0] != "secrets.resolve_failed" {
+			t.Errorf("agent %q: audit = %v, want the refusal recorded as a failure", version, actions)
+		}
 	}
 }

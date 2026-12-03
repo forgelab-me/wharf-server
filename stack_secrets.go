@@ -21,6 +21,15 @@ func agentTooOldForSecretRefs(agentVersion string) bool {
 	return agentVersion == "" || semverLess(agentVersion, minAgentForSecretRefs)
 }
 
+// minAgentForBinarySecrets is the first agent that writes a secret file from
+// the bytes of a base64-encoded value (a PKCS#12 file). An older one would
+// write the base64 text, which no program can read as the file.
+const minAgentForBinarySecrets = "0.12.0"
+
+func agentTooOldForBinarySecrets(agentVersion string) bool {
+	return agentVersion == "" || semverLess(agentVersion, minAgentForBinarySecrets)
+}
+
 func agentTooOldMessage(agentVersion string) string {
 	if agentVersion == "" {
 		agentVersion = "an unknown version"

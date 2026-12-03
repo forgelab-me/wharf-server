@@ -89,13 +89,29 @@ func (a *app) resolveHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
+	if len(res.Binary) > 0 {
+		if host, err := a.store.GetHost(dep.HostID); err == nil && agentTooOldForBinarySecrets(host.AgentVersion) {
+			a.auditResolve(dep, "secrets.resolve_failed", res.Binary, nil)
+			http.Error(w, fmt.Sprintf("%s hold a file (a PKCS#12 certificate), which needs agent %s or later (this host runs %s): update the agent, then deploy again",
+				strings.Join(res.Binary, ", "), minAgentForBinarySecrets, agentVersionLabel(host.AgentVersion)), http.StatusUnprocessableEntity)
+			return
+		}
+	}
 	a.auditResolve(dep, "secrets.resolve", entryKeys(entries), res.Sources)
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(struct {
-		Env   map[string]string `json:"env"`
-		Notes []string          `json:"notes,omitempty"`
-	}{Env: res.Env, Notes: res.Notes})
+		Env    map[string]string `json:"env"`
+		Binary []string          `json:"binary,omitempty"`
+		Notes  []string          `json:"notes,omitempty"`
+	}{Env: res.Env, Binary: res.Binary, Notes: res.Notes})
+}
+
+func agentVersionLabel(v string) string {
+	if v == "" {
+		return "an unknown version"
+	}
+	return v
 }
 
 // decryptEnvFile decrypts a stack's secrets.enc.yaml into KEY -> value.

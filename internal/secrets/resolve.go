@@ -17,6 +17,15 @@ type Provider interface {
 	Resolve(ctx context.Context, job *Job, ref Ref) (string, error)
 }
 
+// BinaryProvider is implemented by a provider that can hand back binary
+// content, such as a PKCS#12 file. A reference's value is a string, so such
+// content is returned base64-encoded, and the resolver lists the key in
+// Result.Binary: the agent then writes the decoded bytes into the secret file.
+type BinaryProvider interface {
+	// Binary reports whether the value of ref is base64-encoded binary content.
+	Binary(ref Ref) bool
+}
+
 // Job is the per-deployment input shared by every provider.
 type Job struct {
 	StackID string
@@ -98,6 +107,9 @@ type Result struct {
 	Notes []string
 	// Sources lists, per connection-based scheme used, where its credentials came from.
 	Sources []string
+	// Binary lists, sorted, the keys of Env whose value is base64-encoded binary
+	// content (cf. BinaryProvider).
+	Binary []string
 }
 
 // Failure is one reference that could not be resolved.
@@ -188,11 +200,15 @@ func (r *Resolver) Resolve(ctx context.Context, job *Job, entries []Entry) (Resu
 			continue
 		}
 		res.Env[e.Key] = v
+		if bp, ok := p.(BinaryProvider); ok && bp.Binary(ref) {
+			res.Binary = append(res.Binary, e.Key)
+		}
 	}
 	if len(failures) > 0 {
 		return Result{}, &ResolveError{Failures: failures}
 	}
 
+	sort.Strings(res.Binary)
 	res.Notes = unreferencedEncKeys(job, entries)
 	res.Sources = usedSources(job, entries)
 	return res, nil

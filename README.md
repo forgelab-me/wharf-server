@@ -99,7 +99,7 @@ server/
 │   │                      holding every age/SSH private key, registry and OIDC
 │   │                      secrets. Never imports internal/store.
 │   ├── scanner/            Trivy and Grype as subprocesses: pinned download, scan, normalized findings
-│   ├── secrets/            secrets.refs.yaml: parsing, path rules and {stack}, and the providers (sops, OpenBao / Vault, Bitwarden through the bws tool)
+│   ├── secrets/            secrets.refs.yaml: parsing, path rules and {stack}, and one file per provider
 │   ├── registry/           generic Docker Registry v2 client (WWW-Authenticate
 │   │                      discovery — no per-vendor hardcoding beyond docker.io's
 │   │                      own domain quirk)

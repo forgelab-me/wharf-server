@@ -26,7 +26,9 @@ const (
 // InfisicalProvider serves ref+infisical://<project id>/<environment>[/<folder>]#/<secret name>
 // from Infisical (cloud or self-hosted), authenticating with a machine identity
 // access token or Universal Auth (client ID + secret).
-func InfisicalProvider() Connector {
+func InfisicalProvider() Connector { return newInfisicalProvider() }
+
+func newInfisicalProvider() *infisicalProvider {
 	return &infisicalProvider{clients: map[string]*http.Client{}, tokens: map[string]infisicalToken{}}
 }
 
@@ -152,38 +154,49 @@ func splitInfisicalPath(path string) (project, environment, secretPath string, e
 // read fetches one secret by name, logging in again once if a cached
 // Universal Auth token was refused.
 func (p *infisicalProvider) read(ctx context.Context, eff *Effective, project, environment, secretPath, name, subject string) (string, error) {
-	client, err := p.client(eff)
-	if err != nil {
-		return "", err
-	}
 	q := url.Values{"projectId": {project}, "environment": {environment}, "secretPath": {secretPath}}
 	apiPath := "api/v4/secrets/" + url.PathEscape(name) + "?" + q.Encode()
 
+	status, body, err := p.authed(ctx, eff, http.MethodGet, apiPath, nil)
+	if err != nil {
+		return "", err
+	}
+	if status != http.StatusOK {
+		return "", infisicalStatusError("read", subject, status, body)
+	}
+	var out struct {
+		Secret struct {
+			SecretValue string `json:"secretValue"`
+		} `json:"secret"`
+	}
+	if err := json.Unmarshal(body, &out); err != nil {
+		return "", errors.New("unexpected response from Infisical")
+	}
+	return out.Secret.SecretValue, nil
+}
+
+// authed sends one authenticated request, logging in again once if a cached
+// Universal Auth token was refused. It returns the status and body whatever
+// they are: turning a failure into an error is up to the caller.
+func (p *infisicalProvider) authed(ctx context.Context, eff *Effective, method, apiPath string, payload any) (int, []byte, error) {
+	client, err := p.client(eff)
+	if err != nil {
+		return 0, nil, err
+	}
 	static := eff.Credentials["token"] != ""
 	for attempt := 0; ; attempt++ {
 		token, err := p.token(ctx, client, eff, attempt > 0)
 		if err != nil {
-			return "", err
+			return 0, nil, err
 		}
-		status, body, err := p.call(ctx, client, eff, http.MethodGet, apiPath, token, nil)
+		status, body, err := p.call(ctx, client, eff, method, apiPath, token, payload)
 		if err != nil {
-			return "", err
+			return 0, nil, err
 		}
 		if (status == http.StatusUnauthorized || status == http.StatusForbidden) && !static && attempt == 0 {
 			continue
 		}
-		if status != http.StatusOK {
-			return "", infisicalStatusError("read", subject, status, body)
-		}
-		var out struct {
-			Secret struct {
-				SecretValue string `json:"secretValue"`
-			} `json:"secret"`
-		}
-		if err := json.Unmarshal(body, &out); err != nil {
-			return "", errors.New("unexpected response from Infisical")
-		}
-		return out.Secret.SecretValue, nil
+		return status, body, nil
 	}
 }
 
