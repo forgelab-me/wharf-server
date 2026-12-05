@@ -39,6 +39,19 @@ type Connector interface {
 	Check(ctx context.Context, eff *Effective) error
 }
 
+// CheckResult is the outcome of one part of a connection's test.
+type CheckResult struct {
+	Part string // what was tested, e.g. "Certificate issuer"
+	Err  error  // nil when it works
+}
+
+// PartChecker is implemented by a connector that talks to more than one service
+// (a store and an issuer): its test reports each on its own, so a failure says
+// which one, and one never hides the other.
+type PartChecker interface {
+	CheckParts(ctx context.Context, eff *Effective) []CheckResult
+}
+
 // Effective is a stack's resolved connection for one scheme: the shared
 // config, the credentials that apply, and the paths the stack may read.
 type Effective struct {

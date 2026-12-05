@@ -361,6 +361,39 @@ func TestIssuerProbe(t *testing.T) {
 	}
 }
 
+// The test of a connection reports the store and the issuer on their own: the
+// store here cannot be reached (unused.invalid), and the issuer is still tried
+// and still has its own verdict.
+func TestCheckPartsReportsTheStoreAndTheIssuerSeparately(t *testing.T) {
+	p := memProvider(emptyStore())
+
+	srv := startIssuer(t, &fakeIssuer{})
+	res := p.CheckParts(context.Background(), issuerEff(srv.URL))
+	if len(res) != 2 || res[0].Part != "Mem store" || res[1].Part != "Certificate issuer" {
+		t.Fatalf("parts = %+v", res)
+	}
+	if res[0].Err == nil {
+		t.Error("the unreachable store should fail on its own")
+	}
+	if res[1].Err != nil {
+		t.Errorf("a working issuer must not be blamed for the store: %v", res[1].Err)
+	}
+
+	bad := startIssuer(t, &fakeIssuer{probeTok: 401})
+	if res := p.CheckParts(context.Background(), issuerEff(bad.URL)); res[1].Err == nil || !strings.Contains(res[1].Err.Error(), "did not accept the issuer token") {
+		t.Errorf("issuer verdict = %v", res[1].Err)
+	}
+
+	noToken := NewEffective(memScheme, map[string]string{"site_url": "https://unused.invalid", issuerURLKey: srv.URL}, map[string]string{"token": "t"}, []string{"*"}, "test")
+	if res := p.CheckParts(context.Background(), noToken); res[1].Err == nil || !strings.Contains(res[1].Err.Error(), "no issuer token") {
+		t.Errorf("missing token verdict = %v", res[1].Err)
+	}
+
+	if res := p.CheckParts(context.Background(), issuerEff("")); len(res) != 1 {
+		t.Errorf("without an issuer there is only the store: %+v", res)
+	}
+}
+
 func TestIssuerFormAndValidation(t *testing.T) {
 	p := memProvider(emptyStore())
 	var url, ca, token bool

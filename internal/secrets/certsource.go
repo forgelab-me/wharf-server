@@ -132,16 +132,28 @@ func (p *certProvider) ValidateConfig(config map[string]string) error {
 
 // Check proves the store connection works, and the issuer's when there is one.
 func (p *certProvider) Check(ctx context.Context, eff *Effective) error {
-	if err := p.Connector.Check(ctx, eff); err != nil {
-		return err
+	for _, r := range p.CheckParts(ctx, eff) {
+		if r.Err != nil {
+			return r.Err
+		}
 	}
+	return nil
+}
+
+// CheckParts tests the store, then the issuer when there is one, each on its
+// own: the issuer is tried even when the store is not reachable.
+func (p *certProvider) CheckParts(ctx context.Context, eff *Effective) []CheckResult {
+	out := []CheckResult{{Part: p.label, Err: p.Connector.Check(ctx, eff)}}
 	if strings.TrimSpace(eff.Config[issuerURLKey]) == "" {
-		return nil
+		return out
 	}
+	issuer := CheckResult{Part: "Certificate issuer"}
 	if eff.Credentials[issuerTokenKey] == "" {
-		return errors.New("an issuer URL is set but this connection has no issuer token")
+		issuer.Err = errors.New("an issuer URL is set but this connection has no issuer token")
+	} else {
+		issuer.Err = p.issuer.probe(ctx, eff)
 	}
-	return p.issuer.probe(ctx, eff)
+	return append(out, issuer)
 }
 
 // Issuer is implemented by a provider that can ask for a certificate that does

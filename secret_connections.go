@@ -398,6 +398,20 @@ func (a *app) runConnectionCheck(w http.ResponseWriter, r *http.Request, conn st
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), checkTimeout)
 	defer cancel()
+	if pc, ok := connector.(secrets.PartChecker); ok {
+		results := pc.CheckParts(ctx, eff)
+		if len(results) > 1 {
+			msg, failed := describeCheckParts(results)
+			if failed {
+				a.audit(r, "secrets.connection_test", conn.Name, "failed")
+				redirectWithError(w, r, back, "connection test failed — "+msg)
+				return
+			}
+			a.audit(r, "secrets.connection_test", conn.Name, "ok")
+			redirectWithSavedMessage(w, r, back, "Connection OK — "+msg+" ("+eff.Source+")")
+			return
+		}
+	}
 	if err := connector.Check(ctx, eff); err != nil {
 		a.audit(r, "secrets.connection_test", conn.Name, "failed")
 		redirectWithError(w, r, back, "connection test failed: "+err.Error())
@@ -405,4 +419,18 @@ func (a *app) runConnectionCheck(w http.ResponseWriter, r *http.Request, conn st
 	}
 	a.audit(r, "secrets.connection_test", conn.Name, "ok")
 	redirectWithSavedMessage(w, r, back, "Connection OK — "+eff.Source)
+}
+
+// describeCheckParts names each tested part with its outcome: "Store: OK · Issuer: <why>".
+func describeCheckParts(results []secrets.CheckResult) (msg string, failed bool) {
+	parts := make([]string, 0, len(results))
+	for _, r := range results {
+		if r.Err != nil {
+			failed = true
+			parts = append(parts, r.Part+": "+r.Err.Error())
+			continue
+		}
+		parts = append(parts, r.Part+": OK")
+	}
+	return strings.Join(parts, " · "), failed
 }

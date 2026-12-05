@@ -10,6 +10,7 @@ All notable changes to `wharf-server` are documented here. Format loosely follow
 - **The hourly certificate check also asks the issuer to renew.** For each certificate a stack reads through a connection that has an issuer, the check asks it once (however many stacks read it), **pinned rows included**: a pinned row is still never looked up or deployed, but its certificate no longer goes unrenewed. The ask goes through each stack's own paths, so a path the stack may not read never reaches the issuer. A failed ask is written on the checked rows as `renewal request: …` (never the token) and clears when the issuer answers again; the 14-day *expires soon* notification stays the safety net. A connection without an issuer behaves as before.
 
 ### Changed
+- **Testing a connection that has an issuer reports each service on its own**: `Connection OK — Infisical Certificate Manager: OK · Certificate issuer: OK`, or the failing one named with its reason. The issuer is tried even when the store is unreachable, so one failure never hides the other.
 - **A path rule may put a `.` after `{stack}`**, so `<application id>/{stack}.example.com` lets the stack `blog` read the certificate `blog.example.com` and nothing else. A dot cannot be part of a stack id, so it cuts the id off as `_` does. Until now such a rule was refused.
 
 ## [0.25.0] - 2026-12-03
