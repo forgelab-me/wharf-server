@@ -60,6 +60,7 @@ type app struct {
 	agentHook   func(hostID string) (backupAgent, bool) // a test's stand-in for an agent's tunnel, nil in production
 	statsOnce   sync.Once
 	statsC      *statsCollector // cf. stackstats.go -- live figures of the stacks list
+	certWaits   certWaitTracker // cf. agent_certwait.go -- since when a deployment waits for a certificate
 }
 
 type Stat struct {

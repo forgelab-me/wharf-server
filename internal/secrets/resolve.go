@@ -2,6 +2,7 @@ package secrets
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -35,6 +36,10 @@ type Job struct {
 	DecryptEnc func(stackID string, ciphertext []byte) (map[string]string, error)
 	// Binding returns the stack's connection for a scheme, or a NoBindingError.
 	Binding func(scheme string) (*Effective, error)
+	// NoIssue, when set, makes a missing certificate a plain failure even on a
+	// connection that has an issuer: for a caller that cannot wait (an agent
+	// that does not understand a pending answer).
+	NoIssue bool
 
 	encValues map[string]string
 	encErr    error
@@ -71,6 +76,10 @@ func (j *Job) Effective(scheme string) (*Effective, error) {
 	j.effective[scheme] = r
 	return r.eff, r.err
 }
+
+// Forget drops what Memo remembered under a key, so that the next Memo runs fn
+// again: for an answer that is known to have changed.
+func (j *Job) Forget(key string) { delete(j.memo, key) }
 
 // Memo runs fn once per key for the lifetime of the job.
 func (j *Job) Memo(key string, fn func() (any, error)) (any, error) {
@@ -163,11 +172,53 @@ func (r *Resolver) Connectors() []Connector {
 	return out
 }
 
+// PendingItem is one certificate that is being issued: the keys that read it,
+// its path, what to tell, and when to ask again.
+type PendingItem struct {
+	Keys    []string
+	Path    string
+	Message string
+	Retry   time.Duration
+}
+
+// PendingError says every reference that failed is waiting for a certificate
+// to be issued: nothing else is wrong, resolve again later. Like a pod that
+// waits for its Secret, the deployment waits and nothing starts meanwhile.
+type PendingError struct {
+	Items []PendingItem
+}
+
+func (e *PendingError) Error() string {
+	lines := make([]string, len(e.Items))
+	for i, it := range e.Items {
+		lines[i] = fmt.Sprintf("%s (%s)", it.Message, strings.Join(it.Keys, ", "))
+	}
+	return "waiting for certificate(s): " + strings.Join(lines, "; ")
+}
+
+// RetryAfter is when to resolve again: the soonest any item asks for.
+func (e *PendingError) RetryAfter() time.Duration {
+	var soonest time.Duration
+	for _, it := range e.Items {
+		if it.Retry > 0 && (soonest == 0 || it.Retry < soonest) {
+			soonest = it.Retry
+		}
+	}
+	return soonest
+}
+
 // Resolve resolves every entry. Any failure fails the whole job (no
 // fallback to another source), and all failures are reported together.
+//
+// A reference to a certificate that does not exist, on a connection that has an
+// issuer, is only set aside at first. Once every other reference has resolved,
+// and only then, the issuer is asked for the missing ones: a deployment that
+// is going to fail anyway does not make anyone issue a certificate. If they
+// are all ready the job goes on; if some are still being issued, the answer is
+// a *PendingError.
 func (r *Resolver) Resolve(ctx context.Context, job *Job, entries []Entry) (Result, error) {
 	res := Result{Env: make(map[string]string, len(entries))}
-	var failures []Failure
+	var failures, missing []Failure
 
 	for _, e := range entries {
 		// {stack} first: the checks and the errors below see the real path
@@ -192,26 +243,114 @@ func (r *Resolver) Resolve(ctx context.Context, job *Job, entries []Entry) (Resu
 				continue
 			}
 		}
-		callCtx, cancel := context.WithTimeout(ctx, CallTimeout)
-		v, err := p.Resolve(callCtx, job, ref)
-		cancel()
+		v, err := callProvider(ctx, job, p, ref)
 		if err != nil {
+			if _, canAsk := p.(Issuer); canAsk && !job.NoIssue && IsIssuable(err) {
+				missing = append(missing, Failure{e.Key, ref, err})
+				continue
+			}
 			failures = append(failures, Failure{e.Key, ref, err})
 			continue
 		}
-		res.Env[e.Key] = v
-		if bp, ok := p.(BinaryProvider); ok && bp.Binary(ref) {
-			res.Binary = append(res.Binary, e.Key)
+		res.set(e.Key, p, ref, v)
+	}
+
+	var pending []PendingItem
+	if len(missing) > 0 {
+		if len(failures) > 0 {
+			// the deployment fails anyway: say what is missing, ask for nothing
+			failures = append(failures, missing...)
+		} else {
+			var more []Failure
+			pending, more = r.issueMissing(ctx, job, missing, &res)
+			failures = append(failures, more...)
 		}
 	}
 	if len(failures) > 0 {
 		return Result{}, &ResolveError{Failures: failures}
+	}
+	if len(pending) > 0 {
+		return Result{}, &PendingError{Items: pending}
 	}
 
 	sort.Strings(res.Binary)
 	res.Notes = unreferencedEncKeys(job, entries)
 	res.Sources = usedSources(job, entries)
 	return res, nil
+}
+
+// callProvider is one provider call, bounded by CallTimeout.
+func callProvider(ctx context.Context, job *Job, p Provider, ref Ref) (string, error) {
+	callCtx, cancel := context.WithTimeout(ctx, CallTimeout)
+	defer cancel()
+	return p.Resolve(callCtx, job, ref)
+}
+
+// set records a resolved value, and whether it is binary content.
+func (res *Result) set(key string, p Provider, ref Ref, value string) {
+	res.Env[key] = value
+	if bp, ok := p.(BinaryProvider); ok && bp.Binary(ref) {
+		res.Binary = append(res.Binary, key)
+	}
+}
+
+// IsIssuable reports whether err is a missing certificate that the connection
+// has an issuer for.
+func IsIssuable(err error) bool {
+	var miss *MissingCertError
+	return errors.As(err, &miss) && miss.CanIssue
+}
+
+// issueMissing asks the issuer for each missing certificate (once per
+// certificate, however many fields read it) and resolves again those it says
+// are ready. It returns what is still being issued, and what failed.
+func (r *Resolver) issueMissing(ctx context.Context, job *Job, missing []Failure, res *Result) (pending []PendingItem, failures []Failure) {
+	byCert := map[string]int{} // scheme + path -> index in pending
+	wait := func(f Failure, message string, retry time.Duration) {
+		id := f.Ref.Scheme + "|" + f.Ref.Path
+		if i, ok := byCert[id]; ok {
+			pending[i].Keys = append(pending[i].Keys, f.Key)
+			return
+		}
+		byCert[id] = len(pending)
+		pending = append(pending, PendingItem{Keys: []string{f.Key}, Path: f.Ref.Path, Message: message, Retry: retry})
+	}
+	for _, f := range missing {
+		p := r.providers[f.Ref.Scheme]
+		name := certName(f)
+		callCtx, cancel := context.WithTimeout(ctx, CallTimeout)
+		state, err := p.(Issuer).Issue(callCtx, job, f.Ref)
+		cancel()
+		if err != nil {
+			failures = append(failures, Failure{f.Key, f.Ref, err})
+			continue
+		}
+		if state.State == IssueReady {
+			v, err := callProvider(ctx, job, p, f.Ref)
+			if err == nil {
+				res.set(f.Key, p, f.Ref, v)
+				continue
+			}
+			if !IsIssuable(err) {
+				failures = append(failures, Failure{f.Key, f.Ref, err})
+				continue
+			}
+			// issued, but the store does not list it yet
+			wait(f, name+": issued, waiting for the store to list it", defaultIssuerRetry/2)
+			continue
+		}
+		wait(f, name+": being issued", state.RetryAfter)
+	}
+	return pending, failures
+}
+
+// certName is the common name a missing-certificate failure is about.
+func certName(f Failure) string {
+	var miss *MissingCertError
+	if errors.As(f.Err, &miss) {
+		return miss.CommonName
+	}
+	return f.Ref.Path
 }
 
 // usedSources names, once per scheme, the connection each reference went through.

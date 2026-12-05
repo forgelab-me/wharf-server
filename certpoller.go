@@ -83,8 +83,11 @@ func checkCerts(a *app, now time.Time) {
 			watched = append(watched, p)
 		}
 	}
+	ctx := context.Background()
+	jobs := map[string]*secrets.Job{} // one per stack: its binding is looked up once
 	if len(watched) == 0 {
 		a.notifyState.certForget(nil)
+		requestCertRenewals(ctx, a, policies, jobs) // pinned rows are renewed too
 		return
 	}
 	lookup, ok := a.certLookup()
@@ -93,8 +96,6 @@ func checkCerts(a *app, now time.Time) {
 		return
 	}
 
-	ctx := context.Background()
-	jobs := map[string]*secrets.Job{} // one per stack: its binding is looked up once
 	found := map[certLookupKey]certLookupResult{}
 	live := map[string]bool{}
 	var updateStacks []string
@@ -147,6 +148,10 @@ func checkCerts(a *app, now time.Time) {
 		}
 	}
 	a.notifyState.certForget(live)
+
+	// After the lookups, so that a failure kept on a row is not cleared by the
+	// lookup of the same tick. A renewal that comes of this shows up next tick.
+	requestCertRenewals(ctx, a, policies, jobs)
 
 	if len(found) > 0 {
 		log.Println("cert poll: checked", len(found), "unique certificate(s) for", len(watched), "tracked reference(s)")

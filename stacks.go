@@ -343,6 +343,13 @@ func (a *app) stackViewHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	if dep, ok, err := a.store.LatestDeploymentForStack(id); err == nil && ok {
 		data["Deployment"] = dep
+		if w, waiting := a.deploymentWaiting(dep); waiting {
+			data["Waiting"] = map[string]string{
+				"Message": w.Message(),
+				"Since":   w.Since.UTC().Format("15:04:05 UTC"),
+				"GiveUp":  w.GiveUpAt.UTC().Format("15:04:05 UTC"),
+			}
+		}
 	}
 	var policies []imagePolicyViewRow
 	if rows, err := imagePolicyViewRows(a, id); err == nil {
@@ -429,10 +436,15 @@ func (a *app) deploymentStatusHandler(w http.ResponseWriter, r *http.Request) {
 		}{Status: ""})
 		return
 	}
+	waiting := ""
+	if info, ok := a.deploymentWaiting(dep); ok {
+		waiting = info.Message()
+	}
 	json.NewEncoder(w).Encode(struct {
-		Status string `json:"status"`
-		Action string `json:"action"`
-	}{Status: dep.Status, Action: dep.Action})
+		Status  string `json:"status"`
+		Action  string `json:"action"`
+		Waiting string `json:"waiting,omitempty"` // what a running deployment waits for, if anything
+	}{Status: dep.Status, Action: dep.Action, Waiting: waiting})
 }
 
 // setPollScheduleHandler serves POST /stacks/{id}/poll-schedule -- there

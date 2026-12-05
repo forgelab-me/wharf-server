@@ -2,6 +2,16 @@
 
 All notable changes to `wharf-server` are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions match the `vX.Y.Z` git tags that trigger a release build.
 
+## [Unreleased]
+
+### Added
+- **A deployment can wait for a certificate to be issued.** A Certificate Manager connection can name an **issuer** (a URL, an optional CA and a bearer token, write-only): a service that issues a certificate when asked, certweaver being the first. When a stack's `secrets.refs.yaml` references a `ref+infisicalcert://` certificate that does not exist and the stack's path rules allow the name, the controller asks the issuer instead of failing, and answers the agent `202` with what it waits for, `retry_after` and `give_up_at` (ten minutes). The agent asks again until the certificate is there, or the controller gives up with a refusal. Nothing is asked of the issuer while another reference of the same deployment fails, and a path outside the stack's rules never reaches it. Without an issuer, or with a stack on its own credentials without an issuer token, nothing changes. The connection's Test button also checks the issuer without asking for a certificate. Audit: `secrets.cert_requested` and `secrets.cert_wait_timeout`, with the names, never a value. Needs agent 0.13.0: an older agent is never made to wait, the issuer is not asked for it and the message says to update. See `docs/specs/certificate-issuer.md`.
+- **A deployment that waits for a certificate says so.** The stack's page shows a *Waiting for certificate* badge with the names it waits for and the time it gives up, the deployment-status poll carries it, and the stacks list shows `waiting for certificate` instead of `deploying`. The agent's own output is only delivered when the deployment ends, so this is the live view. It is kept in memory: a controller restart forgets it.
+- **The hourly certificate check also asks the issuer to renew.** For each certificate a stack reads through a connection that has an issuer, the check asks it once (however many stacks read it), **pinned rows included**: a pinned row is still never looked up or deployed, but its certificate no longer goes unrenewed. The ask goes through each stack's own paths, so a path the stack may not read never reaches the issuer. A failed ask is written on the checked rows as `renewal request: …` (never the token) and clears when the issuer answers again; the 14-day *expires soon* notification stays the safety net. A connection without an issuer behaves as before.
+
+### Changed
+- **A path rule may put a `.` after `{stack}`**, so `<application id>/{stack}.example.com` lets the stack `blog` read the certificate `blog.example.com` and nothing else. A dot cannot be part of a stack id, so it cuts the id off as `_` does. Until now such a rule was refused.
+
 ## [0.25.0] - 2026-12-03
 
 ### Added

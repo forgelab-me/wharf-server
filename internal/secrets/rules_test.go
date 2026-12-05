@@ -202,7 +202,7 @@ func TestPathRulesDocumentationRefusedRules(t *testing.T) {
 			t.Errorf("the documentation says %q is refused", rule)
 		}
 	}
-	for _, rule := range []string{"{stack}_*", "{stack}/*", "{stack}_", "{stack}", "kv/common"} {
+	for _, rule := range []string{"{stack}_*", "{stack}/*", "{stack}_", "{stack}", "kv/common", "0b6c2f4e-8d1a-4c57-9e3b-6a1f5d7c2e90/{stack}.example.com"} {
 		if _, err := ParseRules(rule); err != nil {
 			t.Errorf("the documentation says %q is accepted: %v", rule, err)
 		}
@@ -215,5 +215,27 @@ func TestPathRulesDocsURL(t *testing.T) {
 	}
 	if strings.Contains(PathRulesField.Help, "What follows {stack}") {
 		t.Error("the long rules live in the documentation, not in the form")
+	}
+}
+
+// A certificate named after the stack: "{stack}.example.com". A dot cannot be
+// part of a stack id, so "blog" never reaches "blog-staging.example.com" or
+// "blog.other.example.com".
+func TestARuleCanNameACertificateAfterTheStack(t *testing.T) {
+	const app = "0b6c2f4e-8d1a-4c57-9e3b-6a1f5d7c2e90"
+	rules := []string{app + "/{stack}.example.com"}
+	if _, err := ParseRules(rules[0]); err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]bool{
+		app + "/blog.example.com":         true,
+		app + "/blog-staging.example.com": false,
+		app + "/blog.other.example.com":   false,
+		app + "/shop.example.com":         false,
+		app + "/blog.example.com.evil":    false,
+	} {
+		if got := RuleAllowed(ExpandRules(rules, "blog"), path); got != want {
+			t.Errorf("%s allowed = %v, want %v", path, got, want)
+		}
 	}
 }

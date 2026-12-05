@@ -75,6 +75,15 @@ func (a *app) resolveHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// An agent that does not know the 202 answer is never made to wait: for it
+	// a missing certificate is a failure, and the issuer is not even asked.
+	host, hostErr := a.store.GetHost(dep.HostID)
+	agentVersion := ""
+	if hostErr == nil {
+		agentVersion = host.AgentVersion
+	}
+	cannotWait := hostErr != nil || agentTooOldForCertWait(agentVersion)
+
 	ctx, cancel := context.WithTimeout(r.Context(), resolveDeadline)
 	defer cancel()
 	job := &secrets.Job{
@@ -82,13 +91,26 @@ func (a *app) resolveHandler(w http.ResponseWriter, r *http.Request) {
 		EncFile:    encFile,
 		DecryptEnc: a.decryptEnvFile,
 		Binding:    a.stackBinding(dep.StackID),
+		NoIssue:    cannotWait,
 	}
 	res, err := a.resolver.Resolve(ctx, job, entries)
-	if err != nil {
-		a.auditResolve(dep, "secrets.resolve_failed", failedKeys(err), nil)
-		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+	var pending *secrets.PendingError
+	if errors.As(err, &pending) {
+		a.certWaiting(w, dep, pending)
 		return
 	}
+	if err != nil {
+		a.certWaits.end(dep.ID)
+		a.auditResolve(dep, "secrets.resolve_failed", failedKeys(err), nil)
+		msg := err.Error()
+		if names := issuableNames(err); cannotWait && len(names) > 0 {
+			msg += fmt.Sprintf("\n%s could be issued by the connection's issuer, but this host's agent (%s) cannot wait for it: update the agent to %s or later, then deploy again",
+				strings.Join(names, ", "), agentVersionLabel(agentVersion), minAgentForCertWait)
+		}
+		http.Error(w, msg, http.StatusUnprocessableEntity)
+		return
+	}
+	a.certWaits.end(dep.ID)
 	if len(res.Binary) > 0 {
 		if host, err := a.store.GetHost(dep.HostID); err == nil && agentTooOldForBinarySecrets(host.AgentVersion) {
 			a.auditResolve(dep, "secrets.resolve_failed", res.Binary, nil)

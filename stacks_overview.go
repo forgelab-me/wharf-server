@@ -29,6 +29,10 @@ type stackCard struct {
 	Volumes           int
 }
 
+// lastStatusWaiting stands for a running deployment that waits for a
+// certificate to be issued (cf. agent_certwait.go), in the last-status of a row.
+const lastStatusWaiting = "waiting"
+
 // stackState words a stack's state from its last deployment and the containers
 // it has now.
 func stackState(lastStatus string, running, total int) (class, label string) {
@@ -37,6 +41,8 @@ func stackState(lastStatus string, running, total int) (class, label string) {
 		counts = fmt.Sprintf("%d/%d", running, total)
 	}
 	switch {
+	case lastStatus == lastStatusWaiting:
+		return "warn", "waiting for certificate"
 	case lastStatus == "queued" || lastStatus == "running":
 		return "warn", "deploying"
 	case lastStatus == "failed":
@@ -129,6 +135,9 @@ func (a *app) stackRows() ([]stackRow, error) {
 	for _, s := range stacks {
 		if dep, ok, err := a.store.LatestDeploymentForStack(s.ID); err == nil && ok {
 			last[s.ID] = dep.Status
+			if _, waiting := a.deploymentWaiting(dep); waiting {
+				last[s.ID] = lastStatusWaiting
+			}
 		}
 	}
 	return buildStackRows(stacks, byStack, last, a.hostLabel, func(id string) string { return addresses[id] }, a.scanChips()), nil

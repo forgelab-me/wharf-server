@@ -149,7 +149,12 @@
     <tr><th>Status</th><td>
       <span class="badge status-{{.Deployment.Status}}" id="deployment-status-badge">{{.Deployment.Status}}</span>
       {{if or (eq .Deployment.Status "queued") (eq .Deployment.Status "running")}}<span class="spinner-dot" title="in progress"></span>{{end}}
+      {{if eq .Deployment.Status "running"}}<span class="badge status-pending" id="deployment-waiting-badge"{{if not .Waiting}} hidden{{end}}>waiting for certificate</span>{{end}}
     </td></tr>
+    {{if eq .Deployment.Status "running"}}<tr id="deployment-waiting-row"{{if not .Waiting}} hidden{{end}}><th>Waiting for</th><td>
+      <span id="deployment-waiting-message">{{if .Waiting}}{{.Waiting.Message}}{{end}}</span>
+      <div class="muted" style="font-size:12px;">The issuer is making it; the agent asks again every few seconds and nothing starts meanwhile.{{if .Waiting}} Since {{.Waiting.Since}}, gives up at {{.Waiting.GiveUp}}.{{end}}</div>
+    </td></tr>{{end}}
     <tr><th>Trigger</th><td>{{.Deployment.Trigger}}</td></tr>
   </table>
   {{if .Deployment.Output}}
@@ -168,6 +173,15 @@
             }));
             location.reload();
             return;
+          }
+          var badge = document.getElementById('deployment-waiting-badge');
+          var row = document.getElementById('deployment-waiting-row');
+          var msg = document.getElementById('deployment-waiting-message');
+          if (badge && row && msg) {
+            var waiting = data.status === 'running' && !!data.waiting;
+            badge.hidden = !waiting;
+            row.hidden = !waiting;
+            if (waiting) { msg.textContent = data.waiting; }
           }
           setTimeout(poll, 2000);
         }).catch(function () { setTimeout(poll, 5000); });

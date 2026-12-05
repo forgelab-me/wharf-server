@@ -13,7 +13,8 @@ const PathRulesKey = "path_rules"
 const stackPlaceholder = "{stack}"
 
 // stackIDRe is what a stack id looks like (cf. slugify): nothing that needs
-// escaping, and no "_" or "/", which is what makes "{stack}_" unambiguous.
+// escaping, and no "_", "." or "/", which is what makes "{stack}_" and
+// "{stack}.example.com" (a certificate named after the stack) unambiguous.
 var stackIDRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
 // PathRulesDocsURL is the documentation of path rules, with worked examples.
@@ -82,8 +83,8 @@ func checkRule(rule string) error {
 			after := rest[i+len(stackPlaceholder):]
 			// the stack id is cut off by what follows it: only a character a
 			// stack id cannot contain keeps "blog" from reading "blog-staging"
-			if after != "" && after[0] != '_' {
-				return fmt.Errorf("%s must be followed by _, / or the end of the rule, not %q", stackPlaceholder, after[:1])
+			if after != "" && after[0] != '_' && after[0] != '.' {
+				return fmt.Errorf("%s must be followed by _, ., / or the end of the rule, not %q", stackPlaceholder, after[:1])
 			}
 			rest = rest[:i] + "x" + after
 		}

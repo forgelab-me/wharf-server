@@ -21,8 +21,9 @@ import (
 // make a PKCS#12 file (PKCS12). The choice of the certificate, the PEM fields,
 // the PKCS#12 password and the memoization are done here, once.
 //
-// This file is for reading. Asking a store to issue or renew a certificate is
-// another contract (see ARCHITECTURE.md), not a method of certSource.
+// This file is for reading. Asking for a certificate to be issued is another
+// contract (certissuer.go), not a method of certSource: the store is never
+// asked to issue anything.
 
 const (
 	certFieldPFX         = "pfx"
@@ -104,14 +105,129 @@ type certProvider struct {
 	scheme string
 	label  string
 	src    certSource
+	issuer *issuerClient
 }
 
 func newCertProvider(scheme, label string, connection Connector, src certSource) *certProvider {
-	return &certProvider{Connector: connection, scheme: scheme, label: label, src: src}
+	return &certProvider{Connector: connection, scheme: scheme, label: label, src: src, issuer: newIssuerClient()}
 }
 
 func (p *certProvider) Scheme() string { return p.scheme }
 func (p *certProvider) Label() string  { return p.label }
+
+// Fields adds the issuer's settings (certissuer.go) to the store's own.
+func (p *certProvider) Fields() []Field {
+	base := p.Connector.Fields()
+	out := make([]Field, 0, len(base)+len(issuerFields))
+	out = append(out, base...)
+	return append(out, issuerFields...)
+}
+
+func (p *certProvider) ValidateConfig(config map[string]string) error {
+	if err := p.Connector.ValidateConfig(config); err != nil {
+		return err
+	}
+	return validateIssuerConfig(config)
+}
+
+// Check proves the store connection works, and the issuer's when there is one.
+func (p *certProvider) Check(ctx context.Context, eff *Effective) error {
+	if err := p.Connector.Check(ctx, eff); err != nil {
+		return err
+	}
+	if strings.TrimSpace(eff.Config[issuerURLKey]) == "" {
+		return nil
+	}
+	if eff.Credentials[issuerTokenKey] == "" {
+		return errors.New("an issuer URL is set but this connection has no issuer token")
+	}
+	return p.issuer.probe(ctx, eff)
+}
+
+// Issuer is implemented by a provider that can ask for a certificate that does
+// not exist yet to be issued (cf. certissuer.go).
+type Issuer interface {
+	// Issue asks the issuer of the stack's connection for the certificate ref
+	// designates, once per job however many fields of it are read. It returns
+	// IssueReady (the store should now list it) or IssuePending, or an error.
+	Issue(ctx context.Context, job *Job, ref Ref) (IssueState, error)
+}
+
+// Issue implements Issuer.
+func (p *certProvider) Issue(ctx context.Context, job *Job, ref Ref) (IssueState, error) {
+	eff, err := job.Effective(p.scheme)
+	if err != nil {
+		return IssueState{}, err
+	}
+	if !issuerConfigured(eff) {
+		return IssueState{}, errors.New("this connection has no certificate issuer")
+	}
+	loc, err := p.src.ParsePath(ref.Path)
+	if err != nil {
+		return IssueState{}, err
+	}
+	issued, err := job.Memo(p.certKey(eff, ref.Path)+"|issue", func() (any, error) {
+		state, err := p.issuer.ensure(ctx, eff, loc.Scope, loc.CommonName)
+		if err == nil && state.State == IssueReady {
+			// the miss was remembered for this job: look again
+			job.Forget(p.certKey(eff, ref.Path) + "|pick")
+		}
+		return state, err
+	})
+	if err != nil {
+		return IssueState{}, err
+	}
+	return issued.(IssueState), nil
+}
+
+// ErrNoIssuer means a connection has no certificate issuer: nothing to ask.
+var ErrNoIssuer = errors.New("this connection has no certificate issuer")
+
+// CertEnsurer is implemented by a provider whose connection can ask an issuer
+// to make sure a certificate exists and is not about to end: the scheduled
+// check uses it to have certificates renewed, as the deploy uses Issuer to have
+// missing ones made.
+type CertEnsurer interface {
+	// Ensure asks the issuer of the stack's connection about the certificate a
+	// reference to path designates. It goes through the job's binding, so the
+	// stack's own credentials and allowed paths apply exactly as when a deploy
+	// reads the reference: a path the stack may not read is refused, and never
+	// reaches the issuer. It returns ErrNoIssuer when the connection has none.
+	Ensure(ctx context.Context, job *Job, path string) (IssueState, error)
+}
+
+// Ensure implements CertEnsurer.
+func (p *certProvider) Ensure(ctx context.Context, job *Job, path string) (IssueState, error) {
+	eff, err := job.Effective(p.scheme)
+	if err != nil {
+		return IssueState{}, err
+	}
+	if !issuerConfigured(eff) {
+		return IssueState{}, ErrNoIssuer
+	}
+	if err := eff.CheckPath(path); err != nil {
+		return IssueState{}, err
+	}
+	loc, err := p.src.ParsePath(path)
+	if err != nil {
+		return IssueState{}, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, CallTimeout)
+	defer cancel()
+	return p.issuer.ensure(ctx, eff, loc.Scope, loc.CommonName)
+}
+
+// MissingCertError says the store holds no certificate of that name. CanIssue
+// tells whether the connection has an issuer that could make it.
+type MissingCertError struct {
+	CommonName string
+	Where      string
+	CanIssue   bool
+}
+
+func (e *MissingCertError) Error() string {
+	return fmt.Sprintf("no active certificate named %q in %s", e.CommonName, e.Where)
+}
 
 // Binary: the PKCS#12 file is the one value that is not text.
 func (p *certProvider) Binary(ref Ref) bool { return ref.Field == certFieldPFX }
@@ -252,7 +368,7 @@ func (p *certProvider) pick(ctx context.Context, eff *Effective, loc certLocator
 		}
 	}
 	if !ok {
-		return certCandidate{}, fmt.Errorf("no active certificate named %q in %s", loc.CommonName, loc.Where)
+		return certCandidate{}, &MissingCertError{CommonName: loc.CommonName, Where: loc.Where, CanIssue: issuerConfigured(eff)}
 	}
 	return best, nil
 }
