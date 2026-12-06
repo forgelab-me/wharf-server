@@ -12,6 +12,8 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+
+	"github.com/forgelab-me/wharf-server/internal/store"
 )
 
 type DockerImage struct {
@@ -30,6 +32,61 @@ func familiarImageRef(ref string) string {
 	ref = strings.TrimPrefix(ref, "docker.io/library/")
 	ref = strings.TrimPrefix(ref, "docker.io/")
 	return ref
+}
+
+// shortImageID normalizes an image id to Docker's 12-char short form,
+// whatever shape it was reported in ("sha256:<64 hex>", "sha256:<12 hex>"
+// -- newer daemons keep the prefix in `docker images` -- or the bare short id).
+func shortImageID(id string) string {
+	id = strings.TrimPrefix(strings.TrimSpace(id), "sha256:")
+	if len(id) > 12 {
+		id = id[:12]
+	}
+	return id
+}
+
+// withDefaultTag appends the implicit ":latest" Docker assumes when a
+// reference carries no tag (and no digest): `docker run nginx` shows
+// "nginx" in `docker ps` while `docker images` lists "nginx" / "latest".
+func withDefaultTag(ref string) string {
+	if strings.Contains(ref, "@") {
+		return ref
+	}
+	// A colon only introduces a tag when it comes after the last slash
+	// ("localhost:5000/app" has a port, not a tag).
+	if i := strings.LastIndex(ref, ":"); i > strings.LastIndex(ref, "/") {
+		return ref
+	}
+	return ref + ":latest"
+}
+
+// imageUsedBy lists, comma-separated, the containers on img's host that
+// run it. The authoritative link is the image id the agent reports for
+// each container: matching on the repository:tag string alone misses a
+// container started from an untagged reference ("nginx"), one whose tag
+// has since moved to a newer build (it keeps running the old, now
+// "<none>" image), one started from an id or digest, and every extra tag
+// of an image. The string match remains as a fallback for a container
+// whose agent predates ImageID.
+func imageUsedBy(img store.HostImage, containers []store.HostContainer) string {
+	imgID := shortImageID(img.ImageID)
+	ref := withDefaultTag(familiarImageRef(img.Repository + ":" + img.Tag))
+	var names []string
+	for _, c := range containers {
+		if c.HostID != img.HostID {
+			continue
+		}
+		var match bool
+		if c.ImageID != "" {
+			match = imgID != "" && shortImageID(c.ImageID) == imgID
+		} else {
+			match = withDefaultTag(familiarImageRef(c.Image)) == ref
+		}
+		if match {
+			names = append(names, c.Name)
+		}
+	}
+	return strings.Join(names, ", ")
 }
 
 // deleteImagesHandler serves POST /images/delete -- bulk "ids" form
@@ -107,16 +164,7 @@ func (a *app) imagesHandler(w http.ResponseWriter, r *http.Request) {
 	scans := a.newScanIndex()
 	images := make([]DockerImage, 0, len(imageRows))
 	for _, img := range imageRows {
-		ref := familiarImageRef(img.Repository + ":" + img.Tag)
-		var usedBy string
-		for _, c := range containerRows {
-			if c.HostID == img.HostID && familiarImageRef(c.Image) == ref {
-				if usedBy != "" {
-					usedBy += ", "
-				}
-				usedBy += c.Name
-			}
-		}
+		usedBy := imageUsedBy(img, containerRows)
 		images = append(images, DockerImage{
 			Repo:   img.Repository,
 			Tag:    img.Tag,

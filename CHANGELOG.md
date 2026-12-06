@@ -2,6 +2,11 @@
 
 All notable changes to `wharf-server` are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions match the `vX.Y.Z` git tags that trigger a release build.
 
+## [0.25.1] - 2026-12-05
+
+### Fixed
+- **The Images page showed images as *unused* while a container was running them.** "Used by" was worked out by comparing the image's `repository:tag` with the image name a container was started with, which is wrong whenever those two strings differ: a container started from `nginx` with no tag (the image is listed as `nginx:latest`), a container whose tag has since moved to a newer build (it keeps running the old image, now `<none>`), and every additional tag of an image (only the tag the container names matched). The controller now matches on the id of the image each container runs, which the agent already reports, and keeps the name comparison only for a container reported by an agent that predates it. The name comparison also now assumes `:latest` for a reference without a tag, and no longer mistakes a registry port (`localhost:5000/app`) for one. **Clean up unused images** follows the same list, so it no longer selects an image that is in use. Nothing to do by hand and no agent update is needed.
+
 ## [0.25.0] - 2026-12-03
 
 ### Added
