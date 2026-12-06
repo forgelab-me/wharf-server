@@ -1,7 +1,7 @@
 {{define "content"}}
 <section class="panel">
   <h2>Vulnerability scanning</h2>
-  <p class="muted" style="font-size:12px;">Scans the container images this fleet runs for known vulnerabilities, straight from their registry (by digest, so nothing is pulled onto a host): the digests your image policies applied and could apply next, and every image a container runs, managed by Wharf or not. Results appear as badges next to images; they inform, they do not block anything. Off by default: the scanner and its vulnerability database are downloaded when you turn it on, and the database takes gigabytes of disk.</p>
+  <p class="muted" style="font-size:12px;">Scans the container images this fleet runs for known vulnerabilities, straight from their registry (by digest, so nothing is pulled onto a host): the digests your image policies applied and could apply next, and every image a container runs, managed by Wharf or not. Results appear as badges next to images; they inform, and the only thing they can hold back is an automatic update whose policy asks for it (<strong>Hold back if worse</strong>, on the stack page). Off by default: the scanner and its vulnerability database are downloaded when you turn it on, and the database takes gigabytes of disk.</p>
 
   {{if .CacheErr}}
   <p class="banner-error">{{.CacheErr}}. The scanner's binary and database live in <code>{{.CacheDir}}</code>, which needs its own volume, e.g. <code>-v wharf-cache:{{.CacheDir}}</code> on the controller.</p>
@@ -58,6 +58,32 @@
   <p class="muted" style="font-size:12px; margin-top:12px;">A full pass with a database refresh runs every six hours. Only images with a registry digest can be scanned: an image built on the host has none, and an agent older than 0.6.0 does not report them.</p>
 </section>
 {{end}}
+
+<section class="panel">
+  <h2>Exploitation data</h2>
+  <p class="muted" style="font-size:12px;">Marks the findings that attackers are already using (the <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog" target="_blank" rel="noopener noreferrer">CISA Known Exploited Vulnerabilities</a> catalog) and shows how likely each one is to be exploited soon (<a href="https://www.first.org/epss/" target="_blank" rel="noopener noreferrer">FIRST EPSS</a> score). It also lets <strong>Hold back if worse</strong> refuse an update that brings a newly exploited vulnerability. Off by default: turning it on makes this controller download two public files, about 4 MB in all, every 20 hours or so; nothing about your fleet is sent. Leave it off on a network without internet access.</p>
+  <form method="post" action="/settings/vulnerability-scanning/threat-intel">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <div class="form-row">
+      <label class="radio"><input type="checkbox" name="threat_intel" value="1" {{if .Intel.Enabled}}checked{{end}}> Show exploitation data</label>
+    </div>
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">Save</button>
+    </div>
+  </form>
+  {{if .Intel.Enabled}}
+  <table class="kv-table" style="margin-top:12px;">
+    <tr><th>Last download</th><td>{{if .Intel.RefreshedAt}}{{.Intel.RefreshedAt}} UTC{{else}}<span class="muted">not yet</span>{{end}}</td></tr>
+    <tr><th>Result</th><td>{{if .Intel.Message}}{{.Intel.Message}}{{else}}<span class="muted">—</span>{{end}}</td></tr>
+    <tr><th>KEV catalog</th><td>{{if .Intel.KEVCatalog}}{{.Intel.KEVCatalog}}{{else}}<span class="muted">—</span>{{end}}</td></tr>
+    <tr><th>EPSS scores of</th><td>{{if .Intel.EPSSDate}}{{.Intel.EPSSDate}}{{else}}<span class="muted">—</span>{{end}}</td></tr>
+  </table>
+  <form method="post" action="/settings/vulnerability-scanning/threat-intel/refresh" class="inline-form" style="margin-top:12px;">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <button type="submit" class="btn btn-ghost">Download now</button>
+  </form>
+  {{end}}
+</section>
 
 {{if .Status.Busy}}
 <script>setTimeout(function () { location.reload(); }, 4000);</script>

@@ -140,6 +140,9 @@ func truncateForNotify(s string) string {
 // so a slow or unreachable webhook must never add latency there, only
 // ever log its own failure.
 func (a *app) notify(message string) {
+	if a.keys == nil {
+		return // no custodian: nothing can be configured (only a test builds an app like that)
+	}
 	target, ok, err := a.keys.GetNotificationTarget()
 	if err != nil {
 		log.Println("notify: load target:", err)

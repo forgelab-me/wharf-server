@@ -369,6 +369,23 @@ func Open(path string) (*Store, error) {
 		scanner       TEXT NOT NULL DEFAULT '',
 		last_pass_at  TEXT NOT NULL DEFAULT '',
 		last_pass_msg TEXT NOT NULL DEFAULT ''
+	);
+	CREATE TABLE IF NOT EXISTS threat_intel_settings (
+		id           INTEGER PRIMARY KEY CHECK (id = 1),
+		enabled      INTEGER NOT NULL DEFAULT 0,
+		refreshed_at TEXT NOT NULL DEFAULT '',
+		message      TEXT NOT NULL DEFAULT '',
+		kev_catalog  TEXT NOT NULL DEFAULT '',
+		epss_date    TEXT NOT NULL DEFAULT ''
+	);
+	CREATE TABLE IF NOT EXISTS cve_intel (
+		cve        TEXT PRIMARY KEY,
+		kev        INTEGER NOT NULL DEFAULT 0,
+		kev_due    TEXT NOT NULL DEFAULT '',
+		ransomware INTEGER NOT NULL DEFAULT 0,
+		has_epss   INTEGER NOT NULL DEFAULT 0,
+		epss       REAL NOT NULL DEFAULT 0,
+		percentile REAL NOT NULL DEFAULT 0
 	);`
 	// Migration: host_images' primary key used to be (host_id,
 	// repository, tag) -- itself an earlier fix for a multi-tag image's
@@ -424,6 +441,14 @@ func Open(path string) (*Store, error) {
 		{"backup_jobs", "stacks"},
 		{"backup_jobs", "excluded"},
 		{"backup_jobs", "label_rules"},
+		// update policies declared in the compose, the apply window and the
+		// update gate: cf. ARCHITECTURE.md, "Mises à jour plus sûres"
+		{"image_policies", "apply_window"},
+		{"image_policies", "block_mode"},
+		{"image_policies", "managed"},
+		{"image_policies", "labels_note"},
+		{"image_policies", "blocked_digest"},
+		{"image_policies", "blocked_reason"},
 	} {
 		if _, err := db.Exec(`ALTER TABLE ` + m.table + ` ADD COLUMN ` + m.column + ` TEXT NOT NULL DEFAULT ''`); err != nil && !strings.Contains(err.Error(), "duplicate column name") {
 			db.Close()
@@ -1170,6 +1195,40 @@ type ImagePolicy struct {
 	ImageRef      string
 	Policy        string // "pinned" | "auto" | "propose"
 	AppliedDigest string
+
+	// Window is when an "auto" policy may apply an update, "" for any time
+	// (cf. updatewindow.go). BlockMode is "" or "never" (apply whatever comes)
+	// or "worse" (hold back an image worse than the running one, cf.
+	// updategate.go).
+	Window    string
+	BlockMode string
+	// Managed lists the settings the compose file owns, comma-separated
+	// ("policy,window,block"): the UI shows them locked. LabelsNote is what
+	// was wrong with a label, shown on the stack page.
+	Managed    string
+	LabelsNote string
+	// BlockedDigest is the update the gate is holding back, BlockedReason why.
+	BlockedDigest string
+	BlockedReason string
+}
+
+// IsManaged reports whether the compose file owns this setting ("policy",
+// "window" or "block").
+func (p ImagePolicy) IsManaged(key string) bool {
+	for _, k := range strings.Split(p.Managed, ",") {
+		if k == key {
+			return true
+		}
+	}
+	return false
+}
+
+const imagePolicyColumns = `stack_id, service_name, image_ref, policy, applied_digest,
+	apply_window, block_mode, managed, labels_note, blocked_digest, blocked_reason`
+
+func scanImagePolicy(row rowScanner, p *ImagePolicy) error {
+	return row.Scan(&p.StackID, &p.ServiceName, &p.ImageRef, &p.Policy, &p.AppliedDigest,
+		&p.Window, &p.BlockMode, &p.Managed, &p.LabelsNote, &p.BlockedDigest, &p.BlockedReason)
 }
 
 // UpsertImagePolicy records a service discovered in a stack's compose
@@ -1247,11 +1306,107 @@ func (s *Store) SetImagePolicy(stackID, serviceName, policy string) error {
 
 func (s *Store) SetAppliedDigest(stackID, serviceName, digest string) error {
 	_, err := s.db.Exec(
-		`UPDATE image_policies SET applied_digest = ?, updated_at = datetime('now') WHERE stack_id = ? AND service_name = ?`,
-		digest, stackID, serviceName,
+		`UPDATE image_policies SET applied_digest = ?, updated_at = datetime('now'),
+		   blocked_reason = CASE WHEN blocked_digest = ? THEN '' ELSE blocked_reason END,
+		   blocked_digest = CASE WHEN blocked_digest = ? THEN '' ELSE blocked_digest END
+		 WHERE stack_id = ? AND service_name = ?`,
+		digest, digest, digest, stackID, serviceName,
 	)
 	if err != nil {
 		return fmt.Errorf("set applied digest %q/%q: %w", stackID, serviceName, err)
+	}
+	return nil
+}
+
+// ImageLabels is what a compose file's wharf.update.* labels say about one
+// service: an empty field is a label that is absent (or refused), which hands
+// that setting back to the UI.
+type ImageLabels struct {
+	Policy, Window, Block, Note string
+}
+
+// ApplyImageLabels records what the compose file declares. A setting the file
+// declares takes its value and becomes managed; one it no longer declares
+// keeps its last value but stops being managed.
+func (s *Store) ApplyImageLabels(stackID, serviceName string, l ImageLabels) error {
+	var managed []string
+	if l.Policy != "" {
+		managed = append(managed, "policy")
+	}
+	if l.Window != "" {
+		managed = append(managed, "window")
+	}
+	if l.Block != "" {
+		managed = append(managed, "block")
+	}
+	_, err := s.db.Exec(
+		`UPDATE image_policies SET
+		   policy = COALESCE(NULLIF(?, ''), policy),
+		   apply_window = COALESCE(NULLIF(?, ''), apply_window),
+		   block_mode = COALESCE(NULLIF(?, ''), block_mode),
+		   managed = ?, labels_note = ?, updated_at = datetime('now')
+		 WHERE stack_id = ? AND service_name = ?`,
+		l.Policy, l.Window, l.Block, strings.Join(managed, ","), l.Note, stackID, serviceName,
+	)
+	if err != nil {
+		return fmt.Errorf("apply image labels %q/%q: %w", stackID, serviceName, err)
+	}
+	return nil
+}
+
+// SetImageWindow sets when an "auto" policy may apply an update ("" = any time).
+func (s *Store) SetImageWindow(stackID, serviceName, window string) error {
+	return s.setImagePolicyColumn("apply_window", stackID, serviceName, window)
+}
+
+// SetImageBlockMode sets the update gate: "never" or "worse".
+func (s *Store) SetImageBlockMode(stackID, serviceName, mode string) error {
+	return s.setImagePolicyColumn("block_mode", stackID, serviceName, mode)
+}
+
+// setImagePolicyColumn: column is one of this file's own constants, never input.
+func (s *Store) setImagePolicyColumn(column, stackID, serviceName, value string) error {
+	res, err := s.db.Exec(
+		`UPDATE image_policies SET `+column+` = ?, updated_at = datetime('now') WHERE stack_id = ? AND service_name = ?`,
+		value, stackID, serviceName,
+	)
+	if err != nil {
+		return fmt.Errorf("set image policy %s %q/%q: %w", column, stackID, serviceName, err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// SetImageBlocked records that the gate holds an update back. It reports
+// whether this is news: false when that same digest was already blocked, so a
+// notification goes out once per blocked digest and not at every pass.
+func (s *Store) SetImageBlocked(stackID, serviceName, digest, reason string) (bool, error) {
+	var prev string
+	err := s.db.QueryRow(`SELECT blocked_digest FROM image_policies WHERE stack_id = ? AND service_name = ?`,
+		stackID, serviceName).Scan(&prev)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, ErrNotFound
+	}
+	if err != nil {
+		return false, fmt.Errorf("get blocked image %q/%q: %w", stackID, serviceName, err)
+	}
+	if _, err := s.db.Exec(
+		`UPDATE image_policies SET blocked_digest = ?, blocked_reason = ? WHERE stack_id = ? AND service_name = ?`,
+		digest, reason, stackID, serviceName); err != nil {
+		return false, fmt.Errorf("set blocked image %q/%q: %w", stackID, serviceName, err)
+	}
+	return prev != digest, nil
+}
+
+// ClearImageBlocked forgets a block that no longer applies (the policy no
+// longer holds updates back, or a newer digest replaced the blocked one).
+func (s *Store) ClearImageBlocked(stackID, serviceName string) error {
+	_, err := s.db.Exec(`UPDATE image_policies SET blocked_digest = '', blocked_reason = '' WHERE stack_id = ? AND service_name = ?`,
+		stackID, serviceName)
+	if err != nil {
+		return fmt.Errorf("clear blocked image %q/%q: %w", stackID, serviceName, err)
 	}
 	return nil
 }
@@ -1260,7 +1415,7 @@ func (s *Store) SetAppliedDigest(stackID, serviceName, digest string) error {
 // whole controller — used by the registry poller to decide what's due a
 // check, regardless of which stack it belongs to.
 func (s *Store) ListImagePolicies() ([]ImagePolicy, error) {
-	rows, err := s.db.Query(`SELECT stack_id, service_name, image_ref, policy, applied_digest FROM image_policies`)
+	rows, err := s.db.Query(`SELECT ` + imagePolicyColumns + ` FROM image_policies`)
 	if err != nil {
 		return nil, fmt.Errorf("list image policies: %w", err)
 	}
@@ -1269,7 +1424,7 @@ func (s *Store) ListImagePolicies() ([]ImagePolicy, error) {
 	var out []ImagePolicy
 	for rows.Next() {
 		var p ImagePolicy
-		if err := rows.Scan(&p.StackID, &p.ServiceName, &p.ImageRef, &p.Policy, &p.AppliedDigest); err != nil {
+		if err := scanImagePolicy(rows, &p); err != nil {
 			return nil, fmt.Errorf("scan image policy: %w", err)
 		}
 		out = append(out, p)
@@ -1278,7 +1433,7 @@ func (s *Store) ListImagePolicies() ([]ImagePolicy, error) {
 }
 
 func (s *Store) ListImagePoliciesForStack(stackID string) ([]ImagePolicy, error) {
-	rows, err := s.db.Query(`SELECT stack_id, service_name, image_ref, policy, applied_digest FROM image_policies WHERE stack_id = ? ORDER BY service_name`, stackID)
+	rows, err := s.db.Query(`SELECT `+imagePolicyColumns+` FROM image_policies WHERE stack_id = ? ORDER BY service_name`, stackID)
 	if err != nil {
 		return nil, fmt.Errorf("list image policies for stack %q: %w", stackID, err)
 	}
@@ -1287,7 +1442,7 @@ func (s *Store) ListImagePoliciesForStack(stackID string) ([]ImagePolicy, error)
 	var out []ImagePolicy
 	for rows.Next() {
 		var p ImagePolicy
-		if err := rows.Scan(&p.StackID, &p.ServiceName, &p.ImageRef, &p.Policy, &p.AppliedDigest); err != nil {
+		if err := scanImagePolicy(rows, &p); err != nil {
 			return nil, fmt.Errorf("scan image policy: %w", err)
 		}
 		out = append(out, p)

@@ -209,22 +209,35 @@
   <p class="muted">Tracks each service's image against its registry — <strong>Pinned</strong> is never checked, <strong>Auto</strong> redeploys on its own when the registry moves, <strong>Propose</strong> just flags it here for you to apply.</p>
   <table>
     <thead>
-      <tr><th>Service</th><th>Image</th><th>Policy</th><th>Applied</th><th>Latest</th><th></th></tr>
+      <tr><th>Service</th><th>Image</th><th>Policy</th><th>Window and gate</th><th>Applied</th><th>Latest</th><th></th></tr>
     </thead>
     <tbody>
       {{range .ImagePolicies}}
       <tr{{if or .AppliedScan .LatestScan .UpdateAvailable}} class="has-l2{{if .UpdateAvailable}} has-btn{{end}}"{{end}}>
-        <td>{{.ServiceName}}</td>
+        <td>{{.ServiceName}}{{if .LabelsNote}}<div class="muted" title="{{.LabelsNote}}">⚠ label ignored: {{.LabelsNote}}</div>{{end}}</td>
         <td><code>{{.ImageRef}}</code></td>
         <td>
           <form method="post" action="/stacks/{{$.Stack.ID}}/images/{{.ServiceName}}/policy" class="inline-form">
             <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-            <select name="policy" onchange="this.form.requestSubmit()">
+            <select name="policy" onchange="this.form.requestSubmit()"{{if .IsManaged "policy"}} disabled title="Defined by the compose file (wharf.update.policy)"{{end}}>
               <option value="pinned" {{if eq .Policy "pinned"}}selected{{end}}>Pinned</option>
               <option value="auto" {{if eq .Policy "auto"}}selected{{end}}>Auto</option>
               <option value="propose" {{if eq .Policy "propose"}}selected{{end}}>Propose</option>
             </select>
           </form>
+          {{if .IsManaged "policy"}}<div class="muted">set by the compose file</div>{{end}}
+        </td>
+        <td>
+          <form method="post" action="/stacks/{{$.Stack.ID}}/images/{{.ServiceName}}/policy" class="inline-form">
+            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+            <input type="text" name="window" value="{{.Window}}" placeholder="any time (02:00-05:00)" size="22" autocomplete="off"{{if .IsManaged "window"}} disabled title="Defined by the compose file (wharf.update.window)"{{end}}>
+            <select name="block"{{if .IsManaged "block"}} disabled title="Defined by the compose file (wharf.update.block)"{{end}}>
+              <option value="never" {{if ne .BlockMode "worse"}}selected{{end}}>Never hold back</option>
+              <option value="worse" {{if eq .BlockMode "worse"}}selected{{end}}>Hold back if worse</option>
+            </select>
+            {{if not (and (.IsManaged "window") (.IsManaged "block"))}}<button type="submit" class="btn btn-ghost">Save</button>{{end}}
+          </form>
+          {{if or (.IsManaged "window") (.IsManaged "block")}}<div class="muted">{{if .IsManaged "window"}}window{{end}}{{if and (.IsManaged "window") (.IsManaged "block")}} and {{end}}{{if .IsManaged "block"}}gate{{end}} set by the compose file</div>{{end}}
         </td>
         <td class="muted"><div class="img-l1"><code>{{if .AppliedShort}}{{.AppliedShort}}{{else}}—{{end}}</code></div><div class="img-l2">{{template "scanbadge" .AppliedScan}}</div></td>
         <td class="muted"><div class="img-l1"><code>{{if .LatestShort}}{{.LatestShort}}{{else}}—{{end}}</code></div><div class="img-l2">{{template "scanbadge" .LatestScan}}</div></td>
@@ -232,10 +245,11 @@
           <div class="img-l1">{{if .UpdateAvailable}}
             <form method="post" action="/stacks/{{$.Stack.ID}}/images/{{.ServiceName}}/apply" class="inline-form">
               <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
-              <button type="submit" class="btn btn-ghost">Apply</button>
+              <button type="submit" class="btn btn-ghost">{{if .Blocked}}Apply anyway{{else}}Apply{{end}}</button>
             </form>{{end}}
           </div>
-          <div class="img-l2">{{if .UpdateAvailable}}<span class="badge status-pending">Update available</span>{{end}}</div>
+          <div class="img-l2">{{if .Blocked}}<span class="badge status-failed" title="{{.BlockedReason}}">Held back</span>{{else if .WaitingForWindow}}<span class="badge status-pending" title="An auto update waits for its window: {{.WindowText}}">Waiting for window</span>{{else if .UpdateAvailable}}<span class="badge status-pending">Update available</span>{{end}}</div>
+          {{if .Blocked}}<div class="muted">{{.BlockedReason}}</div>{{end}}
         </td>
       </tr>
       {{end}}

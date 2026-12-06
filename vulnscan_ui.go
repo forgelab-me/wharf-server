@@ -186,6 +186,9 @@ func (a *app) settingsVulnHandler(w http.ResponseWriter, r *http.Request) {
 		"LastPassAt":  st.LastPassAt,
 		"LastPassMsg": st.LastPassMsg,
 	}
+	if ti, err := a.store.GetThreatIntelSettings(); err == nil {
+		data["Intel"] = ti
+	}
 	if err := e.cacheReady(); err != nil {
 		data["CacheErr"] = err.Error()
 	}
@@ -301,6 +304,19 @@ func (a *app) purgeVulnHandler(w http.ResponseWriter, r *http.Request) {
 type scanFindingView struct {
 	scanner.Finding
 	URL string
+	// from the exploitation data, when it is on
+	KEV        bool
+	KEVDue     string
+	Ransomware bool
+	EPSS       string // "12.3%", "" when there is no score
+}
+
+// epssText shows a probability the way a person reads it.
+func epssText(p float64) string {
+	if p < 0.001 {
+		return "<0.1%"
+	}
+	return fmt.Sprintf("%.1f%%", p*100)
 }
 
 // advisoryURL links a vulnerability id to its public advisory.
@@ -336,7 +352,25 @@ func (a *app) scanDetailHandler(w http.ResponseWriter, r *http.Request) {
 	_ = json.Unmarshal([]byte(scan.Findings), &all)
 
 	onlyFixable := r.URL.Query().Get("fixable") != ""
+	onlyKEV := r.URL.Query().Get("kev") != ""
 	severity := r.URL.Query().Get("severity")
+
+	// Exploitation data, when it is on and has been downloaded at least once.
+	var intel map[string]store.CVEIntel
+	intelOn := false
+	if ti, err := a.store.GetThreatIntelSettings(); err == nil && ti.Enabled && ti.RefreshedAt != "" {
+		intelOn = true
+		intel, _ = a.store.GetCVEIntel(findingIDs(scan.Findings))
+	}
+	exploited := 0
+	counted := map[string]bool{}
+	for _, f := range all {
+		if intel[f.ID].KEV && !counted[f.ID] {
+			counted[f.ID] = true
+			exploited++
+		}
+	}
+
 	var shown []scanFindingView
 	for _, f := range all {
 		if onlyFixable && f.FixedIn == "" {
@@ -345,7 +379,17 @@ func (a *app) scanDetailHandler(w http.ResponseWriter, r *http.Request) {
 		if severity != "" && f.Severity != severity {
 			continue
 		}
-		shown = append(shown, scanFindingView{Finding: f, URL: advisoryURL(f.ID)})
+		if onlyKEV && !intel[f.ID].KEV {
+			continue
+		}
+		v := scanFindingView{Finding: f, URL: advisoryURL(f.ID)}
+		if c, ok := intel[f.ID]; ok {
+			v.KEV, v.KEVDue, v.Ransomware = c.KEV, c.KEVDue, c.Ransomware
+			if c.HasEPSS {
+				v.EPSS = epssText(c.EPSS)
+			}
+		}
+		shown = append(shown, v)
 	}
 
 	render(w, r, "layout", "scan_detail.html", map[string]any{
@@ -358,6 +402,9 @@ func (a *app) scanDetailHandler(w http.ResponseWriter, r *http.Request) {
 		"Total":       len(all),
 		"Truncated":   scan.Critical+scan.High+scan.Medium+scan.Low+scan.Unknown > 0 && len(all) >= maxStoredFindings,
 		"OnlyFixable": onlyFixable,
+		"OnlyKEV":     onlyKEV,
+		"IntelOn":     intelOn,
+		"Exploited":   exploited,
 		"Severity":    severity,
 		"Ref":         scan.Repository + "@" + scan.Digest,
 	})

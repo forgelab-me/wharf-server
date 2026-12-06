@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/forgelab-me/wharf-server/internal/registry"
 	"github.com/forgelab-me/wharf-server/internal/store"
@@ -64,6 +65,13 @@ func syncImagePolicies(a *app, stackID, composeYAML string) {
 		return
 	}
 
+	// wharf.update.* labels: what the compose file declares wins over the UI.
+	// A file that cannot be read for labels still gets its policies synced.
+	labels, err := parseServiceLabels(composeYAML)
+	if err != nil {
+		log.Println("image policies:", stackID, "parse labels:", err)
+	}
+
 	var services []string
 	for name, image := range images {
 		services = append(services, name)
@@ -72,6 +80,15 @@ func syncImagePolicies(a *app, stackID, composeYAML string) {
 		}
 		if err := a.store.UpsertImagePolicy(stackID, name, image); err != nil {
 			log.Println("image policies:", stackID, name, "upsert:", err)
+			continue
+		}
+		// every tracked service, labelled or not: one that lost its labels
+		// must stop being locked and lose its stale note
+		l := labels[name]
+		if err := a.store.ApplyImageLabels(stackID, name, store.ImageLabels{
+			Policy: l.Policy, Window: l.Window, Block: l.Block, Note: strings.Join(l.Notes, "; "),
+		}); err != nil {
+			log.Println("image policies:", stackID, name, "apply labels:", err)
 		}
 	}
 	if err := a.store.PruneImagePolicies(stackID, services); err != nil {
@@ -128,6 +145,13 @@ type imagePolicyViewRow struct {
 	UpdateAvailable bool
 	AppliedScan     *scanBadge // nil unless vulnerability scanning is on
 	LatestScan      *scanBadge
+
+	// WindowText is the apply window as shown ("any time" when none).
+	// WaitingForWindow: an auto update is available but the window is closed.
+	WindowText       string
+	WaitingForWindow bool
+	// Blocked: the gate holds the available update back (BlockedReason says why).
+	Blocked bool
 }
 
 func shortDigest(digest string) string {
@@ -167,6 +191,12 @@ func imagePolicyViewRows(a *app, stackID string) ([]imagePolicyViewRow, error) {
 			row.UpdateAvailable = digest != p.AppliedDigest
 			row.LatestScan = scans.forDigest(digest, hostID)
 		}
+		row.WindowText = describeUpdateWindow(p.Window)
+		row.Blocked = p.BlockedDigest != "" && p.BlockedDigest == row.LatestDigest
+		if row.UpdateAvailable && p.Policy == "auto" && !row.Blocked {
+			open, _ := updateWindowOpen(p.Window, time.Now())
+			row.WaitingForWindow = !open
+		}
 		rows = append(rows, row)
 	}
 	return rows, nil
@@ -177,17 +207,96 @@ func imagePolicyViewRows(a *app, stackID string) ([]imagePolicyViewRow, error) {
 func (a *app) setImagePolicyHandler(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	service := r.PathValue("service")
-	policy := r.FormValue("policy")
-	if policy != "pinned" && policy != "auto" && policy != "propose" {
-		http.Error(w, "invalid policy", http.StatusBadRequest)
+	r.ParseForm()
+
+	current, ok := a.imagePolicyOf(id, service)
+	if !ok {
+		http.NotFound(w, r)
 		return
 	}
-	if err := a.store.SetImagePolicy(id, service, policy); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	// A setting the compose file declares (wharf.update.* labels) is not the
+	// UI's to change: the file is what gets reviewed.
+	managed := func(key, label string) bool {
+		if !current.IsManaged(key) {
+			return false
+		}
+		http.Error(w, "this setting is defined by the compose file ("+label+"): change it there", http.StatusConflict)
+		return true
 	}
-	a.audit(r, "stack.image_policy_change", id, service+" -> "+policy)
+
+	var changes []string
+	if _, has := r.Form["policy"]; has {
+		policy := r.FormValue("policy")
+		if policy != "pinned" && policy != "auto" && policy != "propose" {
+			http.Error(w, "invalid policy", http.StatusBadRequest)
+			return
+		}
+		if managed("policy", labelPolicy) {
+			return
+		}
+		if err := a.store.SetImagePolicy(id, service, policy); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		changes = append(changes, "policy -> "+policy)
+	}
+	if _, has := r.Form["window"]; has {
+		window := strings.Join(strings.Fields(r.FormValue("window")), " ")
+		if window != "" {
+			if _, err := parseUpdateWindow(window); err != nil {
+				http.Error(w, "invalid window: "+err.Error(), http.StatusBadRequest)
+				return
+			}
+		}
+		if window != current.Window {
+			if managed("window", labelWindow) {
+				return
+			}
+			if err := a.store.SetImageWindow(id, service, window); err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			changes = append(changes, "window -> "+describeUpdateWindow(window))
+		}
+	}
+	if _, has := r.Form["block"]; has {
+		mode := r.FormValue("block")
+		if mode != "never" && mode != "worse" {
+			http.Error(w, "invalid gate", http.StatusBadRequest)
+			return
+		}
+		if mode != current.BlockMode && !(mode == "never" && current.BlockMode == "") {
+			if managed("block", labelBlock) {
+				return
+			}
+			if err := a.store.SetImageBlockMode(id, service, mode); err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			if mode != "worse" {
+				_ = a.store.ClearImageBlocked(id, service)
+			}
+			changes = append(changes, "gate -> "+mode)
+		}
+	}
+	if len(changes) > 0 {
+		a.audit(r, "stack.image_policy_change", id, service+" "+strings.Join(changes, ", "))
+	}
 	redirectWithSaved(w, r, "/stacks/"+id)
+}
+
+// imagePolicyOf returns one service's policy row.
+func (a *app) imagePolicyOf(stackID, service string) (store.ImagePolicy, bool) {
+	policies, err := a.store.ListImagePoliciesForStack(stackID)
+	if err != nil {
+		return store.ImagePolicy{}, false
+	}
+	for _, p := range policies {
+		if p.ServiceName == service {
+			return p, true
+		}
+	}
+	return store.ImagePolicy{}, false
 }
 
 // applyImageUpdateHandler serves POST /stacks/{id}/images/{service}/apply
@@ -215,6 +324,12 @@ func (a *app) applyImageUpdateHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	a.audit(r, "stack.image_update_apply", st.Name, r.PathValue("service"))
+	detail := r.PathValue("service")
+	if p, ok := a.imagePolicyOf(id, detail); ok && p.BlockedDigest != "" {
+		// the gate holds this update back and a person chose to apply it anyway:
+		// the audit log says so, with what the gate had found
+		detail += " (applied anyway: " + p.BlockedReason + ")"
+	}
+	a.audit(r, "stack.image_update_apply", st.Name, detail)
 	redirectWithSavedMessage(w, r, "/stacks/"+id, "Update queued")
 }

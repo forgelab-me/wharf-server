@@ -5,8 +5,11 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/forgelab-me/wharf-server/internal/registry"
 	"github.com/forgelab-me/wharf-server/internal/store"
@@ -86,8 +89,124 @@ func pollImages(a *app) {
 		if p.Policy != "auto" || !shouldApplyNow(p.Policy) {
 			continue // propose: leave it for the UI/Apply button
 		}
+		// The gate comes before the window on purpose: a held-back update is
+		// worth knowing about at once, and a scan of the new image can run
+		// while the window is still closed.
+		if !updateGateAllows(a, p, digest) {
+			continue
+		}
+		open, err := updateWindowOpen(p.Window, time.Now())
+		if err != nil {
+			log.Println("image poll:", p.StackID, p.ServiceName, "apply window unreadable, update not applied:", err)
+			continue
+		}
+		if !open {
+			continue // stays available; the first pass inside the window applies it
+		}
 		enqueueImageUpdate(a, p, digest)
 	}
+}
+
+// gateNoted remembers which "the gate could not judge this" messages were
+// already sent, so a scanner left off does not notify at every 15-minute pass.
+// In memory: after a restart it may say it once more, which is acceptable.
+var gateNoted = struct {
+	sync.Mutex
+	seen map[string]bool
+}{seen: map[string]bool{}}
+
+func noteOnce(key string) bool {
+	gateNoted.Lock()
+	defer gateNoted.Unlock()
+	if gateNoted.seen[key] {
+		return false
+	}
+	gateNoted.seen[key] = true
+	return true
+}
+
+// startGateScan runs the scan the gate is waiting for. A variable so a test
+// does not download a scanner.
+var startGateScan = func(a *app) {
+	a.vuln.start("scanning an update", a.vuln.job(false))
+}
+
+// updateGateAllows reports whether an "auto" update may go ahead as far as
+// the gate is concerned, and does what the verdict calls for: starts the scan
+// that is missing, or records and announces a block. Cf. updategate.go.
+func updateGateAllows(a *app, p store.ImagePolicy, digest string) bool {
+	if p.BlockMode != "worse" {
+		if p.BlockedDigest != "" {
+			_ = a.store.ClearImageBlocked(p.StackID, p.ServiceName)
+		}
+		return true
+	}
+
+	st, err := a.store.GetStack(p.StackID)
+	if err != nil {
+		log.Println("update gate:", p.StackID, "load stack:", err)
+		return false
+	}
+	short := strings.TrimPrefix(digest, "sha256:")
+	if len(short) > 12 {
+		short = short[:12]
+	}
+	uncheckedNote := func(why string) {
+		if noteOnce(p.StackID + "|" + p.ServiceName + "|" + digest + "|unchecked") {
+			a.auditSystem("auto-update", "stack.image_update_ungated", st.Name, p.ServiceName+": "+why)
+			a.notify(fmt.Sprintf("Wharf: %s/%s is updating without the vulnerability check — %s", st.Name, p.ServiceName, why))
+		}
+	}
+
+	if a.vuln == nil {
+		uncheckedNote("vulnerability scanning is not available")
+		return true
+	}
+	sc, on := a.vuln.activeScanner()
+	if !on {
+		uncheckedNote("vulnerability scanning is off")
+		return true
+	}
+
+	arch, _ := a.store.HostArch(st.Host)
+	platform := platformFor(arch)
+	var applied, latest *store.ImageScan
+	if p.AppliedDigest != "" {
+		if s, ok, _ := a.store.GetImageScan(sc.Name(), p.AppliedDigest, platform); ok {
+			applied = &s
+		}
+	}
+	if s, ok, _ := a.store.GetImageScan(sc.Name(), digest, platform); ok {
+		latest = &s
+	}
+
+	res := decideUpdateGate(applied, latest, a.kevIDs(applied), a.kevIDs(latest))
+	switch res.Verdict {
+	case gateWait:
+		// The next pass of the scan engine takes every target without a result,
+		// and the digest to judge is already in the cache the targets read.
+		// "Already running" is fine: whoever is running will, or the next tick will.
+		startGateScan(a)
+		return false
+	case gateBlock:
+		fresh, err := a.store.SetImageBlocked(p.StackID, p.ServiceName, digest, res.Reason)
+		if err != nil {
+			log.Println("update gate:", p.StackID, p.ServiceName, "record block:", err)
+		}
+		if fresh {
+			a.auditSystem("auto-update", "stack.image_update_blocked", st.Name, p.ServiceName+": sha256:"+short+" — "+res.Reason)
+			a.notify(fmt.Sprintf("Wharf: the update of %s/%s to sha256:%s was held back — %s", st.Name, p.ServiceName, short, res.Reason))
+		}
+		return false
+	}
+
+	if res.Unchecked != "" {
+		uncheckedNote(res.Unchecked)
+	}
+	if p.BlockedDigest != "" {
+		_ = a.store.ClearImageBlocked(p.StackID, p.ServiceName)
+	}
+	return true
 }
 
 // shouldApplyNow is the single decision point for whether an "auto"

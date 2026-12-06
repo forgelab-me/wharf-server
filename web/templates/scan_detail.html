@@ -9,7 +9,7 @@
     <tr>
       <th>Found</th>
       <td>
-        {{.Scan.Critical}} critical ({{.Scan.FixableCritical}} fixable) · {{.Scan.High}} high ({{.Scan.FixableHigh}} fixable) · {{.Scan.Medium}} medium · {{.Scan.Low}} low{{if .Scan.Unknown}} · {{.Scan.Unknown}} unknown{{end}}
+        {{.Scan.Critical}} critical ({{.Scan.FixableCritical}} fixable) · {{.Scan.High}} high ({{.Scan.FixableHigh}} fixable) · {{.Scan.Medium}} medium · {{.Scan.Low}} low{{if .Scan.Unknown}} · {{.Scan.Unknown}} unknown{{end}}{{if .IntelOn}}{{if .Exploited}} · <strong>{{.Exploited}} known exploited</strong>{{else}} · <span class="muted">none known exploited</span>{{end}}{{end}}
       </td>
     </tr>
   </table>
@@ -22,6 +22,7 @@
   <form method="get" class="inline-form" style="margin-bottom:12px; gap:12px;">
     <input type="hidden" name="platform" value="{{.Scan.Platform}}">
     <label class="radio"><input type="checkbox" name="fixable" value="1" {{if .OnlyFixable}}checked{{end}} onchange="this.form.submit()"> Fixable only</label>
+    {{if .IntelOn}}<label class="radio"><input type="checkbox" name="kev" value="1" {{if .OnlyKEV}}checked{{end}} onchange="this.form.submit()"> Known exploited only</label>{{end}}
     <select name="severity" onchange="this.form.submit()">
       <option value="">All severities</option>
       <option value="critical" {{if eq .Severity "critical"}}selected{{end}}>Critical</option>
@@ -33,12 +34,13 @@
   </form>
   {{if .Findings}}
   <table>
-    <thead><tr><th>Vulnerability</th><th>Severity</th><th>Package</th><th>Installed</th><th>Fixed in</th></tr></thead>
+    <thead><tr><th>Vulnerability</th><th>Severity</th>{{if .IntelOn}}<th title="Exploited in the wild (CISA KEV) and the estimated probability it will be exploited in the next 30 days (FIRST EPSS)">Exploitation</th>{{end}}<th>Package</th><th>Installed</th><th>Fixed in</th></tr></thead>
     <tbody>
       {{range .Findings}}
       <tr>
         <td>{{if .URL}}<a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.ID}}</a>{{else}}{{.ID}}{{end}}{{if .Title}}<div class="muted" style="font-size:12px;">{{.Title}}</div>{{end}}</td>
         <td><span class="badge scan-{{if eq .Severity "critical"}}critical{{else if eq .Severity "high"}}high{{else if eq .Severity "medium"}}medium{{else}}none{{end}}">{{.Severity}}</span></td>
+        {{if $.IntelOn}}<td>{{if .KEV}}<span class="badge scan-critical" title="Listed by CISA as exploited in the wild{{if .KEVDue}}; federal due date {{.KEVDue}}{{end}}{{if .Ransomware}}; used in ransomware campaigns{{end}}">exploited</span>{{if .Ransomware}} <span class="muted" style="font-size:12px;">ransomware</span>{{end}}{{end}}{{if .EPSS}}<div class="muted" style="font-size:12px;">EPSS {{.EPSS}}</div>{{end}}</td>{{end}}
         <td>{{.Package}}</td>
         <td class="muted"><code>{{.Installed}}</code></td>
         <td>{{if .FixedIn}}<code>{{.FixedIn}}</code>{{else}}<span class="muted">no fix yet</span>{{end}}</td>

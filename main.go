@@ -359,6 +359,9 @@ func main() {
 	if err := registerVulnScanning(a); err != nil {
 		log.Fatal("register vulnerability scanning: ", err)
 	}
+	if err := registerThreatIntel(a); err != nil {
+		log.Fatal("register threat intelligence: ", err)
+	}
 	if err := registerVolumeBackups(a); err != nil {
 		log.Fatal("register volume backups: ", err)
 	}
@@ -506,6 +509,8 @@ func main() {
 	mux.HandleFunc("POST /settings/vulnerability-scanning/scan", requireAdmin(a.vulnActionHandler("scan")))
 	mux.HandleFunc("POST /settings/vulnerability-scanning/update-db", requireAdmin(a.vulnActionHandler("update-db")))
 	mux.HandleFunc("POST /settings/vulnerability-scanning/purge", requireAdmin(a.purgeVulnHandler))
+	mux.HandleFunc("POST /settings/vulnerability-scanning/threat-intel", requireAdmin(a.saveThreatIntelHandler))
+	mux.HandleFunc("POST /settings/vulnerability-scanning/threat-intel/refresh", requireAdmin(a.refreshThreatIntelHandler))
 	mux.HandleFunc("GET /scans/{digest}", a.scanDetailHandler)
 	mux.HandleFunc("GET /tools/secrets", requireAdmin(a.secretsToolFormHandler))
 	mux.HandleFunc("POST /tools/secrets/encrypt", requireAdmin(a.encryptSecretsToolHandler))
