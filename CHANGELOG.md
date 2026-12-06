@@ -2,6 +2,15 @@
 
 All notable changes to `wharf-server` are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions match the `vX.Y.Z` git tags that trigger a release build.
 
+## [0.29.0] - 2026-12-06
+
+### Added
+- **A Git stack can have several compose files.** The compose file path field takes a comma-separated list (`compose.yaml,deploy/compose.prod.yaml`), given to `docker compose` in that order as repeated `-f`. Up to ten, each validated like a single path, none repeated; spaces around the commas are removed when it is saved. The first file sets the project folder. A stack with one path behaves exactly as before and nothing is migrated. Needs agent 0.14.0 on the stack's host: with an older agent the deployment (and the teardown) is refused with a message that says to update the agent, because that agent would silently take the first file alone. See [Stacks](https://wharf.forgelab.me/guide/stacks#several-compose-files).
+- **Leave a service out of its stack's state: `wharf.ignore: state`.** A one-shot service (a migration, an initialisation job) that exits no longer keeps its stack at `partial 2/3`. Its containers are not counted in `running n/n`, and are shown tagged *ignored* on the stacks list. Only the displayed state changes: the service's crashes still reach the events journal and the alerts. Refreshed at every successful deployment, so a stack reads the label from its next deployment on.
+
+### Changed
+- The deployment command carries `compose_paths` (the whole list) next to `compose_path` (the first file) when a stack has several files. A new `stacks.ignored_services` column is added at start-up; going back to 0.28.0 needs nothing.
+
 ## [0.28.0] - 2026-12-06
 
 ### Added

@@ -24,6 +24,7 @@
     <div class="form-row">
       <label>Compose file path</label>
       <input type="text" name="compose_path" value="docker-compose.yml">
+      <p class="muted" style="font-size:12px; margin-top:6px;">Several files, separated by commas, are given to <code>docker compose</code> in that order (<code>compose.yaml,compose.prod.yaml</code>): the later ones complete and override the earlier ones. The first one sets the project folder. Needs agent 0.14.0.</p>
     </div>
     <fieldset class="form-row">
       <legend>Credential</legend>

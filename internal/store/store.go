@@ -55,6 +55,11 @@ type Stack struct {
 	// poller reads it to deploy at its next check instead of treating that
 	// check as the baseline of a new stack, cf. poller.go's pollShouldDeploy.
 	SourceChanged bool
+	// IgnoredServices is the comma-joined list of the services whose
+	// containers the last successful deployment's compose file marked with
+	// `wharf.ignore: state`: they are left out of the stack's running count
+	// (cf. stacks_overview.go). Refreshed on every successful deployment.
+	IgnoredServices string
 }
 
 type GitConnection struct {
@@ -449,6 +454,10 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("migrate stacks.source_changed: %w", err)
 	}
+	if _, err := db.Exec(`ALTER TABLE stacks ADD COLUMN ignored_services TEXT NOT NULL DEFAULT ''`); err != nil && !strings.Contains(err.Error(), "duplicate column name") {
+		db.Close()
+		return nil, fmt.Errorf("migrate stacks.ignored_services: %w", err)
+	}
 	if _, err := db.Exec(`ALTER TABLE hosts ADD COLUMN agent_version TEXT NOT NULL DEFAULT ''`); err != nil && !strings.Contains(err.Error(), "duplicate column name") {
 		db.Close()
 		return nil, fmt.Errorf("migrate hosts.agent_version: %w", err)
@@ -509,7 +518,7 @@ func (s *Store) CreateStack(st Stack) error {
 }
 
 func (s *Store) ListStacks() ([]Stack, error) {
-	rows, err := s.db.Query(`SELECT id, name, source_type, repo, branch, compose_path, host, trigger_mode, public_key, poll_schedule, last_polled_sha FROM stacks ORDER BY rowid DESC`)
+	rows, err := s.db.Query(`SELECT id, name, source_type, repo, branch, compose_path, host, trigger_mode, public_key, poll_schedule, last_polled_sha, ignored_services FROM stacks ORDER BY rowid DESC`)
 	if err != nil {
 		return nil, fmt.Errorf("list stacks: %w", err)
 	}
@@ -518,7 +527,7 @@ func (s *Store) ListStacks() ([]Stack, error) {
 	var out []Stack
 	for rows.Next() {
 		var st Stack
-		if err := rows.Scan(&st.ID, &st.Name, &st.SourceType, &st.Repo, &st.Branch, &st.ComposePath, &st.Host, &st.Trigger, &st.PublicKey, &st.PollSchedule, &st.LastPolledSHA); err != nil {
+		if err := rows.Scan(&st.ID, &st.Name, &st.SourceType, &st.Repo, &st.Branch, &st.ComposePath, &st.Host, &st.Trigger, &st.PublicKey, &st.PollSchedule, &st.LastPolledSHA, &st.IgnoredServices); err != nil {
 			return nil, fmt.Errorf("scan stack: %w", err)
 		}
 		out = append(out, st)
@@ -531,8 +540,8 @@ func (s *Store) GetStack(id string) (Stack, error) {
 	var connID sql.NullString
 	var lastPolledAt sql.NullString
 	err := s.db.QueryRow(
-		`SELECT id, name, source_type, repo, branch, compose_path, compose_content, encrypted_secret, host, trigger_mode, public_key, ssh_public_key, git_connection_id, webhook_secret, poll_schedule, last_polled_sha, last_polled_at, substituted_env_keys, source_changed FROM stacks WHERE id = ?`, id,
-	).Scan(&st.ID, &st.Name, &st.SourceType, &st.Repo, &st.Branch, &st.ComposePath, &st.ComposeContent, &st.EncryptedSecret, &st.Host, &st.Trigger, &st.PublicKey, &st.SSHPublicKey, &connID, &st.WebhookSecret, &st.PollSchedule, &st.LastPolledSHA, &lastPolledAt, &st.SubstitutedEnvKeys, &st.SourceChanged)
+		`SELECT id, name, source_type, repo, branch, compose_path, compose_content, encrypted_secret, host, trigger_mode, public_key, ssh_public_key, git_connection_id, webhook_secret, poll_schedule, last_polled_sha, last_polled_at, substituted_env_keys, source_changed, ignored_services FROM stacks WHERE id = ?`, id,
+	).Scan(&st.ID, &st.Name, &st.SourceType, &st.Repo, &st.Branch, &st.ComposePath, &st.ComposeContent, &st.EncryptedSecret, &st.Host, &st.Trigger, &st.PublicKey, &st.SSHPublicKey, &connID, &st.WebhookSecret, &st.PollSchedule, &st.LastPolledSHA, &lastPolledAt, &st.SubstitutedEnvKeys, &st.SourceChanged, &st.IgnoredServices)
 	if err != nil {
 		return Stack{}, fmt.Errorf("get stack %q: %w", id, err)
 	}
@@ -575,6 +584,16 @@ func (s *Store) SetSubstitutedEnvKeys(stackID string, keys []string) error {
 	_, err := s.db.Exec(`UPDATE stacks SET substituted_env_keys = ? WHERE id = ?`, strings.Join(keys, ","), stackID)
 	if err != nil {
 		return fmt.Errorf("set substituted env keys for stack %q: %w", stackID, err)
+	}
+	return nil
+}
+
+// SetIgnoredServices records the services the last successful deployment's
+// compose file marked `wharf.ignore: state`, cf. Stack.IgnoredServices.
+func (s *Store) SetIgnoredServices(stackID string, services []string) error {
+	_, err := s.db.Exec(`UPDATE stacks SET ignored_services = ? WHERE id = ?`, strings.Join(services, ","), stackID)
+	if err != nil {
+		return fmt.Errorf("set ignored services for stack %q: %w", stackID, err)
 	}
 	return nil
 }

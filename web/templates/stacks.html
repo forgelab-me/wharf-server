@@ -46,6 +46,7 @@
                 <span class="topo-dot gdot-{{.Dot}}"></span>
                 <a class="st-cname" href="/containers/{{.ID}}">{{.Name}}</a>
                 <span class="st-sp"></span>
+                {{if .Ignored}}<span class="st-pill" title="Marked wharf.ignore: state in the compose file: not counted in the stack's state">ignored</span>{{end}}
                 {{with .Chip}}<span class="topo-chip gchip-{{.Level}}" title="{{.Tooltip}}">{{.Text}}</span>{{end}}
               </div>
               <div class="st-cimg"><code title="{{.ImageTip}}">{{.Image}}</code></div>

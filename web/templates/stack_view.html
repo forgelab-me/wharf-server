@@ -19,12 +19,12 @@
     <tr><th>Compose file path</th><td>
       {{if eq .Role "admin"}}
       <div style="display:flex; gap:6px;">
-        <input type="text" name="compose_path" form="source-form" value="{{.Stack.ComposePath}}" required maxlength="1024" class="address-input" style="width:240px;">
+        <input type="text" name="compose_path" form="source-form" value="{{.Stack.ComposePath}}" required maxlength="1024" class="address-input" style="width:360px;">
         <button type="submit" form="source-form" class="btn btn-ghost btn-sm">Save</button>
       </div>
       {{else}}<code>{{.Stack.ComposePath}}</code>{{end}}
       {{if .Stack.SourceChanged}}<p style="margin-top:6px;"><span class="badge status-pending">Source changed — not deployed yet</span></p>{{end}}
-      {{if eq .Role "admin"}}<p class="muted" style="font-size:12px; margin-top:6px;">Saving the branch or path doesn't redeploy: the stack keeps running what it runs until the next deployment — <strong>Deploy now</strong> below{{if eq .Stack.Trigger "polling"}}, or the next check, which deploys the new source on its own{{end}}. The repository can't be changed here, since the credential belongs to it — create a new stack to use another one.</p>{{end}}
+      {{if eq .Role "admin"}}<p class="muted" style="font-size:12px; margin-top:6px;">Several compose files go in the path field separated by commas, in the order <code>docker compose</code> receives them (agent 0.14.0 or later). Saving the branch or path doesn't redeploy: the stack keeps running what it runs until the next deployment — <strong>Deploy now</strong> below{{if eq .Stack.Trigger "polling"}}, or the next check, which deploys the new source on its own{{end}}. The repository can't be changed here, since the credential belongs to it — create a new stack to use another one.</p>{{end}}
     </td></tr>
     {{end}}
     <tr><th>Target host</th><td>{{.HostLabel}}</td></tr>

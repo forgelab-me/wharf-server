@@ -402,6 +402,7 @@ func (a *app) commandsHandler(w http.ResponseWriter, r *http.Request) {
 		RepoURL        string                       `json:"repo_url,omitempty"`
 		Branch         string                       `json:"branch,omitempty"`
 		ComposePath    string                       `json:"compose_path,omitempty"`
+		ComposePaths   []string                     `json:"compose_paths,omitempty"` // every compose file, only when there are several
 		AuthKind       string                       `json:"auth_kind,omitempty"`
 		SSHPrivateKey  string                       `json:"ssh_private_key,omitempty"`
 		HTTPUsername   string                       `json:"http_username,omitempty"`
@@ -441,6 +442,19 @@ func (a *app) commandsHandler(w http.ResponseWriter, r *http.Request) {
 		resp.RepoURL = st.Repo
 		resp.Branch = st.Branch
 		resp.ComposePath = st.ComposePath
+		if paths := splitComposePaths(st.ComposePath); len(paths) > 1 {
+			resp.ComposePath = paths[0]
+			resp.ComposePaths = paths
+			// An older agent would take the first file alone, for a deploy and for
+			// a teardown alike: refuse rather than do half of what the stack says.
+			if agentTooOldForComposeFiles(host.AgentVersion) {
+				msg := agentTooOldForComposeFilesMessage(host.AgentVersion)
+				_ = a.store.CompleteDeployment(dep.ID, "failed", msg)
+				a.notifyDeploymentFailed(st.Name, msg)
+				http.Error(w, msg, http.StatusConflict)
+				return
+			}
+		}
 
 		// Teardown never clones -- no credential fetched or sent, so a
 		// revoked deploy key/connection never blocks an undeploy. cf. the
@@ -591,6 +605,13 @@ func (a *app) deploymentResultHandler(w http.ResponseWriter, r *http.Request) {
 	// look like it failed to the agent waiting on this response.
 	if req.Status == "succeeded" && req.ComposeContent != "" {
 		go syncImagePolicies(a, dep.StackID, req.ComposeContent)
+
+		// The services this compose file leaves out of the stack's state.
+		if ignored, err := ignoredServices(req.ComposeContent); err == nil {
+			if err := a.store.SetIgnoredServices(dep.StackID, ignored); err != nil {
+				log.Println("deployment result:", dep.StackID, "set ignored services:", err)
+			}
+		}
 
 		// Refreshed on every successful deploy so a compose edit that adds
 		// or removes a ${...} reference is reflected the very next time

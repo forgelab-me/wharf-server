@@ -246,7 +246,7 @@ func (a *app) createStackHandler(w http.ResponseWriter, r *http.Request) {
 		// (setStackSourceHandler): both values end up as arguments of git and
 		// docker compose commands. A local stack has neither, whatever its
 		// hidden fields carry.
-		branch, composePath = strings.TrimSpace(branch), strings.TrimSpace(composePath)
+		branch, composePath = strings.TrimSpace(branch), normalizeComposePaths(composePath)
 		if err := validateGitSource(branch, composePath); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
@@ -582,7 +582,7 @@ func (a *app) setStackSourceHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	branch := strings.TrimSpace(r.FormValue("branch"))
-	composePath := strings.TrimSpace(r.FormValue("compose_path"))
+	composePath := normalizeComposePaths(r.FormValue("compose_path"))
 	if err := validateGitSource(branch, composePath); err != nil {
 		redirectWithError(w, r, "/stacks/"+id, err.Error())
 		return
@@ -629,7 +629,7 @@ func validateGitSource(branch, composePath string) error {
 	if err := validateBranchName(branch); err != nil {
 		return err
 	}
-	return validateComposePath(composePath)
+	return validateComposePaths(composePath)
 }
 
 // validateBranchName applies git-check-ref-format's rules for a branch, plus a

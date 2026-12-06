@@ -27,6 +27,7 @@ type stackCard struct {
 	Chip              *gChip
 	Ports             []portLink
 	Volumes           int
+	Ignored           bool // its service is marked `wharf.ignore: state`: not counted in the stack's state
 }
 
 // stackState words a stack's state from its last deployment and the containers
@@ -71,12 +72,19 @@ func buildStackRows(stacks []store.Stack, byStack map[string][]store.HostContain
 			return cs[i].Name < cs[j].Name
 		})
 		var badges []*scanBadge
+		ignored := serviceSet(s.IgnoredServices)
+		counted := 0
 		for _, c := range cs {
 			card := stackCard{ID: c.ContainerID, Name: c.Name, Service: c.ServiceName, Image: shortImage(c.Image), ImageTip: c.Image,
 				Dot: dotFor(c.State), Active: c.State == "running", Ports: parsePorts(c.Ports, hostAddress(c.HostID)),
 				Volumes: len(volumeList(c.Mounts))}
-			if c.State == "running" {
-				row.Running++
+			if c.ServiceName != "" && ignored[c.ServiceName] {
+				card.Ignored = true
+			} else {
+				counted++
+				if c.State == "running" {
+					row.Running++
+				}
 			}
 			if scan != nil {
 				if b := scan(c); b != nil {
@@ -86,7 +94,7 @@ func buildStackRows(stacks []store.Stack, byStack map[string][]store.HostContain
 			}
 			row.Cards = append(row.Cards, card)
 		}
-		row.Total = len(cs)
+		row.Total = counted
 		row.Worst = chipFor(worstOf(badges), true)
 		row.StateClass, row.StateLabel = stackState(row.LastStatus, row.Running, row.Total)
 		rows = append(rows, row)
