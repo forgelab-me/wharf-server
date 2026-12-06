@@ -21,12 +21,12 @@ const checkTimeout = 15 * time.Second
 // config (inherited from the parent for a local connection that has one)
 // and the credentials that apply.
 func (a *app) effectiveFor(conn store.SecretConnection, prefixes []string) (*secrets.Effective, error) {
-	return a.effectiveForStack(conn, "", prefixes)
+	return a.effectiveForStack(conn, "", "", prefixes)
 }
 
-// effectiveForStack is effectiveFor for a given stack, whose id the connection's
-// path rules are written around.
-func (a *app) effectiveForStack(conn store.SecretConnection, stackID string, prefixes []string) (*secrets.Effective, error) {
+// effectiveForStack is effectiveFor for a given stack, whose id and host's id
+// the connection's path rules are written around.
+func (a *app) effectiveForStack(conn store.SecretConnection, stackID, hostID string, prefixes []string) (*secrets.Effective, error) {
 	config := conn.Config
 	var source string
 	switch {
@@ -50,14 +50,30 @@ func (a *app) effectiveForStack(conn store.SecretConnection, stackID string, pre
 		return nil, fmt.Errorf("connection %q has no credentials: give this stack its own", conn.Name)
 	}
 	eff := secrets.NewEffective(conn.Type, config, creds, prefixes, source)
-	if err := eff.ApplyPathRules(stackID); err != nil {
+	if err := eff.ApplyPathRules(stackID, hostID); err != nil {
 		return nil, err
 	}
 	return eff, nil
 }
 
+// stackHostID is the id of the host a stack is set to run on, empty when it has
+// none (or does not exist): what {host} stands for outside a deployment.
+func (a *app) stackHostID(stackID string) string {
+	st, err := a.store.GetStack(stackID)
+	if err != nil {
+		return ""
+	}
+	return st.Host
+}
+
 // stackBinding returns the lookup a Job uses to find a stack's connection for a scheme.
 func (a *app) stackBinding(stackID string) func(scheme string) (*secrets.Effective, error) {
+	return a.stackBindingOn(stackID, a.stackHostID(stackID))
+}
+
+// stackBindingOn is stackBinding for a given host: a deployment passes the host
+// it is going to, so the path rules and the references expand {host} alike.
+func (a *app) stackBindingOn(stackID, hostID string) func(scheme string) (*secrets.Effective, error) {
 	return func(scheme string) (*secrets.Effective, error) {
 		b, err := a.store.GetSecretBinding(stackID, scheme)
 		if errors.Is(err, store.ErrNotFound) {
@@ -70,7 +86,7 @@ func (a *app) stackBinding(stackID string) func(scheme string) (*secrets.Effecti
 		if err != nil {
 			return nil, fmt.Errorf("load this stack's %s connection: %w", scheme, err)
 		}
-		return a.effectiveForStack(conn, stackID, b.Prefixes)
+		return a.effectiveForStack(conn, stackID, hostID, b.Prefixes)
 	}
 }
 

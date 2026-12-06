@@ -65,7 +65,7 @@ func (a *app) stackSecretsView(stackID string) (rows []bindingRow, unbound []sec
 		}
 		if conn, err := a.store.GetSecretConnection(b.ConnectionID); err == nil {
 			row.Mode, row.Connection = bindingMode(a, conn)
-			row.Rules = a.bindingRules(conn, stackID)
+			row.Rules = a.bindingRules(conn, stackID, a.stackHostID(stackID))
 		} else {
 			row.Mode, row.Connection = "broken", "connection missing"
 		}
@@ -80,7 +80,7 @@ func (a *app) stackSecretsView(stackID string) (rows []bindingRow, unbound []sec
 }
 
 // bindingRules is what a connection's path rules allow a stack, for display.
-func (a *app) bindingRules(conn store.SecretConnection, stackID string) string {
+func (a *app) bindingRules(conn store.SecretConnection, stackID, hostID string) string {
 	config := conn.Config
 	if conn.ParentID != "" {
 		if parent, err := a.store.GetSecretConnection(conn.ParentID); err == nil {
@@ -91,7 +91,7 @@ func (a *app) bindingRules(conn store.SecretConnection, stackID string) string {
 	if err != nil {
 		return ""
 	}
-	return strings.Join(secrets.ExpandRules(rules, stackID), ", ")
+	return strings.Join(secrets.ExpandRules(rules, stackID, hostID), ", ")
 }
 
 // bindingMode describes a binding's connection for display.
@@ -139,7 +139,7 @@ func (a *app) stackBindingFormHandler(w http.ResponseWriter, r *http.Request) {
 		ID, Name string
 		Selected bool
 		HasCreds bool
-		Rules    []string // what this connection's path rules allow this stack, {stack} replaced
+		Rules    []string // what this connection's path rules allow this stack, {stack} and {host} replaced
 	}
 	var options []globalOption
 	for _, g := range globals {
@@ -148,7 +148,7 @@ func (a *app) stackBindingFormHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		set, _ := a.keys.SecretCredentialFields(g.ID)
 		rules, _ := secrets.ParseRules(g.Config[secrets.PathRulesKey])
-		options = append(options, globalOption{ID: g.ID, Name: g.Name, HasCreds: len(set) > 0, Rules: secrets.ExpandRules(rules, st.ID)})
+		options = append(options, globalOption{ID: g.ID, Name: g.Name, HasCreds: len(set) > 0, Rules: secrets.ExpandRules(rules, st.ID, st.Host)})
 	}
 
 	mode := modeShared

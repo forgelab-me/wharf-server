@@ -10,11 +10,18 @@ import (
 // PathRulesKey is the connection config key that holds its path rules.
 const PathRulesKey = "path_rules"
 
-const stackPlaceholder = "{stack}"
+const (
+	stackPlaceholder = "{stack}"
+	hostPlaceholder  = "{host}"
+)
 
 // stackIDRe is what a stack id looks like (cf. slugify): nothing that needs
 // escaping, and no "_" or "/", which is what makes "{stack}_" unambiguous.
 var stackIDRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+
+// hostIDRe is what a host id looks like (cf. the store's hostSlug): the same
+// shape as a stack id, for the same reasons.
+var hostIDRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
 // PathRulesDocsURL is the documentation of path rules, with worked examples.
 const PathRulesDocsURL = "https://wharf.forgelab.me/guide/path-rules"
@@ -25,8 +32,8 @@ var PathRulesField = Field{
 	Label: "Path rules",
 	Input: "textarea",
 	Help: "Optional, one rule per line. Limits every stack on this connection to its own secrets, so no path has to be typed stack by stack. " +
-		"{stack} is the stack's id and * stands for any characters inside one segment. " +
-		"Examples: secret/{stack} (a folder per stack), {stack} (a project per stack), homelab/{stack}_* (secrets named after the stack, in a shared project).",
+		"{stack} is the stack's id, {host} the id of the host it runs on, and * stands for any characters inside one segment. " +
+		"Examples: secret/{stack} (a folder per stack), secret/{host}/{stack} (a folder per host, then per stack), {stack} (a project per stack), homelab/{stack}_* (secrets named after the stack, in a shared project).",
 	HelpURL: PathRulesDocsURL,
 }
 
@@ -74,21 +81,23 @@ func checkRule(rule string) error {
 			return errors.New("use a single * to stand for any characters")
 		}
 		rest := seg
-		for {
-			i := strings.Index(rest, stackPlaceholder)
-			if i < 0 {
-				break
+		for _, ph := range []string{stackPlaceholder, hostPlaceholder} {
+			for {
+				i := strings.Index(rest, ph)
+				if i < 0 {
+					break
+				}
+				after := rest[i+len(ph):]
+				// an id is cut off by what follows it: only a character an id
+				// cannot contain keeps "blog" from reading "blog-staging"
+				if after != "" && after[0] != '_' {
+					return fmt.Errorf("%s must be followed by _, / or the end of the rule, not %q", ph, after[:1])
+				}
+				rest = rest[:i] + "x" + after
 			}
-			after := rest[i+len(stackPlaceholder):]
-			// the stack id is cut off by what follows it: only a character a
-			// stack id cannot contain keeps "blog" from reading "blog-staging"
-			if after != "" && after[0] != '_' {
-				return fmt.Errorf("%s must be followed by _, / or the end of the rule, not %q", stackPlaceholder, after[:1])
-			}
-			rest = rest[:i] + "x" + after
 		}
 		if strings.ContainsAny(rest, "{}") {
-			return fmt.Errorf("only %s is allowed between braces", stackPlaceholder)
+			return fmt.Errorf("only %s and %s are allowed between braces", stackPlaceholder, hostPlaceholder)
 		}
 		if err := checkChars(strings.ReplaceAll(rest, "*", "x")); err != nil {
 			return err
@@ -100,15 +109,25 @@ func checkRule(rule string) error {
 	return nil
 }
 
-// ExpandRules puts a stack's id in place of {stack}. A stack id that does not
-// look like one gets no rule at all: nothing is allowed.
-func ExpandRules(rules []string, stackID string) []string {
+// ExpandRules puts a stack's id in place of {stack} and its host's id in place
+// of {host}. A stack id that does not look like one gets no rule at all:
+// nothing is allowed. A rule that names {host} is dropped when there is no
+// usable host id (a stack with no host yet), so it allows nothing rather than
+// something wider.
+func ExpandRules(rules []string, stackID, hostID string) []string {
 	if !stackIDRe.MatchString(stackID) {
 		return nil
 	}
-	out := make([]string, len(rules))
-	for i, r := range rules {
-		out[i] = strings.ReplaceAll(r, stackPlaceholder, stackID)
+	hostOK := hostIDRe.MatchString(hostID)
+	out := make([]string, 0, len(rules))
+	for _, r := range rules {
+		if strings.Contains(r, hostPlaceholder) {
+			if !hostOK {
+				continue
+			}
+			r = strings.ReplaceAll(r, hostPlaceholder, hostID)
+		}
+		out = append(out, strings.ReplaceAll(r, stackPlaceholder, stackID))
 	}
 	return out
 }

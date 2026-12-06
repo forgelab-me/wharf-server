@@ -89,14 +89,15 @@ func IsNoBinding(err error) bool {
 }
 
 // ApplyPathRules reads the connection's rules from its config and puts a
-// stack's id in them. A stack id that cannot be put in a rule gets nothing.
-func (e *Effective) ApplyPathRules(stackID string) error {
+// stack's id and its host's id in them. A stack id that cannot be put in a rule
+// gets nothing, and a rule that names {host} needs a usable host id.
+func (e *Effective) ApplyPathRules(stackID, hostID string) error {
 	rules, err := ParseRules(e.Config[PathRulesKey])
 	if err != nil {
 		return fmt.Errorf("the connection's path rules are invalid: %w", err)
 	}
 	e.HasRules = len(rules) > 0
-	e.Rules = ExpandRules(rules, stackID)
+	e.Rules = ExpandRules(rules, stackID, hostID)
 	return nil
 }
 

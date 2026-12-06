@@ -52,12 +52,12 @@ func TestParseRulesRefusesWhatWouldWidenARule(t *testing.T) {
 }
 
 func TestExpandRules(t *testing.T) {
-	got := ExpandRules([]string{"{stack}", "homelab/{stack}_*", "shared_*"}, "blog")
+	got := ExpandRules([]string{"{stack}", "homelab/{stack}_*", "shared_*"}, "blog", "")
 	if strings.Join(got, "|") != "blog|homelab/blog_*|shared_*" {
 		t.Errorf("expanded = %q", got)
 	}
 	for _, bad := range []string{"", "Blog", "blog_x", "../x", "a/b", "-a", "blog*"} {
-		if got := ExpandRules([]string{"{stack}"}, bad); got != nil {
+		if got := ExpandRules([]string{"{stack}"}, bad, ""); got != nil {
 			t.Errorf("a stack id like %q gets no rule at all, got %q", bad, got)
 		}
 	}
@@ -102,7 +102,7 @@ func TestRuleAllowed(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%q: %v", tc.rule, err)
 		}
-		if got := RuleAllowed(ExpandRules(rules, tc.stack), tc.path); got != tc.want {
+		if got := RuleAllowed(ExpandRules(rules, tc.stack, ""), tc.path); got != tc.want {
 			t.Errorf("rule %q for stack %q, path %q: allowed = %v, want %v", tc.rule, tc.stack, tc.path, got, tc.want)
 		}
 	}
@@ -121,7 +121,7 @@ func TestEveryRuleOfAStackIsDisjointFromAnotherStack(t *testing.T) {
 				continue
 			}
 			for _, path := range []string{"homelab/" + b + "_db", b + "/db"} {
-				if RuleAllowed(ExpandRules(rules, a), path) {
+				if RuleAllowed(ExpandRules(rules, a, ""), path) {
 					t.Errorf("stack %q must not read %q", a, path)
 				}
 			}
@@ -189,7 +189,7 @@ func TestPathRulesDocumentationExamples(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%q: %v", e.rules, err)
 		}
-		if got := RuleAllowed(ExpandRules(rules, e.stack), e.path); got != e.want {
+		if got := RuleAllowed(ExpandRules(rules, e.stack, ""), e.path); got != e.want {
 			t.Errorf("rules %q, stack %q, path %q: allowed = %v, the documentation says %v", e.rules, e.stack, e.path, got, e.want)
 		}
 	}

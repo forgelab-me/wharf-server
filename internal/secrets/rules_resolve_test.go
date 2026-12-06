@@ -10,7 +10,7 @@ func effectiveWith(t *testing.T, rules, stackID string, prefixes []string) *Effe
 	t.Helper()
 	config := map[string]string{"address": "https://bao.example.lan:8200", PathRulesKey: rules}
 	eff := NewEffective("vault", config, map[string]string{"token": "t"}, prefixes, "test")
-	if err := eff.ApplyPathRules(stackID); err != nil {
+	if err := eff.ApplyPathRules(stackID, ""); err != nil {
 		t.Fatal(err)
 	}
 	return eff
@@ -75,7 +75,7 @@ func TestAStackIdThatCannotBeInARuleGetsNothing(t *testing.T) {
 
 func TestApplyPathRulesRefusesStoredGarbage(t *testing.T) {
 	eff := NewEffective("vault", map[string]string{PathRulesKey: "{stack}-*"}, nil, nil, "test")
-	if err := eff.ApplyPathRules("blog"); err == nil || !strings.Contains(err.Error(), "invalid") {
+	if err := eff.ApplyPathRules("blog", ""); err == nil || !strings.Contains(err.Error(), "invalid") {
 		t.Errorf("rules that could not have been saved are an error, not silently ignored: %v", err)
 	}
 }
@@ -93,7 +93,7 @@ func TestResolverEnforcesPathRules(t *testing.T) {
 	f := newFakeVault(t)
 	config := map[string]string{"address": f.srv.URL, "kv_version": "2", PathRulesKey: "secret/{stack}"}
 	eff := NewEffective("vault", config, map[string]string{"token": testStatic}, nil, "test connection")
-	if err := eff.ApplyPathRules("blog"); err != nil {
+	if err := eff.ApplyPathRules("blog", ""); err != nil {
 		t.Fatal(err)
 	}
 	r := NewResolver(SOPSProvider(), VaultProvider())

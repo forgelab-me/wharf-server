@@ -106,7 +106,8 @@ func checkCerts(a *app, now time.Time) {
 
 		job := jobs[p.StackID]
 		if job == nil {
-			job = &secrets.Job{StackID: p.StackID, Binding: a.stackBinding(p.StackID)}
+			hostID := a.stackHostID(p.StackID)
+			job = &secrets.Job{StackID: p.StackID, HostID: hostID, Binding: a.stackBindingOn(p.StackID, hostID)}
 			jobs[p.StackID] = job
 		}
 		info, err := lookupCert(ctx, lookup, job, p, found)

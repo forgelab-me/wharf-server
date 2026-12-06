@@ -2,6 +2,12 @@
 
 All notable changes to `wharf-server` are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions match the `vX.Y.Z` git tags that trigger a release build.
 
+## [0.26.0] - 2026-12-05
+
+### Added
+- **`{host}` in secret paths, next to `{stack}`.** It stands for the id of the host the stack runs on, so one `secrets.refs.yaml` can keep a folder per server: `ref+infisical://<project id>/prod/{host}/{stack}#/smb` reads `prod/docker1/traefik-1` for the stack `traefik-1` on `docker1`. It works in the path of a reference and in a connection's [path rules](https://wharf.forgelab.me/guide/path-rules#the-host-id) (`<project id>/prod/{host}/{stack}`), with any provider, and the rule is checked on the path that results, as it is for `{stack}`: `traefik-1` cannot read another host's folder, nor another stack's. The binding form and the stack's page show the rule with the host already put in. It is the host's **id**, not its display name (made from the machine's name when it enrolled, lowercase letters, digits and `-`), and like `{stack}` it must be followed by `_`, `/` or the end of a rule. It is never available after `#/`.
+- A stack with no host cannot use it: a reference that names `{host}` fails the deployment with *{host} cannot be used: this stack has no host*, and a path rule that names it allows nothing for that stack (the connection's other rules still apply). The host is the one the controller holds for the stack, never one a repository can choose. Moving a stack to another host changes what `{host}` stands for, so the secrets have to be in the new host's folder before its next deployment. A path that uses only `{stack}` is not affected. The agent is not involved: no update is needed.
+
 ## [0.25.2] - 2026-12-05
 
 ### Changed

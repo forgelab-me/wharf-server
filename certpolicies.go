@@ -57,7 +57,7 @@ func (a *app) recordResolvedCerts(ctx context.Context, dep store.Deployment, job
 		if e.Ref.Scheme != certScheme {
 			continue
 		}
-		ref, err := e.Ref.ExpandStack(job.StackID)
+		ref, err := e.Ref.Expand(job.StackID, job.HostID)
 		if err != nil {
 			continue // the resolution of this very entry failed: nothing to record
 		}

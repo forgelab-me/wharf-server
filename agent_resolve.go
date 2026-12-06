@@ -79,9 +79,10 @@ func (a *app) resolveHandler(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	job := &secrets.Job{
 		StackID:    dep.StackID,
+		HostID:     dep.HostID,
 		EncFile:    encFile,
 		DecryptEnc: a.decryptEnvFile,
-		Binding:    a.stackBinding(dep.StackID),
+		Binding:    a.stackBindingOn(dep.StackID, dep.HostID),
 	}
 	res, err := a.resolver.Resolve(ctx, job, entries)
 	if err != nil {

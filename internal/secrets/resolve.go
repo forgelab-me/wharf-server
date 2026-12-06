@@ -29,6 +29,9 @@ type BinaryProvider interface {
 // Job is the per-deployment input shared by every provider.
 type Job struct {
 	StackID string
+	// HostID is the id of the host the stack runs on, what {host} stands for.
+	// Empty for a stack that has no host.
+	HostID string
 	// EncFile is the repository's secrets.enc.yaml ciphertext, empty when absent.
 	EncFile []byte
 	// DecryptEnc decrypts EncFile with the stack's own key.
@@ -170,8 +173,8 @@ func (r *Resolver) Resolve(ctx context.Context, job *Job, entries []Entry) (Resu
 	var failures []Failure
 
 	for _, e := range entries {
-		// {stack} first: the checks and the errors below see the real path
-		ref, err := e.Ref.ExpandStack(job.StackID)
+		// {stack} and {host} first: the checks and the errors below see the real path
+		ref, err := e.Ref.Expand(job.StackID, job.HostID)
 		if err != nil {
 			failures = append(failures, Failure{e.Key, e.Ref, err})
 			continue

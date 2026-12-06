@@ -265,7 +265,7 @@ func TestBwsEnforcesPathRulesThroughTheResolver(t *testing.T) {
 	f := newFakeBws(t)
 	// a project per stack
 	eff := NewEffective("bws", map[string]string{PathRulesKey: "{stack}"}, map[string]string{"access_token": bwsTok}, nil, "test")
-	if err := eff.ApplyPathRules("blog"); err != nil {
+	if err := eff.ApplyPathRules("blog", ""); err != nil {
 		t.Fatal(err)
 	}
 	r := NewResolver(BwsProvider(f.tool))
@@ -283,7 +283,7 @@ func TestBwsEnforcesPathRulesThroughTheResolver(t *testing.T) {
 
 	// a shared project, secrets named after the stack
 	shared := NewEffective("bws", map[string]string{PathRulesKey: "twice/{stack}_*"}, map[string]string{"access_token": bwsTok}, nil, "test")
-	shared.ApplyPathRules("blog")
+	shared.ApplyPathRules("blog", "")
 	if !shared.PathAllowed("twice/blog_db") || shared.PathAllowed("twice/shop_db") || shared.PathAllowed("twice/blog-staging_db") {
 		t.Error("the prefix rule keeps one stack's names apart from another's")
 	}

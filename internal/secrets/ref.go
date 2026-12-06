@@ -70,22 +70,34 @@ func ParseRef(s string) (Ref, error) {
 		return Ref{}, fmt.Errorf("field: %w", err)
 	}
 	if strings.ContainsAny(field, "{}") {
-		return Ref{}, errors.New("field: {stack} is only available in the path")
+		return Ref{}, errors.New("field: {stack} and {host} are only available in the path")
 	}
 	return Ref{Scheme: scheme, Path: path, Field: field}, nil
 }
 
-// ExpandStack puts the id of the stack that deploys in place of {stack} in the
-// path. An id that is not a plain id (cf. stackIDRe) is refused rather than
-// written into a path.
-func (r Ref) ExpandStack(stackID string) (Ref, error) {
-	if !strings.Contains(r.Path, stackPlaceholder) {
+// Expand puts the id of the stack that deploys in place of {stack} in the
+// path, and the id of the host it runs on in place of {host}. An id that is not
+// a plain id (cf. stackIDRe) is refused rather than written into a path, and so
+// is {host} for a stack that has no host.
+func (r Ref) Expand(stackID, hostID string) (Ref, error) {
+	hasStack := strings.Contains(r.Path, stackPlaceholder)
+	hasHost := strings.Contains(r.Path, hostPlaceholder)
+	if !hasStack && !hasHost {
 		return r, nil
 	}
-	if !stackIDRe.MatchString(stackID) {
+	if hasStack && !stackIDRe.MatchString(stackID) {
 		return Ref{}, fmt.Errorf("{stack} cannot be used: the stack id %q is not a plain id", stackID)
 	}
+	if hasHost {
+		if hostID == "" {
+			return Ref{}, errors.New("{host} cannot be used: this stack has no host")
+		}
+		if !hostIDRe.MatchString(hostID) {
+			return Ref{}, fmt.Errorf("{host} cannot be used: the host id %q is not a plain id", hostID)
+		}
+	}
 	r.Path = strings.ReplaceAll(r.Path, stackPlaceholder, stackID)
+	r.Path = strings.ReplaceAll(r.Path, hostPlaceholder, hostID)
 	if err := checkPath(r.Path); err != nil {
 		return Ref{}, fmt.Errorf("path: %w", err)
 	}
@@ -99,9 +111,11 @@ func checkPath(path string) error {
 	if err := checkChars(path); err != nil {
 		return err
 	}
-	// {stack} is the one placeholder, put in place of the stack's id at resolution time
-	if strings.ContainsAny(strings.ReplaceAll(path, stackPlaceholder, ""), "{}") {
-		return errors.New("only {stack} can be written between braces")
+	// {stack} and {host} are the only placeholders, put in place of the stack's
+	// and its host's id at resolution time
+	bare := strings.ReplaceAll(strings.ReplaceAll(path, stackPlaceholder, ""), hostPlaceholder, "")
+	if strings.ContainsAny(bare, "{}") {
+		return errors.New("only {stack} and {host} can be written between braces")
 	}
 	for _, seg := range strings.Split(path, "/") {
 		switch seg {

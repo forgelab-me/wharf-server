@@ -217,3 +217,60 @@ func TestProvidersListShowsTheBitwardenServer(t *testing.T) {
 		t.Errorf("custom: %q", got)
 	}
 }
+
+func TestBindingExpandsHostFromTheStacksHost(t *testing.T) {
+	f := newSecretsFixture(t)
+	for _, s := range []store.Stack{
+		{ID: "traefik-1", Name: "traefik-1", SourceType: "git", Branch: "main", Trigger: "manual", Host: "docker1"},
+		{ID: "traefik-2", Name: "traefik-2", SourceType: "git", Branch: "main", Trigger: "manual", Host: "docker2"},
+		{ID: "nohost", Name: "nohost", SourceType: "git", Branch: "main", Trigger: "manual"},
+	} {
+		if err := f.a.store.CreateStack(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	conn, msg := f.createGlobalWithRules(t, "bao", "secret/{host}/{stack}")
+	if msg != "" {
+		t.Fatalf("a {host} rule is accepted: %q", msg)
+	}
+	for _, id := range []string{"traefik-1", "traefik-2", "nohost"} {
+		if code, msg := f.saveBinding(id, url.Values{"mode": {"shared"}, "connection_id": {conn.ID}}); code != 303 || msg != "" {
+			t.Fatalf("%s: %d %q", id, code, msg)
+		}
+	}
+
+	one, err := f.a.stackBinding("traefik-1")("vault")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !one.PathAllowed("secret/docker1/traefik-1/smb") {
+		t.Errorf("traefik-1 reads its own folder on its own host: %+v", one.Rules)
+	}
+	if one.PathAllowed("secret/docker2/traefik-1/smb") || one.PathAllowed("secret/docker1/traefik-2/smb") || one.PathAllowed("secret/docker2/traefik-2/smb") {
+		t.Errorf("traefik-1 reads neither another host's folder nor another stack's: %+v", one.Rules)
+	}
+
+	two, _ := f.a.stackBinding("traefik-2")("vault")
+	if !two.PathAllowed("secret/docker2/traefik-2/smb") || two.PathAllowed("secret/docker1/traefik-1/smb") {
+		t.Errorf("traefik-2 gets its own: %+v", two.Rules)
+	}
+
+	// a deployment passes the host it goes to, the same one the references expand with
+	moved, _ := f.a.stackBindingOn("traefik-1", "docker2")("vault")
+	if moved.PathAllowed("secret/docker1/traefik-1/smb") || !moved.PathAllowed("secret/docker2/traefik-1/smb") {
+		t.Errorf("the rule follows the host of the deployment: %+v", moved.Rules)
+	}
+
+	// a stack with no host: the {host} rule allows nothing, instead of widening
+	none, err := f.a.stackBinding("nohost")("vault")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if none.PathAllowed("secret/docker1/nohost/x") || none.PathAllowed("secret//nohost/x") || none.PathAllowed("secret") {
+		t.Errorf("a stack with no host reads nothing through a {host} rule: %+v", none.Rules)
+	}
+
+	if got := f.a.bindingRules(conn, "traefik-1", "docker1"); got != "secret/docker1/traefik-1" {
+		t.Errorf("the stack page shows the expanded rule: %q", got)
+	}
+}
