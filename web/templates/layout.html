@@ -23,6 +23,7 @@
         <a href="/volumes" class="{{if eq .Nav "volumes"}}active{{end}}">Volumes</a>
         {{if eq .Role "admin"}}<a href="/backups" class="{{if eq .Nav "backups"}}active{{end}}">Backups</a>{{end}}
         <a href="/networks" class="{{if eq .Nav "networks"}}active{{end}}">Networks</a>
+        <a href="/events" class="{{if eq .Nav "events"}}active{{end}}">Events</a>
         {{if eq .Role "admin"}}
         <details class="nav-group" data-key="tools"{{if eq .Nav "secrets-tool"}} open{{end}}>
           <summary class="nav-section">Tools</summary>

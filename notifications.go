@@ -47,6 +47,8 @@ type notifyState struct {
 	// newer one, or a renewed one that in turn nears its end, is a new event.
 	certAvailable map[string]string
 	certExpiring  map[string]string
+	// What the container-event alerts remember, cf. hostevents.go.
+	alerts *alertState
 }
 
 func newNotifyState() *notifyState {
@@ -55,6 +57,7 @@ func newNotifyState() *notifyState {
 		agentOutdated: map[string]bool{},
 		certAvailable: map[string]string{},
 		certExpiring:  map[string]string{},
+		alerts:        newAlertState(),
 	}
 }
 
@@ -215,11 +218,18 @@ func (a *app) settingsNotificationsHandler(w http.ResponseWriter, r *http.Reques
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	alerts, err := a.store.GetAlertSettings()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	data := map[string]any{
 		"Title":      "Notifications",
 		"Nav":        "notifications",
 		"Target":     target,
 		"Configured": configured,
+		"Alerts":     alerts,
+		"MinAgent":   minAgentForEvents,
 	}
 	render(w, r, "layout", "settings_notifications.html", data)
 }

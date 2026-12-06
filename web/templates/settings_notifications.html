@@ -42,4 +42,19 @@
     </div>
   </form>
 </section>
+
+<section class="panel">
+  <h2>Container alerts</h2>
+  <p class="muted" style="font-size:12px;">Sent from what each host's agent sees Docker do (the <a href="/events">Events</a> page), including containers Wharf did not start. They need agent {{.MinAgent}} or later and the target above. A single crash that Docker recovers from is only in the journal: you are told when a container keeps crashing (3 times in 10 minutes).</p>
+  <form method="post" action="/settings/notifications/alerts">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <div class="form-row"><label><input type="checkbox" name="oom" {{if .Alerts.OOM}}checked{{end}}> Out of memory — a container was killed by the kernel</label></div>
+    <div class="form-row"><label><input type="checkbox" name="crash_loop" {{if .Alerts.CrashLoop}}checked{{end}}> Crash loop — a container keeps crashing</label></div>
+    <div class="form-row"><label><input type="checkbox" name="unhealthy" {{if .Alerts.Unhealthy}}checked{{end}}> Unhealthy — a container's health check fails, and when it recovers</label></div>
+    <div class="form-row"><label><input type="checkbox" name="heal" {{if .Alerts.Heal}}checked{{end}}> Auto-heal — a container was restarted for being unhealthy, or Wharf gave up</label></div>
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">Save</button>
+    </div>
+  </form>
+</section>
 {{end}}

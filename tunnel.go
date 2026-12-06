@@ -100,6 +100,9 @@ type tunnelMessage struct {
 	// Volume backups (cf. backup_protocol.go).
 	Backup *agentBackupRequest `json:"backup,omitempty"`
 
+	// "events" (agent -> controller): what happened to containers, cf. hostevents.go.
+	Events []hostEventReport `json:"events,omitempty"`
+
 	// "command_result" (agent -> controller)
 	OK     bool   `json:"ok,omitempty"`
 	Output string `json:"output,omitempty"`
@@ -290,6 +293,8 @@ func (a *app) tunnelHandler(w http.ResponseWriter, r *http.Request) {
 			}
 		case "state":
 			a.applyState(host.ID, msg, cache)
+		case "events":
+			a.applyEvents(host, msg.Events)
 		default:
 			log.Println("tunnel: unknown message type", msg.Type, "from host", host.ID)
 		}

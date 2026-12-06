@@ -1,0 +1,44 @@
+{{define "content"}}
+{{if .OldAgents}}
+<div class="panel" style="margin-bottom:14px;">
+  <p style="margin:0;"><strong>These hosts send no events yet:</strong> {{range $i, $n := .OldAgents}}{{if $i}}, {{end}}{{$n}}{{end}}. The journal and auto-heal need agent {{.MinAgent}} or later — update the agent on each of them.</p>
+</div>
+{{end}}
+<form method="get" action="/events" class="toolbar toolbar-split">
+  <div class="filter-group">
+    <select name="host" onchange="this.form.submit()">
+      <option value="">All hosts</option>
+      {{range .Hosts}}<option value="{{.ID}}" {{if eq $.Host .ID}}selected{{end}}>{{.Name}}</option>{{end}}
+    </select>
+    <select name="kind" onchange="this.form.submit()">
+      <option value="">All events</option>
+      {{range .Kinds}}<option value="{{.Key}}" {{if eq $.Kind .Key}}selected{{end}}>{{.Label}}</option>{{end}}
+    </select>
+    <input type="search" name="stack" value="{{.Stack}}" placeholder="Stack id">
+    <button type="submit" class="btn btn-ghost">Filter</button>
+  </div>
+</form>
+<div class="panel">
+  {{if .Events}}
+  <table>
+    <thead><tr><th>Time</th><th>Event</th><th>Container</th><th>Stack</th><th>Host</th><th>Detail</th></tr></thead>
+    <tbody>
+      {{range .Events}}
+      <tr>
+        <td class="muted" style="white-space:nowrap;">{{.When}}</td>
+        <td><span class="badge status-{{.Tone}}">{{.Label}}</span></td>
+        <td><code>{{.Name}}</code>{{if .Image}}<div class="muted" style="font-size:11px;">{{.Image}}</div>{{end}}</td>
+        <td>{{if .StackID}}<a href="/events?stack={{.StackID}}"><code>{{.StackID}}</code></a>{{if .Service}}<div class="muted" style="font-size:11px;">{{.Service}}</div>{{end}}{{else}}<span class="muted">outside Wharf</span>{{end}}</td>
+        <td>{{.HostName}}</td>
+        <td class="muted">{{.Detail}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{if .OlderLink}}<p style="margin-top:14px;"><a href="{{.OlderLink}}">Older events →</a></p>{{end}}
+  {{else}}
+  <p class="muted">Nothing recorded{{if or .Host .Kind .Stack}} for this filter{{end}} yet.</p>
+  {{end}}
+  <p class="muted" style="font-size:12px; margin-top:14px;">What each agent sees Docker do to a container — including what was done outside Wharf: crashes, out-of-memory kills, health changes, starts and stops. Kept for {{.Retention}} days. A container with the label <code>wharf.heal=restart</code> is restarted when it turns unhealthy; see <em>Healed</em> and <em>Heal gave up</em> above.</p>
+</div>
+{{end}}

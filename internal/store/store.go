@@ -386,6 +386,28 @@ func Open(path string) (*Store, error) {
 		has_epss   INTEGER NOT NULL DEFAULT 0,
 		epss       REAL NOT NULL DEFAULT 0,
 		percentile REAL NOT NULL DEFAULT 0
+	);
+	CREATE TABLE IF NOT EXISTS host_events (
+		id           INTEGER PRIMARY KEY AUTOINCREMENT,
+		host_id      TEXT NOT NULL,
+		time_nano    INTEGER NOT NULL,
+		kind         TEXT NOT NULL,
+		container_id TEXT NOT NULL DEFAULT '',
+		name         TEXT NOT NULL DEFAULT '',
+		image        TEXT NOT NULL DEFAULT '',
+		stack_id     TEXT NOT NULL DEFAULT '',
+		service      TEXT NOT NULL DEFAULT '',
+		detail       TEXT NOT NULL DEFAULT '',
+		UNIQUE (host_id, time_nano, container_id, kind)
+	);
+	CREATE INDEX IF NOT EXISTS host_events_host_time ON host_events (host_id, time_nano);
+	CREATE INDEX IF NOT EXISTS host_events_time ON host_events (time_nano);
+	CREATE TABLE IF NOT EXISTS alert_settings (
+		id         INTEGER PRIMARY KEY CHECK (id = 1),
+		oom        INTEGER NOT NULL DEFAULT 1,
+		unhealthy  INTEGER NOT NULL DEFAULT 1,
+		crash_loop INTEGER NOT NULL DEFAULT 1,
+		heal       INTEGER NOT NULL DEFAULT 1
 	);`
 	// Migration: host_images' primary key used to be (host_id,
 	// repository, tag) -- itself an earlier fix for a multi-tag image's

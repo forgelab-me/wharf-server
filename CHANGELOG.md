@@ -2,6 +2,17 @@
 
 All notable changes to `wharf-server` are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions match the `vX.Y.Z` git tags that trigger a release build.
 
+## [0.28.0] - 2026-12-06
+
+### Added
+- **An Events page: the journal of what Docker does to your containers.** Under Docker Resources. Each agent reads its host's `docker events` and reports out-of-memory kills, crashes (a non-zero exit nobody asked for), health changes (unhealthy, healthy again), clean exits, stops and starts — including containers Wharf did not start. A stop that follows a `docker stop`, `compose down` or a redeploy is told apart from a crash, and an out-of-memory kill is recorded once, not also as a crash. Filter by host, kind and stack; 200 per page with a link to older ones. Kept 30 days and at most 5 000 per host, pruned daily. Needs agent 0.13.0: the page lists the hosts whose agent is older. See [Events and auto-heal](https://wharf.forgelab.me/guide/events).
+- **Container alerts.** With a notification target, a message when a container runs out of memory (at most one per container every 10 minutes), keeps crashing (3 times in 10 minutes, one message, then again after 30 quiet minutes), becomes unhealthy (and when it recovers), or is touched by auto-heal. A single crash that Docker recovers from is in the journal only. Four switches under **Settings → Notifications → Container alerts**, all on by default; changing them is audited as `notifications.alerts_change`. An event older than an hour is recorded but not announced.
+- **Auto-heal (agent 0.13.0).** A container labelled `wharf.heal: restart` is restarted by its host's agent when Docker marks it `unhealthy`, at most `wharf.heal.max` times in 30 minutes (3 by default), after which the agent gives up and the controller says so. The agent decides on the host, from the container's own labels, so it works with the tunnel down; the controller only records and announces what it did (`healed`, `heal_failed`, `heal_gave_up`).
+
+### Changed
+- The tunnel carries a new `events` message. A controller older than 0.28.0 ignores it with a log line, so a newer agent can be rolled out first.
+- New tables `host_events` and `alert_settings`, created at start-up; nothing to migrate and nothing to undo when going back to 0.27.0.
+
 ## [0.27.0] - 2026-12-06
 
 ### Added

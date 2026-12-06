@@ -359,6 +359,9 @@ func main() {
 	if err := registerVulnScanning(a); err != nil {
 		log.Fatal("register vulnerability scanning: ", err)
 	}
+	if err := registerHostEventsPruning(a); err != nil {
+		log.Fatal("register host events pruning: ", err)
+	}
 	if err := registerThreatIntel(a); err != nil {
 		log.Fatal("register threat intelligence: ", err)
 	}
@@ -445,6 +448,7 @@ func main() {
 	mux.HandleFunc("GET /volumes/{hostID}/{name}/browse/edit", requireAdmin(a.volumeBrowseEditHandler))
 	mux.HandleFunc("POST /volumes/{hostID}/{name}/browse/edit", requireAdmin(a.volumeBrowseSaveHandler))
 	mux.HandleFunc("GET /volumes/{hostID}/{name}/browse/download", requireAdmin(a.volumeBrowseDownloadHandler))
+	mux.HandleFunc("GET /events", a.eventsHandler)
 	mux.HandleFunc("GET /networks", a.networksHandler)
 	mux.HandleFunc("GET /networks/{hostID}/{name}", a.networkDetailHandler)
 	mux.HandleFunc("POST /networks/delete", requireAdmin(a.deleteNetworksHandler))
@@ -484,6 +488,7 @@ func main() {
 	mux.HandleFunc("POST /settings/notifications", requireAdmin(a.setNotificationTargetHandler))
 	mux.HandleFunc("POST /settings/notifications/delete", requireAdmin(a.deleteNotificationTargetHandler))
 	mux.HandleFunc("POST /settings/notifications/test", requireAdmin(a.testNotificationHandler))
+	mux.HandleFunc("POST /settings/notifications/alerts", requireAdmin(a.saveAlertSettingsHandler))
 	mux.HandleFunc("GET /users", requireAdmin(a.usersHandler))
 	mux.HandleFunc("GET /users/new", requireAdmin(a.newUserFormHandler))
 	mux.HandleFunc("POST /users", requireAdmin(a.createUserHandler))
