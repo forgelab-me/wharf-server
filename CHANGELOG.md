@@ -2,6 +2,11 @@
 
 All notable changes to `wharf-server` are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions match the `vX.Y.Z` git tags that trigger a release build.
 
+## [0.25.2] - 2026-12-05
+
+### Changed
+- **Vulnerability scanners updated: Trivy 0.74.0 → 0.77.0 and Grype 0.119.0 → 0.122.1.** The controller downloads the scanner binary itself, pinned to one version and checked against the SHA-256 of the release archive (amd64 and arm64); both pins and checksums are new, taken from each release's own `checksums.txt`. Grype 0.122.1 fixes gaps in its JVM version comparison and a false match of Apache Airflow CVEs on `pkg:pypi/lightning`. **Nothing to do by hand**: a controller that has scanning on downloads the new binary at its next scan pass, and the **Scanner** line of the vulnerability scanning page shows the new version. The binary of each version has its own folder in the scan cache, so **the previous one stays on disk** (about 160 MB for Trivy) until you delete it or use the page's data removal. The vulnerability database is downloaded separately and is not affected, and a stored scan result is not redone just because the scanner is newer. No agent update is needed.
+
 ## [0.25.1] - 2026-12-05
 
 ### Fixed

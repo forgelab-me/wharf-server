@@ -9,15 +9,15 @@ import (
 )
 
 var grypeRelease = release{
-	Version: "0.119.0",
+	Version: "0.122.1",
 	Assets: map[string]asset{
 		"amd64": {
-			URL:    "https://github.com/anchore/grype/releases/download/v0.119.0/grype_0.119.0_linux_amd64.tar.gz",
-			SHA256: "3fa2dc4b924621ab65404cf08d0b8438d896d80ab949c9d5a4ca283c36004c9b",
+			URL:    "https://github.com/anchore/grype/releases/download/v0.122.1/grype_0.122.1_linux_amd64.tar.gz",
+			SHA256: "f1ba7e2917ee1395618de20a98da0aa7c0fb1788927797651047c50502a37538",
 		},
 		"arm64": {
-			URL:    "https://github.com/anchore/grype/releases/download/v0.119.0/grype_0.119.0_linux_arm64.tar.gz",
-			SHA256: "29f0ec7c549ddb0e2b6a0ca714851f7399438afc399b80c12808e065edc9a8f8",
+			URL:    "https://github.com/anchore/grype/releases/download/v0.122.1/grype_0.122.1_linux_arm64.tar.gz",
+			SHA256: "819e5be3d9516432fedb7b6b56df7306c3a16607606dfc05826eefbb00e471da",
 		},
 	},
 }
