@@ -1,0 +1,18 @@
+{{define "content"}}
+<section class="panel">
+  <h2>Encryption key of the scheduled backup</h2>
+  <p class="banner-error" style="margin-bottom:16px;">Settings saved. <strong>Save the private key now.</strong> The controller keeps only the public key: this is the only time the private key is shown, and nothing here can show it again. Without it, the backups of this controller cannot be opened by anyone. Keep it <strong>away from this controller</strong> (a password manager, a printed copy): if this machine is lost, a copy stored on it is lost too.</p>
+  <div class="form-row">
+    <label>Private key</label>
+    <input type="text" readonly value="{{.PrivateKey}}" onfocus="this.select()" style="font-family:monospace;">
+  </div>
+  <div class="form-row">
+    <label>Public key (what the controller keeps)</label>
+    <input type="text" readonly value="{{.Recipient}}" onfocus="this.select()" style="font-family:monospace;">
+  </div>
+  <p class="muted" style="font-size:12px;">To restore: paste the private key in the <em>Passphrase or private key</em> field of <a href="/settings/backup">Restore from a backup</a>, with the file downloaded from the bucket. Or, without Wharf: save it to a file and run <code>age -d -i key.txt wharf-controller-….tar.gz.age &gt; backup.tar.gz</code> (<a href="https://github.com/FiloSottile/age" target="_blank" rel="noopener">age</a>).</p>
+  <div class="form-actions">
+    <a href="/settings/backup" class="btn btn-primary">I have saved it</a>
+  </div>
+</section>
+{{end}}

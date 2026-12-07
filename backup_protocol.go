@@ -13,6 +13,13 @@ import (
 // are kept in step by hand, like the rest of the agent protocol.
 
 type agentBackupDestination struct {
+	Kind         string `json:"kind,omitempty"` // "s3"; empty for a SMB share, as before 0.30
+	Endpoint     string `json:"endpoint,omitempty"`
+	Bucket       string `json:"bucket,omitempty"`
+	Region       string `json:"region,omitempty"`
+	AccessKey    string `json:"access_key,omitempty"`
+	SecretKey    string `json:"secret_key,omitempty"`
+	CAPEM        string `json:"ca_pem,omitempty"`
 	Server       string `json:"server"`
 	Share        string `json:"share"`
 	Subdir       string `json:"subdir,omitempty"`
@@ -82,6 +89,21 @@ func agentTooOldForBackups(agentVersion string) string {
 	return "volume backups need agent " + minAgentForBackups + " or later (this host runs " + agentVersion + "): update the agent first"
 }
 
+// minAgentForS3 is the first agent that runs restic against an S3 bucket. An
+// older one would ignore the destination's kind and fail on an empty share name.
+const minAgentForS3 = "0.15.0"
+
+func agentCannotUseS3(agentVersion string) bool {
+	return agentVersion == "" || semverLess(agentVersion, minAgentForS3)
+}
+
+func agentTooOldForS3(agentVersion string) string {
+	if agentVersion == "" {
+		agentVersion = "an unknown version"
+	}
+	return "an S3 destination needs agent " + minAgentForS3 + " or later (this host runs " + agentVersion + "): update the agent first"
+}
+
 // Waits for the agent's reply to a quick action: it may begin by pulling the
 // restic image, then mount a share.
 const backupQuickWait = 150 * time.Second
@@ -119,7 +141,7 @@ func cleanAgentMessage(s string) string {
 
 // quickTestResult is what the agent answers to backup_test.
 type quickTestResult struct {
-	Mounted     bool   `json:"mounted"`
+	Mounted     bool   `json:"mounted"` // for S3: the endpoint answered and accepted the keys
 	Writable    bool   `json:"writable"`
 	Initialized bool   `json:"initialized"`
 	Message     string `json:"message"`

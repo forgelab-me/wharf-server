@@ -16,6 +16,75 @@
 </section>
 
 <section class="panel">
+  <h2>Scheduled backup to S3</h2>
+  <p class="muted" style="font-size:12px;">The same backup as above, taken on a schedule and written by the controller to an <a href="/settings/backup-destinations">S3 destination</a>, with nothing to mount. It is always encrypted, to a public key: <strong>the controller keeps only the public half</strong>, so what is in the bucket cannot be read from here, and the private half is shown once, when you create the key. Keep it outside this controller: without it, and without this controller, the backups cannot be opened.</p>
+  {{if not .S3Dests}}
+  <p class="muted">No S3 destination yet. <a href="/settings/backup-destinations/new?type=s3">Add an S3 bucket</a> first.</p>
+  {{else}}
+  <form method="post" action="/settings/backup/scheduled">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <div class="form-row"><label class="radio"><input type="checkbox" name="enabled" value="1" {{if .Settings.Enabled}}checked{{end}}> Take the backup on this schedule</label></div>
+    <div class="form-row"><label>Destination</label>
+      <select name="destination_id">
+        <option value="">— choose —</option>
+        {{range .S3Dests}}<option value="{{.ID}}" {{if eq .ID $.Settings.DestinationID}}selected{{end}}>{{.Name}}</option>{{end}}
+      </select>
+      <p class="muted" style="font-size:12px;">The archives go to <code>&lt;prefix&gt;/controller-backups/</code> in its bucket, next to the volume backups. Only S3 destinations are offered: the controller cannot mount a share.</p></div>
+    <div class="form-row"><label>Schedule (cron)</label><input type="text" name="schedule" value="{{.Settings.Schedule}}" placeholder="30 3 * * *">
+      <p class="muted" style="font-size:12px;">5 fields, in controller time: <code>30 3 * * *</code> is every night at 3:30. If the controller is down at that time, that backup is not taken.</p></div>
+    <div class="form-row"><label>Keep</label><input type="number" name="keep_last" min="0" max="3650" value="{{.Settings.KeepLast}}" style="width:90px;">
+      <p class="muted" style="font-size:12px;">The newest N backups; older ones are removed after each successful upload, and only files this feature wrote. 0 keeps everything.</p></div>
+    <div class="form-row"><label>Encryption key</label>
+      {{if .HasKey}}
+      <p class="muted" style="font-size:12px; margin:0 0 6px;">Public key in use: <code>{{.Settings.Recipient}}</code></p>
+      <label class="radio"><input type="checkbox" name="new_key" value="1"> Make a new key pair (the old backups need the old private key)</label>
+      {{else}}
+      <p class="muted" style="font-size:12px; margin:0 0 6px;">None yet: a key pair is made when you save, and its private half is shown once.</p>
+      {{end}}
+      <input type="text" name="recipient" placeholder="or paste your own age public key (age1…)" autocomplete="off" style="margin-top:6px;">
+    </div>
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">Save</button>
+    </div>
+  </form>
+
+  {{if .Settings.DestinationID}}
+  <div style="display:flex; gap:8px; margin-top:12px;">
+    <form method="post" action="/settings/backup/scheduled/test">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <input type="hidden" name="destination_id" value="{{.Settings.DestinationID}}">
+      <button type="submit" class="btn btn-ghost" title="Writes a small file where the backups go, and removes it">Test the destination</button>
+    </form>
+    {{if .HasKey}}
+    <form method="post" action="/settings/backup/scheduled/run">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <button type="submit" class="btn btn-ghost">Back up now</button>
+    </form>
+    {{end}}
+  </div>
+  {{end}}
+
+  {{if .Runs}}
+  <h3 style="margin-top:20px; font-size:14px;">Recent backups</h3>
+  <table>
+    <thead><tr><th>When (UTC)</th><th>By</th><th>Result</th><th>Size</th><th>Object</th></tr></thead>
+    <tbody>
+      {{range .Runs}}
+      <tr>
+        <td>{{.When}}</td>
+        <td>{{.Trigger}}</td>
+        <td>{{.Status}}{{if .Message}} <span class="muted" style="font-size:12px;">— {{.Message}}</span>{{end}}</td>
+        <td>{{.Size}}</td>
+        <td><code style="font-size:11px;">{{.ObjectKey}}</code></td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{end}}
+  {{end}}
+</section>
+
+<section class="panel">
   <h2>Restore from a backup</h2>
   <p class="muted" style="font-size:12px;"><strong>This replaces everything on this controller</strong> — every stack, user, secret and the controller's identity — with what's in the file. The current data isn't deleted, only set aside with a timestamp suffix in the data directory, but it stops being what the app reads from the moment this applies. A restore is staged, not immediate: after uploading, restart the controller (<code>docker compose up -d --force-recreate</code>, or an equivalent restart) for it to actually take effect.</p>
   <form method="post" action="/settings/backup/restore" enctype="multipart/form-data" class="restore-backup-form">
@@ -25,8 +94,8 @@
       <input type="file" name="file" required accept=".tar.gz,.age">
     </div>
     <div class="form-row">
-      <label>Passphrase</label>
-      <input type="password" name="passphrase" placeholder="Only needed if this backup was downloaded with one" autocomplete="off">
+      <label>Passphrase or private key</label>
+      <input type="password" name="passphrase" placeholder="The passphrase it was downloaded with, or the AGE-SECRET-KEY-1… of a scheduled backup" autocomplete="off">
     </div>
     <div class="form-actions">
       <button type="submit" class="btn btn-ghost">Stage restore</button>

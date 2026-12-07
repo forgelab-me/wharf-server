@@ -60,6 +60,9 @@ type app struct {
 	agentHook   func(hostID string) (backupAgent, bool) // a test's stand-in for an agent's tunnel, nil in production
 	statsOnce   sync.Once
 	statsC      *statsCollector // cf. stackstats.go -- live figures of the stacks list
+
+	ctlBackupOnce sync.Once
+	ctlBackup     *controllerBackupState // cf. controller_backup.go -- the scheduled backup of this controller to S3
 }
 
 type Stat struct {
@@ -368,6 +371,9 @@ func main() {
 	if err := registerVolumeBackups(a); err != nil {
 		log.Fatal("register volume backups: ", err)
 	}
+	if err := startControllerBackup(a); err != nil {
+		log.Println("controller backup: not scheduled:", err) // a bad schedule must not keep the controller from starting
+	}
 	a.cron.Start()
 	defer a.cron.Stop()
 
@@ -483,6 +489,9 @@ func main() {
 	mux.HandleFunc("POST /settings/registries/{host}/delete", requireAdmin(a.deleteRegistryCredentialHandler))
 	mux.HandleFunc("GET /settings/backup", requireAdmin(a.settingsBackupHandler))
 	mux.HandleFunc("POST /settings/backup/download", requireAdmin(a.downloadBackupHandler))
+	mux.HandleFunc("POST /settings/backup/scheduled", requireAdmin(a.saveScheduledBackupHandler))
+	mux.HandleFunc("POST /settings/backup/scheduled/run", requireAdmin(a.runScheduledBackupNowHandler))
+	mux.HandleFunc("POST /settings/backup/scheduled/test", requireAdmin(a.testScheduledBackupHandler))
 	mux.HandleFunc("POST /settings/backup/restore", requireAdmin(a.restoreBackupHandler))
 	mux.HandleFunc("GET /settings/notifications", requireAdmin(a.settingsNotificationsHandler))
 	mux.HandleFunc("POST /settings/notifications", requireAdmin(a.setNotificationTargetHandler))

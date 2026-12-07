@@ -1,9 +1,34 @@
 {{define "content"}}
 <section class="panel">
-  <h2>{{if .Dest}}{{.Dest.Name}} <span class="muted" style="font-size:13px;">SMB share</span>{{else}}New backup destination{{end}}</h2>
-  {{if not .Dest}}<p class="muted" style="font-size:12px;">A SMB (CIFS) share on a NAS or a file server. Use a user and a share that exist only for these backups: Wharf's agents write to it with this user.</p>{{end}}
+  <h2>{{if .Dest}}{{.Dest.Name}} <span class="muted" style="font-size:13px;">{{if eq .Type "s3"}}S3 bucket{{else}}SMB share{{end}}</span>{{else}}New backup destination — {{if eq .Type "s3"}}S3 bucket{{else}}SMB share{{end}}{{end}}</h2>
+  {{if not .Dest}}
+  <p class="muted" style="font-size:12px;">
+    {{if eq .Type "s3"}}An S3 bucket on any S3-compatible service (AWS, MinIO, Garage, Backblaze B2, <a href="https://github.com/versity/versitygw" target="_blank" rel="noopener">versitygw</a> in front of a NAS…). The agent talks to it directly over the network: nothing is mounted on the host. Use a key that can only reach this bucket.
+    {{else}}A SMB (CIFS) share on a NAS or a file server. Use a user and a share that exist only for these backups: Wharf's agents write to it with this user.{{end}}
+    {{if eq .Type "s3"}}<a href="/settings/backup-destinations/new">Use a SMB share instead</a>{{else}}<a href="/settings/backup-destinations/new?type=s3">Use an S3 bucket instead</a>{{end}}
+  </p>
+  {{end}}
   <form method="post" action="{{if .Dest}}/settings/backup-destinations/{{.Dest.ID}}{{else}}/settings/backup-destinations{{end}}">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    {{if eq .Type "s3"}}
+    {{if not .Dest}}<input type="hidden" name="type" value="s3">{{end}}
+    <div class="form-row"><label>Name *</label><input type="text" name="name" required value="{{.S3.Name}}" placeholder="e.g. s3-backups"></div>
+    <div class="form-row"><label>Endpoint *</label><input type="text" name="endpoint" required value="{{.S3.Endpoint}}" placeholder="https://s3.example.lan:7070">
+      <p class="muted" style="font-size:12px;">Scheme, host and port, no path. Each host's Docker reaches it from where the agent runs, so it must resolve and be reachable from there. Prefer <code>https</code>: the keys are sent with every request.</p></div>
+    <div class="form-row"><label>Bucket *</label><input type="text" name="bucket" required value="{{.S3.Bucket}}" placeholder="wharf-backups">
+      <p class="muted" style="font-size:12px;">Initializing a host's repository creates the bucket when it is missing and the key may do so.</p></div>
+    <div class="form-row"><label>Prefix</label><input type="text" name="prefix" value="{{.S3.Prefix}}" placeholder="wharf">
+      <p class="muted" style="font-size:12px;">Optional, inside the bucket. Each host gets its own repository under it, named after the host's id.</p></div>
+    <div class="form-row"><label>Region</label><input type="text" name="region" value="{{.S3.Region}}" placeholder="optional, e.g. eu-west-1">
+      <p class="muted" style="font-size:12px;">Leave empty for a self-hosted gateway. A service that signs for a given region (AWS, B2) needs it.</p></div>
+    <div class="form-row"><label>Access key *</label><input type="text" name="access_key" required value="{{.S3.AccessKey}}" autocomplete="off"></div>
+    <div class="form-row"><label>Secret key {{if not .Dest}}*{{end}}</label>
+      <input type="password" name="secret_key" autocomplete="new-password" {{if not .Dest}}required{{end}} placeholder="{{if .Dest}}set — type to replace{{end}}">
+      <p class="muted" style="font-size:12px;">Write-only: kept apart from the rest of the settings and never shown again.</p></div>
+    <div class="form-row"><label>CA certificate</label>
+      <textarea name="ca_pem" rows="5" placeholder="-----BEGIN CERTIFICATE-----" spellcheck="false" style="font-family:monospace; font-size:12px;">{{.S3.CAPEM}}</textarea>
+      <p class="muted" style="font-size:12px;">Only for an <code>https</code> endpoint whose certificate is signed by your own authority (or self-signed). Paste the certificate (public data, no key). Certificate checks are never turned off.</p></div>
+    {{else}}
     <div class="form-row"><label>Name *</label><input type="text" name="name" required value="{{.F.Name}}" placeholder="e.g. nas-backups"></div>
     <div class="form-row"><label>Server *</label><input type="text" name="server" required value="{{.F.Server}}" placeholder="nas.example.lan or 192.168.1.20">
       <p class="muted" style="font-size:12px;">A host name or an IP address. The Docker daemon of each host resolves it, so it must resolve there.</p></div>
@@ -17,6 +42,7 @@
     <div class="form-row"><label>Password {{if not .Dest}}*{{end}}</label>
       <input type="password" name="password" autocomplete="new-password" {{if not .Dest}}required{{end}} placeholder="{{if .Dest}}set — type to replace{{end}}">
       <p class="muted" style="font-size:12px;">Write-only. It cannot contain a comma (it would end the mount options).</p></div>
+    {{end}}
     {{if not .Dest}}
     <p class="muted" style="font-size:12px;">On creation Wharf generates the <strong>repository password</strong> that encrypts the backups and shows it once. Without it the backups cannot be read, by anyone.</p>
     {{end}}
@@ -28,7 +54,11 @@
 
   {{if .Dest}}
   <h3 style="margin-top:24px; font-size:14px;">Check it from a host</h3>
+  {{if eq .Type "s3"}}
+  <p class="muted" style="font-size:12px;">Asks the bucket, from the chosen host, for this host's repository: it proves the endpoint, the certificate, the keys and the bucket. Nothing is written. Whether the key may write is confirmed by the first backup.</p>
+  {{else}}
   <p class="muted" style="font-size:12px;">Mounts the share from the chosen host and writes a file to it. Nothing is changed on the share except that file, removed at once.</p>
+  {{end}}
   {{if .Hosts}}
   <form method="post" action="/settings/backup-destinations/{{.Dest.ID}}/test" class="inline-form" style="display:flex; gap:8px; align-items:center;">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
@@ -36,7 +66,7 @@
     <button type="submit" class="btn btn-ghost">Test</button>
   </form>
   {{else}}
-  <p class="muted" style="font-size:12px;">No connected host runs an agent that can back up (it needs a recent agent).</p>
+  <p class="muted" style="font-size:12px;">No connected host runs an agent that can back up {{if eq .Type "s3"}}to S3 (it needs agent 0.15.0 or later){{else}}(it needs a recent agent){{end}}.</p>
   {{end}}
 
   <h3 style="margin-top:24px; font-size:14px;">Repository password</h3>
@@ -46,7 +76,7 @@
     <button type="submit" class="btn btn-ghost">Reveal the repository password</button>
   </form>
 
-  <form method="post" action="/settings/backup-destinations/{{.Dest.ID}}/delete" data-confirm="Remove this destination? The snapshots already on the share are not deleted." style="margin-top:24px;">
+  <form method="post" action="/settings/backup-destinations/{{.Dest.ID}}/delete" data-confirm="Remove this destination? The snapshots already stored there are not deleted." style="margin-top:24px;">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     <button type="submit" class="btn btn-ghost" {{if .Jobs}}disabled title="Still used by: {{range $i, $j := .Jobs}}{{if $i}}, {{end}}{{$j}}{{end}}"{{end}}>Remove this destination</button>
   </form>

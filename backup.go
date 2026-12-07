@@ -43,10 +43,9 @@ type backupManifest struct {
 }
 
 func (a *app) settingsBackupHandler(w http.ResponseWriter, r *http.Request) {
-	render(w, r, "layout", "settings_backup.html", map[string]any{
-		"Title": "Backup & Restore",
-		"Nav":   "backup",
-	})
+	data := a.scheduledBackupView()
+	data["Title"], data["Nav"] = "Backup & Restore", "backup"
+	render(w, r, "layout", "settings_backup.html", data)
 }
 
 // downloadBackupHandler serves POST /settings/backup/download. Builds
@@ -54,25 +53,7 @@ func (a *app) settingsBackupHandler(w http.ResponseWriter, r *http.Request) {
 // around: a backup is only ever as good as the moment it was taken, and
 // there's no reason to let a stale copy sit on disk between downloads.
 func (a *app) downloadBackupHandler(w http.ResponseWriter, r *http.Request) {
-	tmpDir, err := os.MkdirTemp("", "wharf-backup-*")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer os.RemoveAll(tmpDir)
-
-	wharfSnapshot := filepath.Join(tmpDir, "wharf.db")
-	if err := a.store.BackupTo(wharfSnapshot); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	keysSnapshot := filepath.Join(tmpDir, "keys.db")
-	if err := a.keys.BackupTo(keysSnapshot); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	archive, err := buildBackupArchive(wharfSnapshot, keysSnapshot, a.dataDir)
+	archive, err := a.buildControllerArchive()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -95,6 +76,27 @@ func (a *app) downloadBackupHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
 	w.Write(payload)
+}
+
+// buildControllerArchive takes consistent snapshots of both databases and packs
+// them with the identity: what a download and a scheduled backup both start from.
+// The temporary snapshots are removed before it returns.
+func (a *app) buildControllerArchive() ([]byte, error) {
+	tmpDir, err := os.MkdirTemp("", "wharf-backup-*")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(tmpDir)
+
+	wharfSnapshot := filepath.Join(tmpDir, "wharf.db")
+	if err := a.store.BackupTo(wharfSnapshot); err != nil {
+		return nil, err
+	}
+	keysSnapshot := filepath.Join(tmpDir, "keys.db")
+	if err := a.keys.BackupTo(keysSnapshot); err != nil {
+		return nil, err
+	}
+	return buildBackupArchive(wharfSnapshot, keysSnapshot, a.dataDir)
 }
 
 // buildBackupArchive tars+gzips the two DB snapshots plus the identity
@@ -180,8 +182,38 @@ func encryptBackup(plaintext []byte, passphrase string) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// encryptBackupTo encrypts to an age public key (age1…): what a scheduled backup
+// does, so the controller holds nothing that can read what it has uploaded.
+func encryptBackupTo(plaintext []byte, recipient string) ([]byte, error) {
+	r, err := age.ParseX25519Recipient(strings.TrimSpace(recipient))
+	if err != nil {
+		return nil, fmt.Errorf("the encryption key is not a valid age public key: %w", err)
+	}
+	var buf bytes.Buffer
+	wc, err := age.Encrypt(&buf, r)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := wc.Write(plaintext); err != nil {
+		return nil, err
+	}
+	if err := wc.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// decryptBackup opens a backup with what its owner typed: the passphrase it was
+// downloaded with, or the private key (AGE-SECRET-KEY-1…) that goes with the
+// public key a scheduled backup was encrypted to.
 func decryptBackup(ciphertext []byte, passphrase string) ([]byte, error) {
-	identity, err := age.NewScryptIdentity(passphrase)
+	var identity age.Identity
+	var err error
+	if secret := strings.TrimSpace(passphrase); strings.HasPrefix(secret, "AGE-SECRET-KEY-1") {
+		identity, err = age.ParseX25519Identity(secret)
+	} else {
+		identity, err = age.NewScryptIdentity(passphrase)
+	}
 	if err != nil {
 		return nil, err
 	}

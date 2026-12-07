@@ -10,7 +10,7 @@
   {{if .Run.Message}}<p class="{{if eq .Run.Status "error"}}banner-error{{else}}muted{{end}}">{{if .Run.Code}}<code>{{.Run.Code}}</code> {{end}}{{.Run.Message}}</p>{{end}}
 
   {{if eq .Run.Code "REPO_NOT_INITIALIZED"}}
-  <form method="post" action="/backups/jobs/{{.Job.ID}}/init" data-confirm="Create the encrypted repository for {{.HostName}} on the share? Only do this once, and check the destination's folder first." style="margin:12px 0;">
+  <form method="post" action="/backups/jobs/{{.Job.ID}}/init" data-confirm="Create the encrypted repository for {{.HostName}} on the destination? Only do this once, and check the destination's folder first." style="margin:12px 0;">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     <button type="submit" class="btn btn-primary">Initialize the repository for {{.HostName}}</button>
     <span class="muted" style="font-size:12px;"> then run the backup again. This is done once per host and destination.</span>

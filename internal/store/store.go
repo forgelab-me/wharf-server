@@ -413,6 +413,25 @@ func Open(path string) (*Store, error) {
 		unhealthy  INTEGER NOT NULL DEFAULT 1,
 		crash_loop INTEGER NOT NULL DEFAULT 1,
 		heal       INTEGER NOT NULL DEFAULT 1
+	);
+	CREATE TABLE IF NOT EXISTS controller_backup_settings (
+		id             INTEGER PRIMARY KEY CHECK (id = 1),
+		enabled        INTEGER NOT NULL DEFAULT 0,
+		destination_id TEXT NOT NULL DEFAULT '',
+		schedule       TEXT NOT NULL DEFAULT '30 3 * * *',
+		keep_last      INTEGER NOT NULL DEFAULT 14,
+		recipient      TEXT NOT NULL DEFAULT ''
+	);
+	CREATE TABLE IF NOT EXISTS controller_backup_runs (
+		id          TEXT PRIMARY KEY,
+		triggered_by TEXT NOT NULL DEFAULT 'manual',
+		actor       TEXT NOT NULL DEFAULT '',
+		status      TEXT NOT NULL DEFAULT 'running',
+		object_key  TEXT NOT NULL DEFAULT '',
+		size        INTEGER NOT NULL DEFAULT 0,
+		message     TEXT NOT NULL DEFAULT '',
+		started_at  TEXT NOT NULL DEFAULT (datetime('now')),
+		finished_at TEXT
 	);`
 	// Migration: host_images' primary key used to be (host_id,
 	// repository, tag) -- itself an earlier fix for a multi-tag image's

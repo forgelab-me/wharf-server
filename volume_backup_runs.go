@@ -38,6 +38,7 @@ var (
 const (
 	backupCredPrefix = "backup-dest-"
 	credSMBPassword  = "smb_password"
+	credS3Secret     = "s3_secret_key"
 	credRepoPassword = "repo_password"
 
 	// An agent gives up on a run after 12 hours; the controller gives up an hour later.
@@ -49,6 +50,19 @@ func backupCredID(destID string) string { return backupCredPrefix + destID }
 // backupDestinationSpec checks a destination's stored fields are complete.
 func backupRequestFor(dest store.BackupDestination, creds map[string]string, job store.BackupJob) (agentBackupRequest, error) {
 	cfg := dest.Config
+	if dest.Type == destTypeS3 {
+		if creds[credS3Secret] == "" || creds[credRepoPassword] == "" {
+			return agentBackupRequest{}, errors.New("this destination has no secret key stored: edit it and set one")
+		}
+		return agentBackupRequest{
+			Dest: agentBackupDestination{
+				Kind: destTypeS3, Endpoint: cfg["endpoint"], Bucket: cfg["bucket"], Subdir: cfg["prefix"], Region: cfg["region"],
+				AccessKey: cfg["access_key"], SecretKey: creds[credS3Secret], CAPEM: cfg["ca_pem"],
+				RepoDir: job.HostID, RepoPassword: creds[credRepoPassword],
+			},
+			HostTag: "wharf-" + job.HostID,
+		}, nil
+	}
 	if creds[credSMBPassword] == "" || creds[credRepoPassword] == "" {
 		return agentBackupRequest{}, errors.New("this destination has no password stored: edit it and set one")
 	}
@@ -101,14 +115,18 @@ func (a *app) noteRepo(destID, hostID string, initialized bool) {
 	}
 }
 
-// connectedAgent returns the live tunnel of a host that is able to run backups.
-func (a *app) connectedAgent(hostID string) (backupAgent, error) {
+// connectedAgent returns the live tunnel of a host that is able to run backups
+// to a destination of this kind ("s3", or anything else for a share).
+func (a *app) connectedAgent(hostID, destKind string) (backupAgent, error) {
 	h, err := a.store.GetHost(hostID)
 	if err != nil {
 		return nil, errors.New("that host no longer exists")
 	}
 	if agentCannotBackUp(h.AgentVersion) {
 		return nil, errors.New(agentTooOldForBackups(h.AgentVersion))
+	}
+	if destKind == destTypeS3 && agentCannotUseS3(h.AgentVersion) {
+		return nil, errors.New(agentTooOldForS3(h.AgentVersion))
 	}
 	if a.agentHook != nil {
 		if ag, ok := a.agentHook(hostID); ok {
@@ -207,7 +225,7 @@ func (a *app) startVolumeAction(job store.BackupJob, kind, trigger, actor, snaps
 	if state, _ := a.repoState(job.DestinationID, job.HostID); state == "missing" {
 		return fail("REPO_NOT_INITIALIZED", fmt.Errorf("this host has no repository on the destination yet, so no %s was started: initialize it from the job's page first", kind))
 	}
-	tc, err := a.connectedAgent(job.HostID)
+	tc, err := a.connectedAgent(job.HostID, req.Dest.Kind)
 	if err != nil {
 		return fail("HOST", err)
 	}

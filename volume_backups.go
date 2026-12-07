@@ -384,7 +384,7 @@ func (a *app) jobAgentAction(ctx context.Context, job store.BackupJob, action st
 	if err != nil {
 		return nil, err
 	}
-	tc, err := a.connectedAgent(job.HostID)
+	tc, err := a.connectedAgent(job.HostID, req.Dest.Kind)
 	if err != nil {
 		return nil, err
 	}
@@ -468,7 +468,7 @@ func (a *app) volumeBackupRestoreFormHandler(w http.ResponseWriter, r *http.Requ
 	req, err := a.requestForHost(job.DestinationID, job.HostID)
 	if err == nil {
 		var tc backupAgent
-		if tc, err = a.connectedAgent(job.HostID); err == nil {
+		if tc, err = a.connectedAgent(job.HostID, req.Dest.Kind); err == nil {
 			req.Volume = volume
 			ctx, cancel := context.WithTimeout(r.Context(), backupQuickWait+10*time.Second)
 			defer cancel()

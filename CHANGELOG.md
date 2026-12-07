@@ -2,6 +2,25 @@
 
 All notable changes to `wharf-server` are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions match the `vX.Y.Z` git tags that trigger a release build.
 
+## [0.31.0] - 2026-12-06
+
+### Added
+- **A scheduled backup of the controller itself, to an S3 destination.** **Settings → Backup & Restore → Scheduled backup to S3**: a cron schedule (`30 3 * * *`), an S3 destination, and how many to keep. The same archive as the download (both databases and the identity), taken on schedule and written by the controller to `<prefix>/controller-backups/wharf-controller-<UTC time>.tar.gz.age` in the destination's bucket: nothing is mounted, and no agent is involved. **It is always encrypted, to an age public key**: Wharf makes the key pair when you turn it on, shows the private key **once**, and keeps only the public key, so the controller (and anyone who reads the bucket) cannot open what it has uploaded; you can also paste your own public key. The upload is checked by reading its size back. After each successful upload the older archives beyond *Keep* are removed (only files this feature wrote, never the one just uploaded; 0 keeps all). A failure is recorded in the history, notified, and explained (*the endpoint refused the secret key*, *the bucket does not exist*, *the certificate is not trusted*…), without echoing a key. **Test the destination** writes and removes a small object, which is the proof of write access that a volume backup's read-only test cannot give. Backups run on the schedule, from **Back up now**, and are audited (`backup.scheduled_run`, `backup.scheduled_settings`, `backup.scheduled_test`).
+- **Restore accepts a private key.** *Restore from a backup* takes, in the same field as before, either the passphrase a download was encrypted with or the `AGE-SECRET-KEY-1…` of a scheduled backup. Without Wharf: `age -d -i key.txt file.age`.
+- A small S3 client of its own (`internal/s3client`: AWS Signature Version 4 over the standard library, checked against AWS's published examples), so the controller gets no SDK and no new dependency. Certificates are always verified, a private CA can be given, redirects are never followed.
+
+### Changed
+- New tables `controller_backup_settings` and `controller_backup_runs` (the last 365 attempts), created at start-up; nothing to migrate and nothing to undo when going back to 0.30.0. A run that a restart interrupted is marked as failed at the next start.
+- If the controller is down at the scheduled time, that backup is not taken (as for the volume backups); the next one runs normally.
+
+## [0.30.0] - 2026-12-06
+
+### Added
+- **S3 as a backup destination.** **Settings → Backup destinations → Add an S3 bucket**: endpoint (`https://…` or `http://…:port`), bucket, optional prefix and region, access key and secret key, and an optional CA certificate for an endpoint signed by your own authority (certificate checking is never turned off). Volume backups, restores and the repository password work as for a SMB share: one encrypted restic repository per host, `s3:<endpoint>/<bucket>/<prefix>/<host id>`. Nothing is mounted on the host, so it only needs a route to the endpoint. The secret key is write-only and kept in the isolated key store with the repository password, never in the main database, an audit entry or a page; the access key is a setting, like a SMB user name. The destination's **Test** reads the host's repository to prove the route, the certificate, the keys and the bucket, and says which of them is wrong; it writes nothing (a key that may read but not write is found by **Initialize the repository** or the first backup, which also creates a missing bucket). An S3 destination is refused for a host whose agent is older than 0.15.0, with a message that says to update it; a share still works with 0.9.1. Tested against a real [versitygw](https://github.com/versity/versitygw), so a NAS that only exposes SMB can serve S3 and keep the objects as plain files. See [Volume backups](https://wharf.forgelab.me/guide/volume-backups#prepare-a-bucket-s3).
+
+### Changed
+- The destinations list says what each one is (`SMB 3.0`, `S3`) and where; the *Add* button became two. Wording that said "the share" now says "the destination". A destination's type is fixed at creation. A SMB destination sends the agent exactly what it sent before, so a 0.9.1 agent keeps working with it.
+
 ## [0.29.0] - 2026-12-06
 
 ### Added

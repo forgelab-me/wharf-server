@@ -214,14 +214,14 @@
   {{end}}
   <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
     {{if eq .RepoState "missing"}}
-    <form method="post" action="/backups/jobs/{{.Job.ID}}/init" class="inline-form" data-confirm="Create the encrypted repository for {{.HostName}} on the share? Only do this once, and check the destination's folder first."><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><button type="submit" class="btn btn-primary">Initialize the repository</button></form>
+    <form method="post" action="/backups/jobs/{{.Job.ID}}/init" class="inline-form" data-confirm="Create the encrypted repository for {{.HostName}} on the destination? Only do this once, and check the destination's folder first."><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><button type="submit" class="btn btn-primary">Initialize the repository</button></form>
     <button type="button" class="btn btn-ghost" disabled title="Initialize the repository first">Back up now</button>
     {{else}}
     <form method="post" action="/backups/jobs/{{.Job.ID}}/run" class="inline-form"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><button type="submit" class="btn btn-primary">Back up now</button></form>
     {{end}}
     <form method="post" action="/backups/jobs/{{.Job.ID}}/test" class="inline-form"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><button type="submit" class="btn btn-ghost">Test the destination from {{.HostName}}</button></form>
     {{if eq .RepoState "unknown"}}
-    <form method="post" action="/backups/jobs/{{.Job.ID}}/init" class="inline-form" data-confirm="Create the encrypted repository for {{.HostName}} on the share? Only do this once."><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><button type="submit" class="btn btn-ghost">Initialize the repository</button></form>
+    <form method="post" action="/backups/jobs/{{.Job.ID}}/init" class="inline-form" data-confirm="Create the encrypted repository for {{.HostName}} on the destination? Only do this once."><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><button type="submit" class="btn btn-ghost">Initialize the repository</button></form>
     {{end}}
     {{if eq .RepoState "missing"}}<button type="button" class="btn btn-ghost" disabled title="There is nothing to restore from yet">Restore…</button>{{else}}<a href="/backups/jobs/{{.Job.ID}}/restore" class="btn btn-ghost">Restore…</a>{{end}}
   </div>
