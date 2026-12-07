@@ -275,12 +275,14 @@
             <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
             <input type="hidden" name="application" value="{{.ApplicationID}}">
             <input type="hidden" name="common_name" value="{{.CommonName}}">
-            <select name="policy" onchange="this.form.requestSubmit()">
+            <select name="policy" onchange="this.form.requestSubmit()"{{if .IsManaged "policy"}} disabled title="Defined by the compose file (wharf.cert.policy)"{{end}}>
               <option value="pinned" {{if eq .Policy "pinned"}}selected{{end}}>Pinned</option>
               <option value="auto" {{if eq .Policy "auto"}}selected{{end}}>Auto</option>
               <option value="propose" {{if eq .Policy "propose"}}selected{{end}}>Propose</option>
             </select>
           </form>
+          {{if .IsManaged "policy"}}<div class="muted" style="font-size:11px;">set by the compose file</div>{{end}}
+          {{if .LabelsNote}}<div style="font-size:11px; color:var(--danger);">{{.LabelsNote}}</div>{{end}}
         </td>
         <td class="muted">{{if .AppliedDate}}<code>{{.AppliedDate}}</code> <span style="font-size:11px;">({{.AppliedLeft}})</span>{{if .AppliedShort}}<div style="font-size:11px;">id <code>{{.AppliedShort}}</code></div>{{end}}{{else}}—{{end}}
           {{if .ExpiresSoon}}<div><span class="badge status-failed">Expires soon</span></div>{{end}}</td>

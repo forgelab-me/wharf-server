@@ -2,6 +2,16 @@
 
 All notable changes to `wharf-server` are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions match the `vX.Y.Z` git tags that trigger a release build.
 
+## [0.33.0] - 2026-12-07
+
+### Added
+- **Browse a snapshot of a volume backup, and download from it.** **Browse files…** on a job's page lists the folders of one volume as they were when a snapshot was taken (newest snapshot first, a picker for the others, a breadcrumb) and sends one file, or one folder as a `.zip` or `.tar`, to the browser. Nothing is restored and nothing is written: the agent of the host that made the backup reads the repository, and the data passes through the controller as a stream, without being kept. The agent opens its own request to `POST /agent/backup-downloads/{id}` (an identifier that is used once and is only good for the host it was made for), because the tunnel carries commands and not gigabytes. A download is a POST with the usual CSRF token, admin only, always an attachment (`nosniff`, `no-store`), limited to 4 GiB and audited as `volume_backup.browse_download` (job, volume, path, start of the snapshot id, never the content). A failure before the first byte (a path that is not in the snapshot, a lock, a wrong key) comes back as a message on the page; a failure after it cuts the connection, so a short file is never presented as whole. A folder shows its first 2000 entries and says when there are more. Needs agent 0.16.0 or later (`minAgentForBrowse`); an older agent is refused with a sentence.
+
+## [0.32.0] - 2026-12-07
+
+### Added
+- **The policy of a stack's certificates can be declared in the compose file.** `wharf.cert.policy: pinned | auto | propose` on a service sets the policy of **every** certificate the stack reads through `ref+infisicalcert://` (they come from `secrets.refs.yaml`, not from one service, so the label is the stack's, whichever service carries it). It is read after every successful deployment, once the rows of the certificates that deployment read exist, so a stack's first deployment already follows it. The compose file is the source of truth, as for the image labels: the selector of the *Certificates* panel is shown locked (*set by the compose file*) and a change made from the page is refused (409); remove the label and the setting is the page's again, with the value it last had. A value that is not a policy, an unknown `wharf.cert.*` label, or two services that declare different policies change nothing, leave the setting unlocked, and are shown under the selector; a deployment that has succeeded never fails for it. Two columns on `cert_policies` (`managed`, `labels_note`), added at startup.
+
 ## [0.31.0] - 2026-12-06
 
 ### Added

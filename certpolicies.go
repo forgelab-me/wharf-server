@@ -192,6 +192,16 @@ func (a *app) setCertPolicyHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	application, name := r.FormValue("application"), r.FormValue("common_name")
+	// A setting the compose file declares (wharf.cert.policy) is not the page's
+	// to change: the file is what gets reviewed.
+	if rows, err := a.store.ListCertPoliciesForStack(id); err == nil {
+		for _, p := range rows {
+			if p.IsManaged("policy") {
+				http.Error(w, "this setting is defined by the compose file ("+labelCertPolicy+"): change it there", http.StatusConflict)
+				return
+			}
+		}
+	}
 	if err := a.store.SetCertPolicy(id, application, name, policy); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			http.NotFound(w, r)

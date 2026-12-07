@@ -1,0 +1,72 @@
+{{define "content"}}
+<section class="panel">
+  <h2>Browse <code>{{.Volume}}</code> <span class="muted" style="font-size:13px;">{{.Job.Name}}</span></h2>
+  <p class="muted" style="font-size:12px;">The files of this volume as they were when the snapshot was taken. Nothing is restored and nothing is changed: the repository is only read, on the host that made the backup, and what you download goes through this controller without being kept. Downloading is a read of the data in clear, and it is recorded in the <a href="/audit">audit log</a>.</p>
+  {{if gt (len .Volumes) 1}}
+  <form method="get" action="/backups/jobs/{{.Job.ID}}/browse" class="form-row">
+    <label>Volume</label>
+    <select name="volume" onchange="this.form.submit()">{{range .Volumes}}<option value="{{.}}" {{if eq . $.Volume}}selected{{end}}>{{.}}</option>{{end}}</select>
+  </form>
+  {{end}}
+  {{if .LoadError}}
+  <p class="banner-error">The snapshot could not be read: {{.LoadError}}</p>
+  {{else}}
+  <form method="get" action="/backups/jobs/{{.Job.ID}}/browse" class="form-row">
+    <input type="hidden" name="volume" value="{{.Volume}}">
+    {{if ne .Path "/"}}<input type="hidden" name="path" value="{{.Path}}">{{end}}
+    <label>Snapshot</label>
+    <select name="snapshot" onchange="this.form.submit()">{{range .Snapshots}}<option value="{{.ID}}" {{if .Selected}}selected{{end}}>{{.Time}} UTC · {{.ShortID}}</option>{{end}}</select>
+  </form>
+
+  <p style="margin:12px 0 6px; font-family:monospace;">
+    {{range $i, $c := .Crumbs}}{{if $i}} / {{end}}<a href="{{$.BrowseBase}}?volume={{urlquery $.Volume}}&amp;snapshot={{urlquery $.Snapshot}}{{if ne $c.Path "/"}}&amp;path={{urlquery $c.Path}}{{end}}">{{$c.Name}}</a>{{end}}
+  </p>
+
+  {{if .Rows}}
+  <table>
+    <thead><tr><th>Name</th><th>Size</th><th>Modified</th><th>Mode</th><th></th></tr></thead>
+    <tbody>
+      {{range .Rows}}
+      <tr>
+        <td>{{if .IsDir}}<a href="{{$.BrowseBase}}?volume={{urlquery $.Volume}}&amp;snapshot={{urlquery $.Snapshot}}&amp;path={{urlquery .Path}}">📁 {{.Name}}</a>{{else}}{{.Name}}{{end}}</td>
+        <td style="white-space:nowrap;">{{.Size}}</td>
+        <td style="white-space:nowrap;">{{if .Time}}<span data-utc>{{.Time}}</span>{{end}}</td>
+        <td><code>{{.Mode}}</code></td>
+        <td class="row-actions" style="white-space:nowrap;">
+          {{if .IsFile}}
+          <form method="post" action="/backups/jobs/{{$.Job.ID}}/browse/download" class="inline-form">
+            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+            <input type="hidden" name="volume" value="{{$.Volume}}"><input type="hidden" name="snapshot" value="{{$.Snapshot}}"><input type="hidden" name="path" value="{{.Path}}">
+            <button type="submit" class="btn btn-ghost btn-sm">Download</button>
+          </form>
+          {{else if .IsDir}}
+          <form method="post" action="/backups/jobs/{{$.Job.ID}}/browse/download" class="inline-form">
+            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+            <input type="hidden" name="volume" value="{{$.Volume}}"><input type="hidden" name="snapshot" value="{{$.Snapshot}}"><input type="hidden" name="path" value="{{.Path}}">
+            <button type="submit" name="archive" value="zip" class="btn btn-ghost btn-sm">.zip</button>
+            <button type="submit" name="archive" value="tar" class="btn btn-ghost btn-sm">.tar</button>
+          </form>
+          {{end}}
+        </td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{if .Truncated}}<p class="muted" style="font-size:12px;">This folder holds {{.Total}} entries; the first {{len .Rows}} are shown. Download the folder as an archive to get them all.</p>{{end}}
+  {{else}}
+  <p class="muted">This folder is empty.</p>
+  {{end}}
+
+  <div class="form-actions" style="margin-top:16px;">
+    {{if .Parent}}<a href="{{.Parent}}" class="btn btn-ghost">Up</a>{{end}}
+    <form method="post" action="/backups/jobs/{{.Job.ID}}/browse/download" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <input type="hidden" name="volume" value="{{.Volume}}"><input type="hidden" name="snapshot" value="{{.Snapshot}}"><input type="hidden" name="path" value="{{.Path}}">
+      <button type="submit" name="archive" value="zip" class="btn btn-ghost">Download this folder (.zip)</button>
+      <button type="submit" name="archive" value="tar" class="btn btn-ghost">.tar</button>
+    </form>
+    <a href="/backups/jobs/{{.Job.ID}}" class="btn btn-ghost">Back to the job</a>
+  </div>
+  {{end}}
+</section>
+{{end}}

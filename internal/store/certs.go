@@ -38,6 +38,23 @@ type CertPolicy struct {
 	AvailableNotAfter time.Time
 	CheckedAt         string // when the last check ran, "" if it never did
 	LastError         string // why the last check failed, "" if it did not
+
+	// Managed names the settings the compose file owns ("policy" when a service
+	// carries wharf.cert.policy), comma-separated like an image policy's. The
+	// page shows such a setting locked, and refuses to change it.
+	Managed string
+	// LabelsNote says why a wharf.cert.* label was not used, "" when all were.
+	LabelsNote string
+}
+
+// IsManaged reports whether the compose file owns this setting ("policy").
+func (p CertPolicy) IsManaged(key string) bool {
+	for _, k := range strings.Split(p.Managed, ",") {
+		if k == key {
+			return true
+		}
+	}
+	return false
 }
 
 // NewerAvailable reports whether the last check found a certificate that
@@ -94,13 +111,13 @@ type execer interface {
 	Exec(query string, args ...any) (sql.Result, error)
 }
 
-const certPolicyColumns = `stack_id, application_id, common_name, path, policy, applied_id, applied_not_after, available_id, available_not_after, checked_at, last_error`
+const certPolicyColumns = `stack_id, application_id, common_name, path, policy, applied_id, applied_not_after, available_id, available_not_after, checked_at, last_error, managed, labels_note`
 
 func scanCertPolicy(row rowScanner) (CertPolicy, error) {
 	var p CertPolicy
 	var appliedAt, availableAt string
 	var checked sql.NullString
-	if err := row.Scan(&p.StackID, &p.ApplicationID, &p.CommonName, &p.Path, &p.Policy, &p.AppliedID, &appliedAt, &p.AvailableID, &availableAt, &checked, &p.LastError); err != nil {
+	if err := row.Scan(&p.StackID, &p.ApplicationID, &p.CommonName, &p.Path, &p.Policy, &p.AppliedID, &appliedAt, &p.AvailableID, &availableAt, &checked, &p.LastError, &p.Managed, &p.LabelsNote); err != nil {
 		return CertPolicy{}, err
 	}
 	p.AppliedNotAfter = parseCertTime(appliedAt)
@@ -177,6 +194,33 @@ func (s *Store) SetCertPolicy(stackID, applicationID, commonName, policy string)
 	}
 	if n == 0 {
 		return ErrNotFound
+	}
+	return nil
+}
+
+// ApplyCertLabel applies what the compose file says about certificates, to every
+// certificate the stack reads: a policy (wharf.cert.policy) takes the place of the
+// one on the page and locks it, an empty one gives the setting back to the page
+// with the value it last had. note is why a label was not used, "" if none.
+// Moving to "pinned" forgets what the checks found, as choosing it on the page does.
+func (s *Store) ApplyCertLabel(stackID, policy, note string) error {
+	managed := ""
+	if policy != "" {
+		managed = "policy"
+	}
+	_, err := s.db.Exec(
+		`UPDATE cert_policies SET
+		   policy = COALESCE(NULLIF(?1, ''), policy),
+		   available_id        = CASE WHEN ?1 = 'pinned' THEN '' ELSE available_id END,
+		   available_not_after = CASE WHEN ?1 = 'pinned' THEN '' ELSE available_not_after END,
+		   checked_at          = CASE WHEN ?1 = 'pinned' THEN NULL ELSE checked_at END,
+		   last_error          = CASE WHEN ?1 = 'pinned' THEN '' ELSE last_error END,
+		   managed = ?2, labels_note = ?3, updated_at = datetime('now')
+		 WHERE stack_id = ?4`,
+		policy, managed, note, stackID,
+	)
+	if err != nil {
+		return fmt.Errorf("apply certificate label %q: %w", stackID, err)
 	}
 	return nil
 }

@@ -223,7 +223,7 @@
     {{if eq .RepoState "unknown"}}
     <form method="post" action="/backups/jobs/{{.Job.ID}}/init" class="inline-form" data-confirm="Create the encrypted repository for {{.HostName}} on the destination? Only do this once."><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><button type="submit" class="btn btn-ghost">Initialize the repository</button></form>
     {{end}}
-    {{if eq .RepoState "missing"}}<button type="button" class="btn btn-ghost" disabled title="There is nothing to restore from yet">Restore…</button>{{else}}<a href="/backups/jobs/{{.Job.ID}}/restore" class="btn btn-ghost">Restore…</a>{{end}}
+    {{if eq .RepoState "missing"}}<button type="button" class="btn btn-ghost" disabled title="There is nothing to restore from yet">Restore…</button><button type="button" class="btn btn-ghost" disabled title="There is nothing to browse yet">Browse files…</button>{{else}}<a href="/backups/jobs/{{.Job.ID}}/restore" class="btn btn-ghost">Restore…</a><a href="/backups/jobs/{{.Job.ID}}/browse" class="btn btn-ghost">Browse files…</a>{{end}}
   </div>
   <p class="muted" style="font-size:12px; margin-top:8px;">The repository is created explicitly, once per host and destination, so a mistyped folder never becomes a new empty repository by accident.</p>
   <form method="post" action="/backups/jobs/{{.Job.ID}}/delete" data-confirm="Remove this job and its history? The snapshots on the destination are kept." style="margin-top:16px;">

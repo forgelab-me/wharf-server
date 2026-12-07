@@ -61,6 +61,8 @@ type app struct {
 	statsOnce   sync.Once
 	statsC      *statsCollector // cf. stackstats.go -- live figures of the stacks list
 
+	downloads downloadRegistry // cf. volume_backup_browse.go -- files of a snapshot on their way from an agent to a browser
+
 	ctlBackupOnce sync.Once
 	ctlBackup     *controllerBackupState // cf. controller_backup.go -- the scheduled backup of this controller to S3
 }
@@ -483,6 +485,8 @@ func main() {
 	mux.HandleFunc("POST /backups/jobs/{id}/init", requireAdmin(a.initVolumeBackupJobHandler))
 	mux.HandleFunc("GET /backups/jobs/{id}/restore", requireAdmin(a.volumeBackupRestoreFormHandler))
 	mux.HandleFunc("POST /backups/jobs/{id}/restore", requireAdmin(a.volumeBackupRestoreHandler))
+	mux.HandleFunc("GET /backups/jobs/{id}/browse", requireAdmin(a.volumeBackupBrowseHandler))
+	mux.HandleFunc("POST /backups/jobs/{id}/browse/download", requireAdmin(a.volumeBackupDownloadHandler))
 	mux.HandleFunc("GET /backups/runs/{id}", requireAdmin(a.volumeBackupRunHandler))
 	mux.HandleFunc("GET /settings/registries", requireAdmin(a.settingsRegistriesHandler))
 	mux.HandleFunc("POST /settings/registries", requireAdmin(a.setRegistryCredentialHandler))
@@ -542,6 +546,7 @@ func main() {
 	agentMux.HandleFunc("POST /agent/decrypt", a.agentAuth(a.decryptHandler))
 	agentMux.HandleFunc("POST /agent/resolve", a.agentAuth(a.resolveHandler))
 	agentMux.HandleFunc("POST /agent/backup-runs/{id}/report", a.agentAuth(a.volumeBackupReportHandler))
+	agentMux.HandleFunc("POST /agent/backup-downloads/{id}", a.agentAuth(a.backupDownloadFromAgentHandler))
 	agentMux.HandleFunc("GET /agent/tunnel", a.agentAuth(a.tunnelHandler))
 	agentMux.HandleFunc("POST /agent/rotate", a.agentAuth(a.rotateHandler))
 	go a.purgeLoop()

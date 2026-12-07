@@ -48,6 +48,11 @@ type agentBackupRequest struct {
 	Snapshot  string                 `json:"snapshot,omitempty"`
 	Volume    string                 `json:"volume,omitempty"`
 	NewVolume string                 `json:"new_volume,omitempty"`
+
+	// browsing a snapshot (cf. volume_backup_browse.go)
+	Path       string `json:"path,omitempty"`
+	Archive    string `json:"archive,omitempty"`
+	DownloadID string `json:"download_id,omitempty"`
 }
 
 // agentRunReport is what an agent posts to /agent/backup-runs/{id}/report.
@@ -172,4 +177,19 @@ func parseSnapshotList(raw []byte) ([]snapshotInfo, error) {
 		return nil, fmt.Errorf("the agent answered something unexpected")
 	}
 	return out.Snapshots, nil
+}
+
+// minAgentForBrowse is the first agent that lists a folder of a snapshot and
+// streams a file or a folder from it. An older one answers "unknown action".
+const minAgentForBrowse = "0.16.0"
+
+func agentCannotBrowse(agentVersion string) bool {
+	return agentVersion == "" || semverLess(agentVersion, minAgentForBrowse)
+}
+
+func agentTooOldForBrowse(agentVersion string) string {
+	if agentVersion == "" {
+		agentVersion = "an unknown version"
+	}
+	return "browsing a snapshot needs agent " + minAgentForBrowse + " or later (this host runs " + agentVersion + "): update the agent first"
 }

@@ -499,6 +499,9 @@ func Open(path string) (*Store, error) {
 		{"image_policies", "labels_note"},
 		{"image_policies", "blocked_digest"},
 		{"image_policies", "blocked_reason"},
+		// the certificate policy declared in the compose (wharf.cert.policy)
+		{"cert_policies", "managed"},
+		{"cert_policies", "labels_note"},
 	} {
 		if _, err := db.Exec(`ALTER TABLE ` + m.table + ` ADD COLUMN ` + m.column + ` TEXT NOT NULL DEFAULT ''`); err != nil && !strings.Contains(err.Error(), "duplicate column name") {
 			db.Close()
