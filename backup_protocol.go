@@ -53,6 +53,9 @@ type agentBackupRequest struct {
 	Path       string `json:"path,omitempty"`
 	Archive    string `json:"archive,omitempty"`
 	DownloadID string `json:"download_id,omitempty"`
+
+	// unlocking a repository: also remove the locks restic considers live
+	UnlockAll bool `json:"unlock_all,omitempty"`
 }
 
 // agentRunReport is what an agent posts to /agent/backup-runs/{id}/report.
@@ -107,6 +110,14 @@ func agentTooOldForS3(agentVersion string) string {
 		agentVersion = "an unknown version"
 	}
 	return "an S3 destination needs agent " + minAgentForS3 + " or later (this host runs " + agentVersion + "): update the agent first"
+}
+
+// minAgentForUnlock is the first agent that knows backup_unlock; an older one
+// answers "unknown action", which says nothing a person can act on.
+const minAgentForUnlock = "0.17.0"
+
+func agentCannotUnlock(agentVersion string) bool {
+	return agentVersion == "" || semverLess(agentVersion, minAgentForUnlock)
 }
 
 // Waits for the agent's reply to a quick action: it may begin by pulling the

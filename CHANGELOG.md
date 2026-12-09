@@ -2,6 +2,11 @@
 
 All notable changes to `wharf-server` are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions match the `vX.Y.Z` git tags that trigger a release build.
 
+## [0.34.0] - 2026-12-08
+
+### Added
+- **Remove stale locks, on a backup job's page.** When a test or a run says *the repository is locked by another operation* and nothing is running, **Remove stale locks** clears what an interrupted run left behind (restic's rule: no refresh for 30 minutes). Under *The repository stays locked*, **Remove every lock** also removes the recent ones; it asks for confirmation and is refused while a run of the same host and destination is in progress. Both are recorded in the audit log (`volume_backup.repository_unlock`) and need agent 0.17.0 or later.
+
 ## [0.33.0] - 2026-12-07
 
 ### Added

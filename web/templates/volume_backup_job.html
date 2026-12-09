@@ -223,9 +223,19 @@
     {{if eq .RepoState "unknown"}}
     <form method="post" action="/backups/jobs/{{.Job.ID}}/init" class="inline-form" data-confirm="Create the encrypted repository for {{.HostName}} on the destination? Only do this once."><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><button type="submit" class="btn btn-ghost">Initialize the repository</button></form>
     {{end}}
+    {{if ne .RepoState "missing"}}
+    <form method="post" action="/backups/jobs/{{.Job.ID}}/unlock" class="inline-form" data-confirm="Remove the stale locks of the repository of {{.HostName}}? Only locks that restic considers abandoned are removed; a backup in progress is not affected."><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><button type="submit" class="btn btn-ghost" title="For a test or a run that says the repository is locked by another operation">Remove stale locks</button></form>
+    {{end}}
     {{if eq .RepoState "missing"}}<button type="button" class="btn btn-ghost" disabled title="There is nothing to restore from yet">Restore…</button><button type="button" class="btn btn-ghost" disabled title="There is nothing to browse yet">Browse files…</button>{{else}}<a href="/backups/jobs/{{.Job.ID}}/restore" class="btn btn-ghost">Restore…</a><a href="/backups/jobs/{{.Job.ID}}/browse" class="btn btn-ghost">Browse files…</a>{{end}}
   </div>
   <p class="muted" style="font-size:12px; margin-top:8px;">The repository is created explicitly, once per host and destination, so a mistyped folder never becomes a new empty repository by accident.</p>
+  {{if ne .RepoState "missing"}}
+  <details style="margin-top:8px;">
+    <summary class="muted" style="font-size:12px; cursor:pointer;">The repository stays locked</summary>
+    <p class="muted" style="font-size:12px;">A run that was interrupted can leave a lock behind. restic only treats it as stale after 30 minutes, and <strong>Remove stale locks</strong> removes those. If the lock is more recent and you are sure nothing is using this repository (no run here, no other Wharf or restic pointing at it), you can remove every lock.</p>
+    <form method="post" action="/backups/jobs/{{.Job.ID}}/unlock" data-confirm="Remove EVERY lock of the repository of {{.HostName}}, including those restic considers live? Only do this if nothing else is using the repository: a backup that is really running would be corrupted."><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><input type="hidden" name="all" value="1"><button type="submit" class="btn btn-ghost">Remove every lock</button></form>
+  </details>
+  {{end}}
   <form method="post" action="/backups/jobs/{{.Job.ID}}/delete" data-confirm="Remove this job and its history? The snapshots on the destination are kept." style="margin-top:16px;">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     <button type="submit" class="btn btn-ghost">Remove this job</button>

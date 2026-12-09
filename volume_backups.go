@@ -429,6 +429,59 @@ func (a *app) initVolumeBackupJobHandler(w http.ResponseWriter, r *http.Request)
 	redirectWithSavedMessage(w, r, back, "The repository is initialized for this host")
 }
 
+// unlockVolumeBackupJobHandler removes the locks an interrupted run left in the
+// job's repository. Only the stale ones by default; with all=1 the live ones too,
+// which is refused while a run of this host and destination is in progress.
+func (a *app) unlockVolumeBackupJobHandler(w http.ResponseWriter, r *http.Request) {
+	job, err := a.store.GetBackupJob(r.PathValue("id"))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	back := "/backups/jobs/" + job.ID
+	all := r.FormValue("all") == "1"
+
+	if h, err := a.store.GetHost(job.HostID); err == nil && agentCannotUnlock(h.AgentVersion) {
+		redirectWithError(w, r, back, "removing locks needs agent "+minAgentForUnlock+" or later (this host runs "+h.AgentVersion+"): update the agent first")
+		return
+	}
+	if all {
+		running, _ := a.store.RunningBackupRuns()
+		for _, run := range running {
+			if other, err := a.store.GetBackupJob(run.JobID); err == nil && other.HostID == job.HostID && other.DestinationID == job.DestinationID {
+				redirectWithError(w, r, back, "a run on this host and destination is in progress: removing every lock now would break it. Wait for it to finish, or use Remove stale locks")
+				return
+			}
+		}
+	}
+
+	req, err := a.requestForHost(job.DestinationID, job.HostID)
+	if err != nil {
+		redirectWithError(w, r, back, err.Error())
+		return
+	}
+	req.UnlockAll = all
+	tc, err := a.connectedAgent(job.HostID, req.Dest.Kind)
+	if err != nil {
+		redirectWithError(w, r, back, err.Error())
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), backupQuickWait+10*time.Second)
+	defer cancel()
+	if _, err := tc.backupCommand(ctx, "backup_unlock", req); err != nil {
+		redirectWithError(w, r, back, err.Error())
+		return
+	}
+	detail := "stale locks, host " + a.hostName(job.HostID)
+	msg := "Stale locks removed from the repository. Test the destination to check it is free"
+	if all {
+		detail = "all locks, host " + a.hostName(job.HostID)
+		msg = "Every lock removed from the repository. Test the destination to check it is free"
+	}
+	a.audit(r, "volume_backup.repository_unlock", job.Name, detail)
+	redirectWithSavedMessage(w, r, back, msg)
+}
+
 func (a *app) volumeBackupRunHandler(w http.ResponseWriter, r *http.Request) {
 	run, err := a.store.GetBackupRun(r.PathValue("id"))
 	if err != nil {

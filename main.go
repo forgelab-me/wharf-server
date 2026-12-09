@@ -483,6 +483,7 @@ func main() {
 	mux.HandleFunc("POST /backups/jobs/{id}/run", requireAdmin(a.runVolumeBackupHandler))
 	mux.HandleFunc("POST /backups/jobs/{id}/test", requireAdmin(a.testVolumeBackupJobHandler))
 	mux.HandleFunc("POST /backups/jobs/{id}/init", requireAdmin(a.initVolumeBackupJobHandler))
+	mux.HandleFunc("POST /backups/jobs/{id}/unlock", requireAdmin(a.unlockVolumeBackupJobHandler))
 	mux.HandleFunc("GET /backups/jobs/{id}/restore", requireAdmin(a.volumeBackupRestoreFormHandler))
 	mux.HandleFunc("POST /backups/jobs/{id}/restore", requireAdmin(a.volumeBackupRestoreHandler))
 	mux.HandleFunc("GET /backups/jobs/{id}/browse", requireAdmin(a.volumeBackupBrowseHandler))
