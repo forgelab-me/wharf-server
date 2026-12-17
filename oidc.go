@@ -18,8 +18,6 @@ package main
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"log"
 	"net/http"
 	"strings"
@@ -28,7 +26,6 @@ import (
 	"golang.org/x/oauth2"
 
 	"github.com/forgelab-me/wharf-server/internal/keys"
-	"github.com/forgelab-me/wharf-server/internal/store"
 )
 
 const oidcStateCookieName = "wharf_oidc_state"
@@ -169,155 +166,19 @@ func (a *app) oidcCallbackHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	code := r.URL.Query().Get("code")
-	if code == "" {
-		http.Error(w, "identity provider did not return an authorization code", http.StatusBadRequest)
-		return
-	}
-	token, err := oauthCfg.Exchange(r.Context(), code)
-	if err != nil {
-		http.Error(w, "token exchange failed: "+err.Error(), http.StatusBadGateway)
-		return
-	}
-	rawIDToken, ok := token.Extra("id_token").(string)
-	if !ok || rawIDToken == "" {
-		http.Error(w, "identity provider did not return an ID token", http.StatusBadGateway)
-		return
-	}
-	idToken, err := provider.Verifier(&oidc.Config{ClientID: cfg.ClientID}).Verify(r.Context(), rawIDToken)
-	if err != nil {
-		http.Error(w, "ID token verification failed: "+err.Error(), http.StatusBadGateway)
-		return
-	}
-	if idToken.Nonce != wantNonce {
-		http.Error(w, "ID token nonce mismatch — please try signing in again", http.StatusBadRequest)
+	// Everything between the provider's code and "which Wharf account is
+	// this" lives in oidc_identity.go, shared with the mobile app's sign-in.
+	username, fail := a.oidcAuthenticate(r.Context(), cfg, provider, oauthCfg, r.URL.Query().Get("code"), wantNonce)
+	if fail != nil {
+		http.Error(w, fail.msg, fail.status)
 		return
 	}
 
-	var claims struct {
-		Subject           string   `json:"sub"`
-		PreferredUsername string   `json:"preferred_username"`
-		Email             string   `json:"email"`
-		Groups            []string `json:"groups"`
-	}
-	if err := idToken.Claims(&claims); err != nil {
-		http.Error(w, "could not read ID token claims: "+err.Error(), http.StatusBadGateway)
-		return
-	}
-
-	// The ID token alone is often just {sub, iss, aud, exp, ...} with no
-	// preferred_username/email at all -- confirmed against a real
-	// Authelia instance while testing this, which puts both only in the
-	// userinfo response despite the profile/email scopes being granted.
-	// Per spec, userinfo's sub MUST match the ID token's; a mismatch here
-	// would mean the provider handed back a different identity than the
-	// one just verified, so it's treated as a hard failure, not a
-	// fallback to ID-token-only data.
-	userInfo, err := provider.UserInfo(r.Context(), oauth2.StaticTokenSource(token))
-	if err == nil {
-		if userInfo.Subject != claims.Subject {
-			http.Error(w, "identity provider returned inconsistent subject between ID token and userinfo", http.StatusBadGateway)
-			return
-		}
-		var uiClaims struct {
-			PreferredUsername string   `json:"preferred_username"`
-			Email             string   `json:"email"`
-			Groups            []string `json:"groups"`
-		}
-		if err := userInfo.Claims(&uiClaims); err == nil {
-			if uiClaims.PreferredUsername != "" {
-				claims.PreferredUsername = uiClaims.PreferredUsername
-			}
-			if uiClaims.Email != "" {
-				claims.Email = uiClaims.Email
-			}
-			if len(uiClaims.Groups) > 0 {
-				claims.Groups = uiClaims.Groups
-			}
-		}
-	}
-
-	username := claims.PreferredUsername
-	if username == "" {
-		username = claims.Email
-	}
-	if username == "" {
-		username = claims.Subject
-	}
-
-	// The group mapping is opt-in and live: with neither field set,
-	// nothing here ever touches an account's role or blocks a sign-in,
-	// exactly the original "always operator, promote manually, anyone
-	// who authenticates gets in" behavior. Set either one, and every
-	// sign-in (not just the first) resolves the role fresh from the
-	// current groups claim -- losing AD group membership demotes (or,
-	// per the gate below, locks out) on the very next login, the same
-	// way it would revoke any other AD-backed access, rather than
-	// leaving a stale grant from a past group membership.
-	//
-	// Gate, not just role hint: once an admin has bothered to name a
-	// specific group at all, the reasonable reading is "only these
-	// people should get in" -- not "these people get promoted, but
-	// literally anyone else with an AD account still gets an operator
-	// seat for free." So AdminGroup/OperatorGroup double as an
-	// allowlist the moment either is non-empty; leaving both blank keeps
-	// the door open, same as always.
-	role := "operator"
-	gated := cfg.AdminGroup != "" || cfg.OperatorGroup != ""
-	allowed := !gated
-	for _, g := range claims.Groups {
-		if cfg.AdminGroup != "" && g == cfg.AdminGroup {
-			role = "admin"
-			allowed = true
-		}
-		if cfg.OperatorGroup != "" && g == cfg.OperatorGroup {
-			allowed = true
-		}
-	}
-	if !allowed {
-		http.Error(w, "your account is not a member of a group authorized to sign in to Wharf", http.StatusForbidden)
-		return
-	}
-
-	user, found, err := a.store.GetUserByOIDCSubject(cfg.IssuerURL, claims.Subject)
-	if err != nil {
+	if err := a.store.TouchUserLogin(username); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if !found {
-		// A username collision here would mean silently handing an SSO
-		// login control of an unrelated existing account (local, or a
-		// different provider's identity) just because a name happens to
-		// match -- refused outright rather than guessed at.
-		if _, err := a.store.GetUserByUsername(username); err == nil {
-			http.Error(w, fmt.Sprintf("an account named %q already exists and isn't linked to this identity — ask an admin to resolve this before signing in with SSO", username), http.StatusConflict)
-			return
-		} else if !errors.Is(err, store.ErrNotFound) {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		if err := a.store.CreateOIDCUser(username, cfg.IssuerURL, claims.Subject, role); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		user.Username = username
-	} else if gated && user.Role != role {
-		// A demotion that would remove the last admin is refused by the
-		// store itself (ErrLastAdmin) -- treated as a no-op here, not a
-		// login failure: the account just keeps its current (admin) role
-		// until a human resolves the situation via /users, same as the
-		// manual path already behaves.
-		if err := a.store.SetUserRole(user.Username, role); err != nil && !errors.Is(err, store.ErrLastAdmin) {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-	}
-
-	if err := a.store.TouchUserLogin(user.Username); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	session, err := a.store.CreateSession(user.Username)
+	session, err := a.store.CreateSession(username)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -326,7 +187,7 @@ func (a *app) oidcCallbackHandler(w http.ResponseWriter, r *http.Request) {
 	// Not a.audit(r, ...) -- same reason as the local login path in
 	// auth.go: this request is what establishes the session, so there's
 	// no username in context yet for a.audit to read.
-	if err := a.store.RecordAudit(user.Username, "auth.login", user.Username, "sso"); err != nil {
+	if err := a.store.RecordAudit(username, "auth.login", username, "sso"); err != nil {
 		log.Println("audit:", err)
 	}
 	http.Redirect(w, r, "/", http.StatusSeeOther)

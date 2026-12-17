@@ -4,6 +4,15 @@ All notable changes to `wharf-server` are documented here. Format loosely follow
 
 ## [Unreleased]
 
+### Added
+- **A JSON API for a mobile app, on a port of its own.** `:9444` (`WHARF_API_ADDR`), HTTPS only, with the controller's certificate, so its fingerprint is the one on the Hosts page. An app signs in with the password typed in the app (`POST /api/v1/auth/login`) or with the identity provider's page in a system browser sheet (SSO, PKCE-bound, ending in `wharf://auth?code=…`), and gets a **device token** (`wdt_…`) for one `read` or `write` scope. Only the token's hash is kept; it lasts 90 days after its last use; the account's role is read on every request, so deleting an account or resetting its password stops its phones at once. Nothing is paired in advance: a device is just the record of one sign-in. Reads: hosts, stacks, containers (and their logs), events. Writes, with a `write` device only: restart and stop a container. The password sign-in shares the web form's failed-attempt limiter, refuses a controller that turned local sign-in off, and issues nothing while the account must change its password. Sign-ins, sign-outs, revocations and the actions a device makes are in the audit log (`device.*`, category *Mobile devices*). With SSO, register `https://<controller>:9444/api/v1/auth/oidc/callback` at the provider next to the UI's redirect URI. The contract is in [`docs/openapi.yaml`](docs/openapi.yaml) (OpenAPI 3.1, held to the served routes by a test: an operation served and not described, or the reverse, a missing 401 or write scope, a dangling `$ref`, fail the build) with the reasoning in [`docs/api-v1.md`](docs/api-v1.md).
+- **Choose which doors to open:** `WHARF_ENABLE_UI` and `WHARF_ENABLE_API` (both `true` by default). With the UI off, the API port also serves the Git webhooks. A value that is not a boolean, or both turned off, stops the start.
+
+### Changed
+- The step from an identity provider's code to a Wharf account (groups, roles, allowlist, first-login provisioning) moved out of `oidcCallbackHandler` into `oidcAuthenticate`, shared by the web sign-in and the app's, so the two cannot drift. The web sign-in behaves as before (tested against a stand-in provider).
+- Restarting or stopping a container is now `runContainerCommand` (`actions_containers.go`), called by both the UI's button and the API; the files named `actions_*.go` may not import `net/http` or use `*app` (checked by a test), so they can become a package later as they are.
+- New table `devices`, created at start-up; nothing to migrate and nothing to undo when going back to 0.34.0.
+
 ## [0.36.1] - 2026-12-23
 
 ### Security

@@ -1,0 +1,254 @@
+// The JSON API for the mobile app -- a third door on the controller, next to
+// the UI (:8080/:9443, cookie + CSRF) and the agent channel (:8443, mTLS).
+// It has a listener and a mux of its own (WHARF_API_ADDR, :9444 by default)
+// and its own authentication: a bearer device token (cf. internal/store's
+// devices.go), never the UI's cookie. A cookie is therefore worth nothing
+// here and a device token is worth nothing on the UI, and the CSRF check
+// (which exists because browsers attach cookies by themselves) has nothing to
+// guard on this side.
+//
+// What an endpoint *does* is not decided here: the handlers in api_*.go are
+// thin adapters, and anything with a rule in it (restarting a container, say)
+// lives in an actions_*.go file that knows nothing about HTTP, so the UI and
+// the API cannot disagree about it. api_architecture_test.go keeps it so.
+//
+// The contract (paths, bodies, error codes) is written in docs/api-v1.md.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/forgelab-me/wharf-server/internal/store"
+)
+
+// apiVersion is bumped only for a change an installed app could not follow;
+// adding a field or an endpoint does not bump it.
+const apiVersion = 1
+
+// apiMaxBody bounds every request body: the largest thing the API accepts is
+// a sign-in form.
+const apiMaxBody = 64 << 10
+
+const deviceCtxKey ctxKey = 2
+
+func deviceFromContext(r *http.Request) (store.Device, bool) {
+	d, ok := r.Context().Value(deviceCtxKey).(store.Device)
+	return d, ok
+}
+
+func contextWithDevice(ctx context.Context, d store.Device) context.Context {
+	return context.WithValue(ctx, deviceCtxKey, d)
+}
+
+// withIdentity puts who the request acts as where requireAuth puts it for the
+// UI, so usernameFromContext, roleFromContext and isAdmin work unchanged.
+func withIdentity(ctx context.Context, username, role string) context.Context {
+	ctx = context.WithValue(ctx, usernameCtxKey, username)
+	return context.WithValue(ctx, roleCtxKey, role)
+}
+
+// serveConfig says which doors this process opens. The agent channel (:8443)
+// is not optional: agents are what the controller is for.
+type serveConfig struct {
+	UI      bool   // :8080 and :9443
+	API     bool   // APIAddr
+	APIAddr string // listen address of the API, HTTPS only
+}
+
+// loadServeConfig reads WHARF_ENABLE_UI and WHARF_ENABLE_API (both on by
+// default, as before this existed) and WHARF_API_ADDR. A value that is not a
+// boolean is an error, not a silent "off": a typo in a security switch must
+// not quietly leave a door open or closed.
+func loadServeConfig(getenv func(string) string) (serveConfig, error) {
+	cfg := serveConfig{UI: true, API: true, APIAddr: ":9444"}
+	for _, f := range []struct {
+		name string
+		dst  *bool
+	}{{"WHARF_ENABLE_UI", &cfg.UI}, {"WHARF_ENABLE_API", &cfg.API}} {
+		v := strings.TrimSpace(getenv(f.name))
+		if v == "" {
+			continue
+		}
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return cfg, fmt.Errorf("%s=%q is not a boolean (true/false)", f.name, v)
+		}
+		*f.dst = b
+	}
+	if v := strings.TrimSpace(getenv("WHARF_API_ADDR")); v != "" {
+		cfg.APIAddr = v
+	}
+	if !cfg.UI && !cfg.API {
+		return cfg, errors.New("WHARF_ENABLE_UI and WHARF_ENABLE_API are both false: nothing would serve the web hooks or the health check")
+	}
+	return cfg, nil
+}
+
+// apiError is the one error shape: {"error":{"code":"…","message":"…"}}. The
+// code is for the app to branch on and never changes; the message is for a
+// person and may.
+type apiErrorBody struct {
+	Error struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	} `json:"error"`
+}
+
+func apiWriteJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func apiFail(w http.ResponseWriter, status int, code, message string) {
+	var b apiErrorBody
+	b.Error.Code = code
+	b.Error.Message = message
+	apiWriteJSON(w, status, b)
+}
+
+// apiDecode reads a JSON body into v. A body that is too large or not JSON is
+// answered here, and false is returned.
+func apiDecode(w http.ResponseWriter, r *http.Request, v any) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, apiMaxBody)
+	if err := json.NewDecoder(r.Body).Decode(v); err != nil {
+		apiFail(w, http.StatusBadRequest, "invalid_request", "the request body is not valid JSON")
+		return false
+	}
+	return true
+}
+
+// apiTime turns the store's "2006-01-02 15:04:05" (UTC) into RFC 3339, which
+// is what a Swift or Kotlin JSON decoder reads without help.
+func apiTime(s string) string {
+	if s == "" {
+		return ""
+	}
+	t, err := time.ParseInLocation("2006-01-02 15:04:05", s, time.UTC)
+	if err != nil {
+		return s
+	}
+	return t.Format(time.RFC3339)
+}
+
+// apiMux builds the API's routes. withHooks adds the Git webhook receiver for
+// a controller whose UI is turned off: the UI mux is what serves it
+// otherwise, and a webhook is neither the UI's nor the API's business.
+func (a *app) apiMux(withHooks bool) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", a.healthzHandler)
+	if withHooks {
+		mux.HandleFunc("POST /hooks/{id}", a.hooksHandler)
+	}
+
+	// Before a sign-in: what the app needs to show the right buttons, and the
+	// ways to get a token.
+	mux.HandleFunc("GET /api/v1/info", a.apiInfoHandler)
+	mux.HandleFunc("POST /api/v1/auth/login", a.apiLoginHandler)
+	mux.HandleFunc("GET /api/v1/auth/oidc/start", a.apiOIDCStartHandler)
+	mux.HandleFunc("GET /api/v1/auth/oidc/callback", a.apiOIDCCallbackHandler)
+	mux.HandleFunc("POST /api/v1/auth/token", a.apiTokenExchangeHandler)
+
+	// After it.
+	mux.HandleFunc("POST /api/v1/auth/logout", a.apiAuth(a.apiLogoutHandler))
+	mux.HandleFunc("GET /api/v1/me", a.apiAuth(a.apiMeHandler))
+	mux.HandleFunc("GET /api/v1/devices", a.apiAuth(a.apiListDevicesHandler))
+	mux.HandleFunc("DELETE /api/v1/devices/{id}", a.apiAuth(a.apiRevokeDeviceHandler))
+	mux.HandleFunc("GET /api/v1/hosts", a.apiAuth(a.apiHostsHandler))
+	mux.HandleFunc("GET /api/v1/stacks", a.apiAuth(a.apiStacksHandler))
+	mux.HandleFunc("GET /api/v1/containers", a.apiAuth(a.apiContainersHandler))
+	mux.HandleFunc("GET /api/v1/containers/{id}", a.apiAuth(a.apiContainerHandler))
+	mux.HandleFunc("GET /api/v1/containers/{id}/logs", a.apiAuth(a.apiContainerLogsHandler))
+	mux.HandleFunc("GET /api/v1/events", a.apiAuth(a.apiEventsHandler))
+	mux.HandleFunc("POST /api/v1/containers/{id}/restart", a.apiAuth(apiRequireWrite(a.apiContainerActionHandler("restart"))))
+	mux.HandleFunc("POST /api/v1/containers/{id}/stop", a.apiAuth(apiRequireWrite(a.apiContainerActionHandler("stop"))))
+
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		apiFail(w, http.StatusNotFound, "not_found", "no such endpoint")
+	})
+	return apiWrap(mux)
+}
+
+// apiWrap sets the headers every response carries. Nothing the API returns
+// may be cached by a proxy or the phone's URL cache: lists go stale, and
+// sign-in responses hold a token.
+func apiWrap(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Cache-Control", "no-store")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "no-referrer")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func apiUnauthorized(w http.ResponseWriter) {
+	w.Header().Set("WWW-Authenticate", `Bearer realm="wharf"`)
+	apiFail(w, http.StatusUnauthorized, "unauthorized", "sign in again")
+}
+
+// apiAuth is requireAuth's counterpart for the API. It fills the context with
+// the same username and role the UI does, so the checks written against them
+// (isAdmin and the rest) mean the same thing on both doors.
+//
+// The role is read from the account on every request, never cached in the
+// token: demoting, deleting or forcing a password change on an account takes
+// effect on its phones at once.
+func (a *app) apiAuth(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		// bearerToken is the agent channel's helper (agent_protocol.go); the
+		// header is the same, what it is checked against is not.
+		token := bearerToken(r)
+		if token == "" {
+			apiUnauthorized(w)
+			return
+		}
+		d, err := a.store.AuthenticateDevice(token)
+		if errors.Is(err, store.ErrInvalidDeviceToken) {
+			apiUnauthorized(w)
+			return
+		}
+		if err != nil {
+			apiFail(w, http.StatusInternalServerError, "internal", "could not check the token")
+			return
+		}
+		user, err := a.store.GetUserByUsername(d.Username)
+		if errors.Is(err, store.ErrNotFound) {
+			_ = a.store.RevokeDevice(d.ID, "")
+			apiUnauthorized(w)
+			return
+		}
+		if err != nil {
+			apiFail(w, http.StatusInternalServerError, "internal", "could not check the account")
+			return
+		}
+		if user.MustChangePassword {
+			apiFail(w, http.StatusForbidden, "password_change_required", "change your password in the web interface first")
+			return
+		}
+		ctx := r.Context()
+		ctx = withIdentity(ctx, d.Username, user.Role)
+		ctx = contextWithDevice(ctx, d)
+		next(w, r.WithContext(ctx))
+	}
+}
+
+// apiRequireWrite refuses a read-only device. The account's role still
+// applies on top of it, by the same checks the UI uses.
+func apiRequireWrite(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		d, _ := deviceFromContext(r)
+		if d.Scope != store.ScopeWrite {
+			apiFail(w, http.StatusForbidden, "read_only_device", "this device was signed in read-only")
+			return
+		}
+		next(w, r)
+	}
+}

@@ -1,0 +1,100 @@
+# Wharf API v1 (mobile app)
+
+The JSON API an app signs in to. The machine-readable contract is [`openapi.yaml`](openapi.yaml) (OpenAPI 3.1, what a Swift client is generated from); a test keeps it in step with the routes. This page is the reasoning around it. It is a door of its own, next to the web UI and the agent channel:
+
+- **Listener:** `WHARF_API_ADDR` (default `:9444`), HTTPS only, with the controller's own certificate — the same one, and the same fingerprint, as `:9443`. An app that wants to pin it can use the fingerprint shown on the Hosts page.
+- **Authentication:** `Authorization: Bearer wdt_…`, a *device token* obtained by signing in (below). Cookies are ignored and a device token is worth nothing on the UI.
+- **No CSRF token:** nothing here uses a cookie, so there is nothing for a forged request to ride on.
+- Every response is `Cache-Control: no-store`. Bodies are JSON, at most 64 KiB. Times are RFC 3339.
+- The API only grows: a new field or endpoint does not change `api_version` (`1`). A change an installed app could not follow would.
+
+## Errors
+
+```json
+{"error": {"code": "invalid_credentials", "message": "invalid username or password"}}
+```
+
+Branch on `code`, show `message`. Codes: `invalid_request` 400 · `invalid_grant` 400 · `unauthorized` 401 · `invalid_credentials` 401 · `forbidden` 403 · `local_auth_disabled` 403 · `password_change_required` 403 · `read_only_device` 403 · `not_found` 404 · `too_many_devices` 409 · `rate_limited` 429 (with `Retry-After`) · `agent_offline` 503 · `agent_error` 502/504 · `internal` 500.
+
+## What a "device" is
+
+Nothing is registered ahead of time. Signing in from the app creates one *device*: a name (`device_name`, the app's choice), a **scope**, and a token. Only the token's SHA-256 is stored; the clear value is in the sign-in response and nowhere else.
+
+- **Scope** `read` (default) or `write`, chosen by the app at sign-in. `write` lets the token restart and stop containers; it never exceeds what the account's role allows.
+- **Lifetime:** 90 days after its last use (sliding). A phone nobody uses stops working by itself.
+- **Rights follow the account.** The role is read on every request: deleting an account, or an admin resetting its password, stops its devices at once (`password_change_required` until the password is changed on the web).
+- At most 20 devices per account.
+- Every sign-in, sign-out and revocation is in the audit log (`device.login`, `device.logout`, `device.revoke`), and so are the actions a device makes (`container.restart`, …, with the device's name in the detail).
+
+## Signing in
+
+### `GET /api/v1/info` (no token)
+
+What the app needs to draw its sign-in screen. Nothing about the fleet, no version.
+
+```json
+{"api_version": 1, "local_auth": true, "sso": {"enabled": true, "display_name": "Authelia"}}
+```
+
+### Password: `POST /api/v1/auth/login`
+
+```json
+{"username": "alice", "password": "…", "device_name": "Alice's iPhone", "scope": "read"}
+```
+
+`201`:
+
+```json
+{"token": "wdt_…", "device": {"id": "…", "name": "Alice's iPhone", "scope": "read", "created_at": "…", "expires_at": "…"},
+ "user": {"username": "alice", "role": "operator"}}
+```
+
+Refusals: `401 invalid_credentials` (a wrong password and an unknown user look the same), `403 local_auth_disabled` (SSO-only controller), `403 password_change_required` (right password, but the account must change it on the web first — no token is issued), `429 rate_limited`. Failed attempts are counted **with the web form's**, per username: the two are one budget.
+
+### SSO
+
+Three parties and a custom URL scheme, so it is PKCE-bound: a different app that registered `wharf://` and caught the redirect has the code but not the verifier, which never leaves your app.
+
+1. The app makes a random `code_verifier` (43–128 characters of `A-Z a-z 0-9 - . _ ~`) and its `code_challenge` = `base64url(sha256(verifier))`, no padding.
+2. It opens, in an `ASWebAuthenticationSession` with callback scheme `wharf`:
+
+   `GET /api/v1/auth/oidc/start?code_challenge=…&code_challenge_method=S256&device_name=…&scope=read|write&redirect_uri=wharf://auth`
+
+   `redirect_uri` is optional and must use the `wharf` scheme; any other is refused (a redirect target the caller picks is an open redirect).
+3. Wharf sends the sheet to the identity provider. It keeps nothing for a login in progress: what it needs on the way back rides in a cookie of the sheet, signed with a key that lives only as long as the process (a restart in the middle of a login means starting over). **Register this redirect URI at the provider, next to the UI's own:** `https://<controller>:9444/api/v1/auth/oidc/callback` (the host and port the app uses).
+4. Back from the provider, Wharf resolves the account by the same rules as the web sign-in (groups, admin/operator mapping, the allowlist when a group is named, first-login provisioning) and redirects the sheet to `wharf://auth?code=…`, or to `wharf://auth?error=<code>&error_description=…` (`access_denied`, `sso_failed`, `sso_unavailable`, `busy`).
+5. The app trades the code:
+
+   `POST /api/v1/auth/token` `{"code": "…", "code_verifier": "…"}` → `201`, same body as the password sign-in.
+
+   The code is good once, for two minutes, and lives in memory. **A wrong verifier burns it**: start over.
+
+### `POST /api/v1/auth/logout`
+
+Revokes the device the call came from. `204`.
+
+## Endpoints
+
+All need a token.
+
+| | |
+|---|---|
+| `GET /api/v1/me` | `{user, device, can_write}` |
+| `GET /api/v1/devices` | the caller's own devices, the current one marked `current: true`. `?all=1`: everyone's (admin only) |
+| `DELETE /api/v1/devices/{id}` | revoke one. Your own; an admin can revoke any. Someone else's id is a `404` for an operator. `204` |
+| `GET /api/v1/hosts` | `{hosts: [{id, name, status, online, address, agent_version, last_seen_at}]}` — `online`: its agent has its tunnel open now |
+| `GET /api/v1/stacks` | `{stacks: [{id, name, host, trigger, last_deployment_status, state, state_label, running, total}]}` — `state`: `ok` `warn` `bad` `muted` |
+| `GET /api/v1/containers` | `{containers: […]}`, filters `host`, `stack`, `state` |
+| `GET /api/v1/containers/{id}` | one container (`id` is the Docker container id) |
+| `GET /api/v1/containers/{id}/logs?tail=N` | `{container, tail, lines: […]}`; `tail` takes the same values as the web page, default `500` |
+| `GET /api/v1/events` | the events journal, newest first. Filters `host`, `kind`, `stack`; `limit` (≤ 200, default 100); page with `before=<time_nano of the last item>` |
+| `POST /api/v1/containers/{id}/restart` | needs a `write` device. `204`. `503 agent_offline` when the host's agent is not connected |
+| `POST /api/v1/containers/{id}/stop` | same |
+
+Nothing here returns what the UI hides: no environment variables, no secrets, no deploy keys. Secrets, backups, users and settings are not in the API.
+
+## Running it behind a proxy
+
+The API does not read `X-Forwarded-*`: it takes the scheme from its own TLS and the host from the request, as the UI does. That is what the SSO redirect URI above is built from, so the host and port the app is given must be the ones that reach the controller. Rate limits are per username, not per address (the same choice as the web sign-in).
+
+If the controller is reachable from outside, prefer a VPN, or publish only this port and none of the UI's.

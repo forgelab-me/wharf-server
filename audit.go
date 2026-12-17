@@ -27,6 +27,7 @@ type auditCategory struct {
 var auditCategories = []auditCategory{
 	{"auth", "Sign-in / sign-out"},
 	{"container", "Containers (restart/stop)"},
+	{"device", "Mobile devices (sign-in, sign-out, revoke)"},
 	{"stack", "Stacks (deploy, secrets, lifecycle)"},
 	{"host", "Hosts (approve, rename, address)"},
 	{"user", "Users"},
