@@ -65,6 +65,17 @@ All optional, set as environment variables of the controller:
 | `8080` | UI, plain HTTP |
 | `9443` | UI, HTTPS (self-signed) |
 | `8443` | Agent enrollment + command channel (mTLS, fingerprint-pinned) |
+| `9444` | Mobile app API, HTTPS only (same certificate as `9443`); not published unless you map it — see [`docs/api-v1.md`](docs/api-v1.md) |
+
+### Which doors to open
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `WHARF_ENABLE_UI` | `true` | `false` stops serving the web UI (`8080`, `9443`) |
+| `WHARF_ENABLE_API` | `true` | `false` stops serving the mobile API |
+| `WHARF_API_ADDR` | `:9444` | Listen address of the mobile API |
+
+Anything that is not a boolean is refused at start, and so is turning both off. With the UI off, the API port also answers `POST /hooks/{id}` (Git webhooks), which the UI would otherwise serve. The agent channel (`8443`) is always on.
 
 `GET /healthz` on the UI ports (`8080`, `9443`) answers `200 ok` when both databases respond and `503 unhealthy` otherwise, without a login and without saying more; the image's `HEALTHCHECK` calls it. See [Health checks](https://wharf.forgelab.me/guide/monitoring).
 

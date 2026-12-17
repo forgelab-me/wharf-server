@@ -23,6 +23,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/forgelab-me/wharf-server/internal/identity"
 	"github.com/forgelab-me/wharf-server/internal/keys"
@@ -257,6 +258,12 @@ func (a *app) dashboardHandler(w http.ResponseWriter, r *http.Request) {
 
 func main() {
 	log.Println("wharf-server", version)
+	// Which doors to open (cf. api.go) -- read first, so a typo in one of
+	// these fails the start before anything has been opened.
+	serve, err := loadServeConfig(os.Getenv)
+	if err != nil {
+		log.Fatal("config: ", err)
+	}
 	dataDir := os.Getenv("WHARF_DATA_DIR")
 	if dataDir == "" {
 		dataDir = "/data"
@@ -573,6 +580,29 @@ func main() {
 		log.Println("wharf-server (agents, HTTPS) on :8443")
 		log.Fatal(srv.ListenAndServeTLS("", ""))
 	}()
+
+	// The mobile API: a listener and a mux of its own, HTTPS only (it carries
+	// bearer tokens), with the controller's own certificate -- the one whose
+	// fingerprint the Hosts page shows, so an app can pin it. Cf. api.go.
+	if serve.API {
+		go func() {
+			srv := &http.Server{
+				Addr: serve.APIAddr, Handler: a.apiMux(!serve.UI), TLSConfig: uiTLSConfig,
+				ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second,
+				WriteTimeout: 2 * time.Minute, IdleTimeout: 2 * time.Minute,
+			}
+			log.Println("wharf-server (API, HTTPS) on", serve.APIAddr)
+			log.Fatal(srv.ListenAndServeTLS("", ""))
+		}()
+	} else {
+		log.Println("wharf-server: API disabled (WHARF_ENABLE_API=false)")
+	}
+
+	if !serve.UI {
+		// Nothing else blocks: the listeners above end the process if they fail.
+		log.Println("wharf-server: UI disabled (WHARF_ENABLE_UI=false) — data:", dataDir)
+		select {}
+	}
 
 	go func() {
 		srv := &http.Server{Addr: ":9443", Handler: protectedMux, TLSConfig: uiTLSConfig}

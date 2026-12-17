@@ -1,0 +1,224 @@
+package store
+
+// Mobile devices: the credentials the API (cf. server/api.go) hands to a
+// phone app after a sign-in. Nothing is registered ahead of time -- a row is
+// simply the record of one sign-in made from the app, created by it.
+//
+//   - A device token is a long random secret ("wdt_…"). Only its SHA-256 is
+//     stored: the clear value is returned once, at creation, and never again
+//     -- the same rule as an enrollment token (cf. enrollment.go).
+//   - A token is bound to a user and to a scope ("read" or "write"). Its
+//     rights are never wider than the account's: the role is looked up on
+//     every request, so demoting or deleting the user takes effect at once.
+//   - It expires DeviceTTL after its last use (sliding), so a phone nobody
+//     uses any more stops working by itself.
+//
+// The one-time code that ends an in-app SSO sign-in is not stored here: it
+// lives two minutes, in memory (cf. server/api_auth.go).
+
+import (
+	"crypto/rand"
+	"database/sql"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+)
+
+// DeviceTTL is how long a device token stays valid after its last use.
+const DeviceTTL = 90 * 24 * time.Hour
+
+// MaxDevicesPerUser bounds the rows one account can hold, so a script that
+// signs in over and over cannot grow the table without limit.
+const MaxDevicesPerUser = 20
+
+// deviceTouchEvery is how often a token's last-use time (and with it its
+// sliding expiry) is written: not on every request, the API is polled.
+const deviceTouchEvery = 5 * time.Minute
+
+// Device scopes. "write" still never exceeds what the account's role allows.
+const (
+	ScopeRead  = "read"
+	ScopeWrite = "write"
+)
+
+var (
+	// ErrInvalidDeviceToken is returned for an unknown or expired token --
+	// not told apart, so a caller cannot probe which tokens exist.
+	ErrInvalidDeviceToken = errors.New("invalid or expired device token")
+	// ErrTooManyDevices is returned when an account is at MaxDevicesPerUser.
+	ErrTooManyDevices = errors.New("too many devices for this account")
+)
+
+// Device is one signed-in phone. TokenHash is never part of it.
+type Device struct {
+	ID         string
+	Username   string
+	Name       string
+	Scope      string
+	CreatedAt  string
+	LastUsedAt string
+	ExpiresAt  string
+}
+
+// ValidScope reports whether s is one of the two device scopes.
+func ValidScope(s string) bool { return s == ScopeRead || s == ScopeWrite }
+
+// CleanDeviceName trims a device name and bounds it, so a hostile app cannot
+// store a megabyte (or control characters) in the audit trail and the pages.
+func CleanDeviceName(name string) string {
+	name = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return -1
+		}
+		return r
+	}, name)
+	name = strings.TrimSpace(name)
+	if r := []rune(name); len(r) > 64 {
+		name = string(r[:64])
+	}
+	if name == "" {
+		name = "Mobile device"
+	}
+	return name
+}
+
+func newDeviceToken() (string, error) {
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return "", fmt.Errorf("generate device token: %w", err)
+	}
+	return "wdt_" + base64.RawURLEncoding.EncodeToString(raw), nil
+}
+
+// CreateDevice registers a device for username and returns it with the clear
+// token, which is shown to the caller once.
+func (s *Store) CreateDevice(username, name, scope string) (Device, string, error) {
+	if !ValidScope(scope) {
+		return Device{}, "", fmt.Errorf("invalid scope %q", scope)
+	}
+	name = CleanDeviceName(name)
+	// Expired rows first, so a long-forgotten phone does not count against
+	// the cap.
+	if _, err := s.db.Exec(`DELETE FROM devices WHERE expires_at < datetime('now')`); err != nil {
+		return Device{}, "", fmt.Errorf("sweep expired devices: %w", err)
+	}
+	var n int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM devices WHERE username = ?`, username).Scan(&n); err != nil {
+		return Device{}, "", fmt.Errorf("count devices: %w", err)
+	}
+	if n >= MaxDevicesPerUser {
+		return Device{}, "", ErrTooManyDevices
+	}
+	token, err := newDeviceToken()
+	if err != nil {
+		return Device{}, "", err
+	}
+	id := randSuffix() + randSuffix()
+	_, err = s.db.Exec(
+		`INSERT INTO devices (id, username, name, scope, token_hash, last_used_at, expires_at)
+		 VALUES (?, ?, ?, ?, ?, datetime('now'), datetime('now', ?))`,
+		id, username, name, scope, hashToken(token), seconds(DeviceTTL),
+	)
+	if err != nil {
+		return Device{}, "", fmt.Errorf("create device: %w", err)
+	}
+	d, err := s.GetDevice(id)
+	if err != nil {
+		return Device{}, "", err
+	}
+	return d, token, nil
+}
+
+const deviceColumns = `id, username, name, scope, created_at, COALESCE(last_used_at, ''), expires_at`
+
+func scanDevice(row interface{ Scan(...any) error }) (Device, error) {
+	var d Device
+	err := row.Scan(&d.ID, &d.Username, &d.Name, &d.Scope, &d.CreatedAt, &d.LastUsedAt, &d.ExpiresAt)
+	return d, err
+}
+
+// GetDevice returns one device by id, ErrNotFound if there is none.
+func (s *Store) GetDevice(id string) (Device, error) {
+	d, err := scanDevice(s.db.QueryRow(`SELECT `+deviceColumns+` FROM devices WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Device{}, ErrNotFound
+	}
+	if err != nil {
+		return Device{}, fmt.Errorf("get device: %w", err)
+	}
+	return d, nil
+}
+
+// AuthenticateDevice looks a token up and, when it is valid, slides its
+// expiry. The caller still has to check that the account exists and what its
+// role is.
+func (s *Store) AuthenticateDevice(token string) (Device, error) {
+	if !strings.HasPrefix(token, "wdt_") {
+		return Device{}, ErrInvalidDeviceToken
+	}
+	d, err := scanDevice(s.db.QueryRow(
+		`SELECT `+deviceColumns+` FROM devices WHERE token_hash = ? AND expires_at > datetime('now')`, hashToken(token),
+	))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Device{}, ErrInvalidDeviceToken
+	}
+	if err != nil {
+		return Device{}, fmt.Errorf("authenticate device: %w", err)
+	}
+	// Best effort: a failed touch must not fail the request it rides on.
+	_, _ = s.db.Exec(
+		`UPDATE devices SET last_used_at = datetime('now'), expires_at = datetime('now', ?)
+		 WHERE id = ? AND (last_used_at IS NULL OR last_used_at < datetime('now', ?))`,
+		seconds(DeviceTTL), d.ID, seconds(-deviceTouchEvery),
+	)
+	return d, nil
+}
+
+// ListDevices returns username's devices, newest first. An empty username
+// lists everyone's (the admin view).
+func (s *Store) ListDevices(username string) ([]Device, error) {
+	q := `SELECT ` + deviceColumns + ` FROM devices WHERE expires_at > datetime('now')`
+	var args []any
+	if username != "" {
+		q += ` AND username = ?`
+		args = append(args, username)
+	}
+	q += ` ORDER BY created_at DESC, id`
+	rows, err := s.db.Query(q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list devices: %w", err)
+	}
+	defer rows.Close()
+	var out []Device
+	for rows.Next() {
+		d, err := scanDevice(rows)
+		if err != nil {
+			return nil, fmt.Errorf("list devices: %w", err)
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+// RevokeDevice deletes a device. A non-empty username restricts it to that
+// account's own devices (an operator revoking their phone); an empty one is
+// the admin path. ErrNotFound when nothing matched -- which is also what an
+// operator gets for somebody else's id.
+func (s *Store) RevokeDevice(id, username string) error {
+	q := `DELETE FROM devices WHERE id = ?`
+	args := []any{id}
+	if username != "" {
+		q += ` AND username = ?`
+		args = append(args, username)
+	}
+	res, err := s.db.Exec(q, args...)
+	if err != nil {
+		return fmt.Errorf("revoke device: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}

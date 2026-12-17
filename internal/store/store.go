@@ -278,6 +278,16 @@ func Open(path string) (*Store, error) {
 		created_at TEXT NOT NULL DEFAULT (datetime('now')),
 		expires_at TEXT NOT NULL
 	);
+	CREATE TABLE IF NOT EXISTS devices (
+		id           TEXT PRIMARY KEY,
+		username     TEXT NOT NULL,
+		name         TEXT NOT NULL,
+		scope        TEXT NOT NULL,
+		token_hash   TEXT NOT NULL UNIQUE,
+		created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+		last_used_at TEXT,
+		expires_at   TEXT NOT NULL
+	);
 	CREATE TABLE IF NOT EXISTS audit_log (
 		id         INTEGER PRIMARY KEY AUTOINCREMENT,
 		username   TEXT NOT NULL,
@@ -2324,6 +2334,10 @@ func (s *Store) DeleteUser(username string) error {
 	}
 	if _, err := tx.Exec(`DELETE FROM sessions WHERE username = ?`, username); err != nil {
 		return fmt.Errorf("delete sessions for %q: %w", username, err)
+	}
+	// A deleted account's phones stop working with it (cf. devices.go).
+	if _, err := tx.Exec(`DELETE FROM devices WHERE username = ?`, username); err != nil {
+		return fmt.Errorf("delete devices for %q: %w", username, err)
 	}
 	return tx.Commit()
 }

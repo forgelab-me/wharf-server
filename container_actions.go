@@ -7,6 +7,7 @@
 package main
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 )
@@ -76,11 +77,6 @@ func (a *app) removeContainerHandler(w http.ResponseWriter, r *http.Request) {
 
 func (a *app) runContainerAction(w http.ResponseWriter, r *http.Request, action string) {
 	id := r.PathValue("id")
-	c, err := a.store.GetHostContainerByID(id)
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
 
 	// Both the containers list and this container's own detail page have
 	// a Restart/Stop button posting here, and only the detail page should
@@ -95,23 +91,20 @@ func (a *app) runContainerAction(w http.ResponseWriter, r *http.Request, action 
 		}
 	}
 
-	tc, ok := a.tunnels.get(c.HostID)
-	if !ok {
-		redirectWithError(w, r, target, "agent for this host is not currently connected")
+	// The rules (is there such a container, is its agent connected, did the
+	// agent's docker call succeed) are runContainerCommand's, shared with
+	// the API (cf. actions_containers.go); this only words the outcome.
+	c, err := runContainerCommand(r.Context(), a.store, a.tunnels, id, action)
+	if errors.Is(err, errContainerNotFound) {
+		http.NotFound(w, r)
 		return
 	}
-
-	result, err := tc.sendCommand(r.Context(), action, c.ContainerID)
 	if err != nil {
 		redirectWithError(w, r, target, err.Error())
 		return
 	}
-	if !result.OK {
-		redirectWithError(w, r, target, result.Output)
-		return
-	}
 
-	// sendCommand already blocked until the agent's "docker restart/stop"
+	// The command already blocked until the agent's "docker restart/stop"
 	// finished -- by the time this redirect lands, there's no "in
 	// progress" state left to show, only a toast confirming it happened
 	// (the container's own state badge on this page may already read the
