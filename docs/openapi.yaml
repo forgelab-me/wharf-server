@@ -1,0 +1,670 @@
+openapi: 3.1.0
+info:
+  title: Wharf API (mobile app)
+  version: "1"
+  summary: The JSON API a mobile app signs in to.
+  description: |
+    A door of its own on the controller (`WHARF_API_ADDR`, `:9444` by default), HTTPS only, with the
+    controller's certificate -- the same fingerprint as the web UI's. Every call except the sign-in ones
+    needs `Authorization: Bearer wdt_…`, a device token obtained by signing in.
+
+    The prose version, with the reasoning, is `api-v1.md`; this file is the machine-readable one. A test
+    (`api_openapi_test.go`) keeps it in step with the routes: a route missing here, or described here and
+    not served, fails the build.
+
+    Two operations are not for a generated client: `oidcStart` opens in a system browser sheet
+    (`ASWebAuthenticationSession`) and `oidcCallback` is where the identity provider sends that sheet.
+    Neither returns JSON; the app handles them by hand and picks up the code from the `wharf://` redirect.
+
+    A new field or endpoint does not change `info.version`; a change an installed app could not follow would.
+servers:
+  - url: https://wharf.example:9444
+    description: The controller. Use the address and port your app is given.
+tags:
+  - name: auth
+    description: Getting a token.
+  - name: devices
+    description: The sign-ins made from apps. A device is the record of one sign-in; nothing is registered ahead of time.
+  - name: read
+    description: What the app shows.
+  - name: actions
+    description: What a `write` device may do.
+
+security:
+  - bearerAuth: []
+
+paths:
+  /api/v1/info:
+    get:
+      operationId: getInfo
+      tags: [auth]
+      summary: What the sign-in screen needs
+      description: No token. Nothing about the fleet and no version -- only what the web sign-in page already shows.
+      security: []
+      responses:
+        "200":
+          description: How this controller lets people sign in.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Info"}
+
+  /api/v1/auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      summary: Sign in with a password typed in the app
+      description: |
+        Failed attempts are counted with the web form's, per username: the two share one budget.
+        A wrong password and an unknown user are the same answer.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/LoginRequest"}
+      responses:
+        "201":
+          description: Signed in. The token is shown here and never again.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Session"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401":
+          description: "`invalid_credentials`."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: "`local_auth_disabled` (SSO-only controller) or `password_change_required` (the password is right but the account must change it on the web first; no token is issued)."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "409":
+          description: "`too_many_devices`: the account already has 20; remove one."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+
+  /api/v1/auth/oidc/start:
+    get:
+      operationId: oidcStart
+      tags: [auth]
+      summary: Start an SSO sign-in (open in a browser sheet)
+      description: |
+        Not for a generated client: open this URL in an `ASWebAuthenticationSession` with callback scheme `wharf`.
+        Wharf sends the sheet to the identity provider, which sends it back to `oidcCallback`, which ends the
+        sheet at `wharf://auth?code=…` (or `?error=…&error_description=…`). Then trade the code at `exchangeToken`.
+
+        Register `https://<controller>:9444/api/v1/auth/oidc/callback` at the provider, next to the UI's own
+        redirect URI. Wharf keeps nothing for a login in progress: what it needs rides in a signed cookie of the sheet.
+      security: []
+      parameters:
+        - name: code_challenge
+          in: query
+          required: true
+          description: "`base64url(sha256(code_verifier))`, no padding (43 characters)."
+          schema: {type: string, pattern: "^[A-Za-z0-9_-]{43}$"}
+        - name: code_challenge_method
+          in: query
+          required: true
+          schema: {type: string, enum: [S256]}
+        - name: device_name
+          in: query
+          description: The name this sign-in will have in the device list. Cleaned and cut to 64 characters.
+          schema: {type: string}
+        - name: scope
+          in: query
+          description: Defaults to `read`.
+          schema: {$ref: "#/components/schemas/Scope"}
+        - name: redirect_uri
+          in: query
+          description: Where the sheet ends. Must use the `wharf` scheme; any other is refused. Defaults to `wharf://auth`.
+          schema: {type: string, format: uri, examples: ["wharf://auth"]}
+      responses:
+        "303":
+          description: Redirect to the identity provider.
+        "400":
+          description: A page, not JSON (the sheet has nowhere trusted to go yet).
+          content:
+            text/plain: {schema: {type: string}}
+        "404":
+          description: SSO is not configured.
+          content:
+            text/plain: {schema: {type: string}}
+
+  /api/v1/auth/oidc/callback:
+    get:
+      operationId: oidcCallback
+      tags: [auth]
+      summary: Where the identity provider sends the sheet back (not called by the app)
+      description: |
+        Resolves the identity to an account by the same rules as the web sign-in (groups, roles, the allowlist when a
+        group is named, first-login provisioning), then redirects to `wharf://auth?code=…`. A failure after the state
+        is known goes to `wharf://auth?error=<code>&error_description=…` with `access_denied`, `sso_failed`,
+        `sso_unavailable` or `busy`. A state that is not Wharf's (no cookie, altered, expired, another state) is a
+        400 page.
+      security: []
+      parameters:
+        - {name: state, in: query, schema: {type: string}}
+        - {name: code, in: query, schema: {type: string}}
+        - {name: error, in: query, schema: {type: string}}
+      responses:
+        "302":
+          description: Redirect to the app (`wharf://auth`).
+        "400":
+          description: A page, not JSON.
+          content:
+            text/plain: {schema: {type: string}}
+
+  /api/v1/auth/token:
+    post:
+      operationId: exchangeToken
+      tags: [auth]
+      summary: Trade the SSO code for a token
+      description: |
+        The code is good once, for two minutes, and lives in memory. A wrong verifier burns it: sign in again.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/TokenRequest"}
+      responses:
+        "201":
+          description: Signed in. Same body as `login`.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Session"}
+        "400":
+          description: "`invalid_request` (code or verifier missing or malformed) or `invalid_grant` (the code is invalid, expired or spent, or the account is gone)."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "409":
+          description: "`too_many_devices`."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+
+  /api/v1/auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: Sign out
+      description: Revokes the device the call came from.
+      responses:
+        "204": {description: Signed out.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+
+  /api/v1/me:
+    get:
+      operationId: getMe
+      tags: [auth]
+      summary: Who this token is
+      responses:
+        "200":
+          description: The account, the device, and whether the device may act.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Me"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/PasswordChangeRequired"}
+
+  /api/v1/devices:
+    get:
+      operationId: listDevices
+      tags: [devices]
+      summary: The sign-ins made from apps
+      description: The caller's own, the current one marked `current`. An admin can ask for everyone's.
+      parameters:
+        - name: all
+          in: query
+          description: "`1` lists every account's devices. Admin only."
+          schema: {type: string, enum: ["1"]}
+      responses:
+        "200":
+          description: Devices, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [devices]
+                properties:
+                  devices:
+                    type: array
+                    items: {$ref: "#/components/schemas/Device"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /api/v1/devices/{id}:
+    delete:
+      operationId: revokeDevice
+      tags: [devices]
+      summary: Revoke a device
+      description: |
+        Your own; an admin can revoke any (the lost phone). For somebody else's id an operator gets the same 404 as
+        for an id that does not exist.
+      parameters:
+        - {$ref: "#/components/parameters/DeviceId"}
+      responses:
+        "204": {description: Revoked.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /api/v1/hosts:
+    get:
+      operationId: listHosts
+      tags: [read]
+      summary: The hosts
+      responses:
+        "200":
+          description: Hosts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [hosts]
+                properties:
+                  hosts:
+                    type: array
+                    items: {$ref: "#/components/schemas/Host"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+
+  /api/v1/stacks:
+    get:
+      operationId: listStacks
+      tags: [read]
+      summary: The stacks, with their state
+      responses:
+        "200":
+          description: Stacks.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [stacks]
+                properties:
+                  stacks:
+                    type: array
+                    items: {$ref: "#/components/schemas/Stack"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+
+  /api/v1/containers:
+    get:
+      operationId: listContainers
+      tags: [read]
+      summary: The containers of every host
+      parameters:
+        - {name: host, in: query, description: Only this host., schema: {type: string}}
+        - {name: stack, in: query, description: Only this stack., schema: {type: string}}
+        - {name: state, in: query, description: "Only this state (`running`, `exited`, …).", schema: {type: string}}
+      responses:
+        "200":
+          description: Containers.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [containers]
+                properties:
+                  containers:
+                    type: array
+                    items: {$ref: "#/components/schemas/Container"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+
+  /api/v1/containers/{id}:
+    get:
+      operationId: getContainer
+      tags: [read]
+      summary: One container
+      parameters:
+        - {$ref: "#/components/parameters/ContainerId"}
+      responses:
+        "200":
+          description: The container.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Container"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /api/v1/containers/{id}/logs:
+    get:
+      operationId: getContainerLogs
+      tags: [read]
+      summary: The tail of a container's logs
+      description: Read from the host's agent, so it fails with `agent_offline` when the host is not connected.
+      parameters:
+        - {$ref: "#/components/parameters/ContainerId"}
+        - name: tail
+          in: query
+          description: How many lines back. Any other value is taken as `500`.
+          schema: {type: string, enum: ["100", "200", "500", "1000", "2000", "all"], default: "500"}
+      responses:
+        "200":
+          description: The lines, oldest first.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Logs"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "502": {$ref: "#/components/responses/AgentError"}
+        "503": {$ref: "#/components/responses/AgentOffline"}
+        "504": {$ref: "#/components/responses/AgentError"}
+
+  /api/v1/events:
+    get:
+      operationId: listEvents
+      tags: [read]
+      summary: The journal of what Docker did to the containers
+      description: |
+        Newest first. To get the next page, pass `before` = the `time_nano` of the last item.
+        Kinds seen so far: `oom`, `crashed`, `exited`, `stopped`, `started`, `unhealthy`, `healthy`, `healed`,
+        `heal_failed`, `heal_gave_up`. Treat an unknown kind as one more, not as an error: agents can add some.
+      parameters:
+        - {name: host, in: query, schema: {type: string}}
+        - {name: kind, in: query, schema: {type: string}}
+        - {name: stack, in: query, schema: {type: string}}
+        - {name: before, in: query, description: Only events strictly older than this `time_nano`., schema: {type: integer, format: int64, minimum: 1}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 200, default: 100}}
+      responses:
+        "200":
+          description: Events. An empty journal is `[]`.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [events]
+                properties:
+                  events:
+                    type: array
+                    items: {$ref: "#/components/schemas/Event"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+
+  /api/v1/containers/{id}/restart:
+    post:
+      operationId: restartContainer
+      tags: [actions]
+      summary: Restart a container
+      description: Needs a `write` device. Blocks until the host's `docker restart` has finished.
+      x-scope: write
+      parameters:
+        - {$ref: "#/components/parameters/ContainerId"}
+      responses:
+        "204": {description: Restarted.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: "`read_only_device`, or `password_change_required`."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "502": {$ref: "#/components/responses/AgentError"}
+        "503": {$ref: "#/components/responses/AgentOffline"}
+        "504": {$ref: "#/components/responses/AgentError"}
+
+  /api/v1/containers/{id}/stop:
+    post:
+      operationId: stopContainer
+      tags: [actions]
+      summary: Stop a container
+      description: Needs a `write` device. Blocks until the host's `docker stop` has finished.
+      x-scope: write
+      parameters:
+        - {$ref: "#/components/parameters/ContainerId"}
+      responses:
+        "204": {description: Stopped.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: "`read_only_device`, or `password_change_required`."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "502": {$ref: "#/components/responses/AgentError"}
+        "503": {$ref: "#/components/responses/AgentOffline"}
+        "504": {$ref: "#/components/responses/AgentError"}
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: "wdt_… device token"
+      description: |
+        Obtained by `login` or `exchangeToken`. Valid 90 days after its last use. The account's role is read on every
+        request, so deleting the account or resetting its password stops the device at once.
+
+  parameters:
+    DeviceId:
+      name: id
+      in: path
+      required: true
+      schema: {type: string}
+    ContainerId:
+      name: id
+      in: path
+      required: true
+      description: The Docker container id.
+      schema: {type: string}
+
+  responses:
+    BadRequest:
+      description: "`invalid_request`."
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+    Unauthorized:
+      description: "`unauthorized`: no token, or one that is unknown, expired or revoked. Sign in again."
+      headers:
+        WWW-Authenticate:
+          schema: {type: string, examples: ['Bearer realm="wharf"']}
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+    Forbidden:
+      description: "`forbidden`."
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+    PasswordChangeRequired:
+      description: "`password_change_required`: an admin reset the password, change it on the web first."
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+    NotFound:
+      description: "`not_found`."
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+    RateLimited:
+      description: "`rate_limited`: too many failed attempts for this username."
+      headers:
+        Retry-After:
+          description: Seconds to wait.
+          schema: {type: integer}
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+    AgentOffline:
+      description: "`agent_offline`: the host's agent has no tunnel open; nothing was attempted."
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+    AgentError:
+      description: "`agent_error`: Docker refused (502, with Docker's own words) or the agent did not answer (504)."
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              description: For the app to branch on; never changes.
+              examples: [invalid_credentials]
+            message:
+              type: string
+              description: For a person; may change.
+
+    Scope:
+      type: string
+      enum: [read, write]
+      description: |
+        `read` (the default) or `write`. `write` lets the device restart and stop containers; it never exceeds what the
+        account's role allows.
+
+    Info:
+      type: object
+      required: [api_version, local_auth, sso]
+      properties:
+        api_version: {type: integer, examples: [1]}
+        local_auth:
+          type: boolean
+          description: Password sign-in is allowed. `false` on a controller that turned it off in favour of SSO.
+        sso:
+          type: object
+          required: [enabled]
+          properties:
+            enabled: {type: boolean}
+            display_name:
+              type: string
+              description: The label for the button. Only when `enabled`.
+
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username: {type: string}
+        password: {type: string, format: password}
+        device_name: {type: string, description: The name in the device list. Cleaned and cut to 64 characters.}
+        scope: {$ref: "#/components/schemas/Scope"}
+
+    TokenRequest:
+      type: object
+      required: [code, code_verifier]
+      properties:
+        code: {type: string}
+        code_verifier:
+          type: string
+          pattern: "^[A-Za-z0-9._~-]{43,128}$"
+          description: The random string whose SHA-256 the app sent as `code_challenge`. It never leaves the app until now.
+
+    User:
+      type: object
+      required: [username, role]
+      properties:
+        username: {type: string}
+        role: {type: string, enum: [admin, operator]}
+
+    Device:
+      type: object
+      required: [id, name, scope, created_at, expires_at]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        scope: {$ref: "#/components/schemas/Scope"}
+        username: {type: string, description: Only in an admin's list of everyone's devices.}
+        created_at: {type: string, format: date-time}
+        last_used_at: {type: string, format: date-time}
+        expires_at: {type: string, format: date-time, description: Moves forward at each use; 90 days after the last one.}
+        current: {type: boolean, description: This is the device the call came from. Only present when true.}
+
+    Session:
+      type: object
+      required: [token, device, user]
+      properties:
+        token:
+          type: string
+          description: "`wdt_…`. Shown once; only its hash is kept. Keep it in the Keychain."
+        device: {$ref: "#/components/schemas/Device"}
+        user: {$ref: "#/components/schemas/User"}
+
+    Me:
+      type: object
+      required: [user, device, can_write]
+      properties:
+        user: {$ref: "#/components/schemas/User"}
+        device: {$ref: "#/components/schemas/Device"}
+        can_write: {type: boolean, description: This device may restart and stop containers.}
+
+    Host:
+      type: object
+      required: [id, name, status, online]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        status: {type: string, enum: [pending, connected], description: "`connected` means approved."}
+        online: {type: boolean, description: Its agent has its tunnel open right now.}
+        address: {type: string}
+        agent_version: {type: string}
+        last_seen_at: {type: string, format: date-time}
+
+    Stack:
+      type: object
+      required: [id, name, host, trigger, state, state_label, running, total]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        host: {type: string, description: The host's name.}
+        trigger: {type: string, description: "`manual`, `webhook` or `polling`."}
+        last_deployment_status: {type: string, description: "`queued`, `running`, `succeeded` or `failed`; absent if never deployed."}
+        state:
+          type: string
+          enum: [ok, warn, bad, muted]
+          description: A colour for the state, not a status to branch the app's logic on.
+        state_label: {type: string, examples: ["running 3/3", "partial 2/3"]}
+        running: {type: integer}
+        total: {type: integer}
+
+    Container:
+      type: object
+      required: [id, name, image, state, status, host_id]
+      properties:
+        id: {type: string, description: The Docker container id.}
+        name: {type: string}
+        image: {type: string}
+        state: {type: string, examples: [running, exited]}
+        status: {type: string, examples: ["Up 2 hours"]}
+        ports: {type: string}
+        created: {type: string}
+        host_id: {type: string}
+        host_name: {type: string}
+        stack_id: {type: string}
+        service: {type: string}
+
+    Logs:
+      type: object
+      required: [container, tail, lines]
+      properties:
+        container: {type: string, description: The container's name.}
+        tail: {type: string}
+        lines:
+          type: array
+          items: {type: string}
+
+    Event:
+      type: object
+      required: [id, host_id, host_name, time, time_nano, kind]
+      properties:
+        id: {type: integer, format: int64}
+        host_id: {type: string}
+        host_name: {type: string}
+        time: {type: string, format: date-time}
+        time_nano: {type: integer, format: int64, description: Pass the last one as `before` for the next page.}
+        kind: {type: string, description: An open set; see the operation's description.}
+        container_id: {type: string}
+        name: {type: string}
+        image: {type: string}
+        stack_id: {type: string}
+        service: {type: string}
+        detail: {type: string}
