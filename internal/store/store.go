@@ -488,6 +488,7 @@ func Open(path string) (*Store, error) {
 		{"host_images", "digest"},
 		{"image_scans", "notice"},
 		{"host_volumes", "labels"},
+		{"host_volumes", "fs_type"},
 		{"backup_jobs", "stacks"},
 		{"backup_jobs", "excluded"},
 		{"backup_jobs", "label_rules"},
@@ -1773,6 +1774,7 @@ type HostVolume struct {
 	HostID   string
 	Name     string
 	Driver   string
+	FSType   string            // what a "local" volume is made of (cifs, nfs, bind...), "" when unknown
 	Labels   map[string]string // as Docker reports them, cf. the agent's volume_labels.go
 	HostName string            // joined in from hosts, only set by ListHostVolumes
 }
@@ -1796,8 +1798,8 @@ func (s *Store) ReplaceHostVolumes(hostID string, rows []HostVolume) error {
 			labels = string(raw)
 		}
 		_, err := tx.Exec(
-			`INSERT INTO host_volumes (host_id, name, driver, labels, updated_at) VALUES (?, ?, ?, ?, datetime('now'))`,
-			hostID, v.Name, v.Driver, labels,
+			`INSERT INTO host_volumes (host_id, name, driver, fs_type, labels, updated_at) VALUES (?, ?, ?, ?, ?, datetime('now'))`,
+			hostID, v.Name, v.Driver, v.FSType, labels,
 		)
 		if err != nil {
 			return fmt.Errorf("replace host volumes %q: insert %q: %w", hostID, v.Name, err)
@@ -1808,7 +1810,7 @@ func (s *Store) ReplaceHostVolumes(hostID string, rows []HostVolume) error {
 
 func (s *Store) ListHostVolumes() ([]HostVolume, error) {
 	rows, err := s.db.Query(
-		`SELECT hv.host_id, hv.name, hv.driver, hv.labels, h.name
+		`SELECT hv.host_id, hv.name, hv.driver, hv.fs_type, hv.labels, h.name
 		 FROM host_volumes hv JOIN hosts h ON h.id = hv.host_id
 		 ORDER BY hv.name`,
 	)
@@ -1821,7 +1823,7 @@ func (s *Store) ListHostVolumes() ([]HostVolume, error) {
 	for rows.Next() {
 		var v HostVolume
 		var labels string
-		if err := rows.Scan(&v.HostID, &v.Name, &v.Driver, &labels, &v.HostName); err != nil {
+		if err := rows.Scan(&v.HostID, &v.Name, &v.Driver, &v.FSType, &labels, &v.HostName); err != nil {
 			return nil, fmt.Errorf("scan host volume: %w", err)
 		}
 		if labels != "" {

@@ -72,6 +72,16 @@ func (a *app) deleteVolumesHandler(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, appendSavedMessage("/volumes?refreshing=1", fmt.Sprintf("%d volume(s) deleted", len(refs))), http.StatusSeeOther)
 }
 
+// driverLabel is the Driver column: "local (cifs)" for a local volume that is a
+// network share, a bind or a tmpfs; the driver alone when the filesystem type is
+// unknown (an agent before 0.17.0) or when it is not the local driver's.
+func driverLabel(driver, fsType string) string {
+	if fsType == "" || driver != "local" {
+		return driver
+	}
+	return driver + " (" + fsType + ")"
+}
+
 func (a *app) volumesHandler(w http.ResponseWriter, r *http.Request) {
 	volumeRows, err := a.store.ListHostVolumes()
 	if err != nil {
@@ -116,7 +126,7 @@ func (a *app) volumesHandler(w http.ResponseWriter, r *http.Request) {
 			Name:   v.Name,
 			HostID: v.HostID,
 			Host:   v.HostName,
-			Driver: v.Driver,
+			Driver: driverLabel(v.Driver, v.FSType),
 			Size:   "…",
 			UsedBy: usedBy,
 		})

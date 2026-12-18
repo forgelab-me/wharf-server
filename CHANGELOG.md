@@ -2,6 +2,11 @@
 
 All notable changes to `wharf-server` are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions match the `vX.Y.Z` git tags that trigger a release build.
 
+## [0.35.0] - 2026-12-18
+
+### Added
+- **The Driver column of Volumes says what a local volume is.** A `local` volume backed by a share, a bind or a tmpfs shows as *local (cifs)*, *local (nfs)*, *local (bind)*… instead of *local*, which looked the same as a plain volume on the host's disk. Needs agent 0.19.0 or later; an older agent shows *local* as before. The type is stored with the host's volume snapshot (a new `fs_type` column, added on start).
+
 ## [0.34.1] - 2026-12-18
 
 ### Fixed
