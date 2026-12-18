@@ -1,7 +1,7 @@
 # Builds without a local Go toolchain: `docker build .` does everything.
 # Versions pinned exactly on purpose (cf. ARCHITECTURE.md conventions) --
 # bump deliberately, don't float on `latest`/`alpine`.
-FROM golang:1.27.4-alpine3.24 AS build
+FROM golang:1.27.5-alpine3.24 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -11,7 +11,7 @@ COPY . .
 ARG VERSION=dev
 RUN CGO_ENABLED=0 go build -ldflags "-X main.version=${VERSION}" -o /out/wharf-server .
 
-FROM alpine:3.24.4
+FROM alpine:3.25.0
 # git + openssh-client-default: the controller runs `git ls-remote`
 # itself for polling-mode stacks (cheap, read-only, no reason to route
 # through an agent - cf. ARCHITECTURE.md, "Déclenchement du déploiement").
