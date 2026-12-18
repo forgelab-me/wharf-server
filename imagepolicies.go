@@ -22,11 +22,16 @@ import (
 type composeServices struct {
 	Services map[string]struct {
 		Image string `yaml:"image"`
+		Build any    `yaml:"build"`
 	} `yaml:"services"`
 }
 
 // parseComposeImages returns service name -> image reference for every
-// service that has one, skipping build-only services (no "image:").
+// service that has one, skipping build-only services (no "image:") and any
+// service with a "build:" section. The latter is built on the host (cf. the
+// agent's composebuild.go), so its "image:" is only the name given to what
+// was built: a registry has no digest to compare it with, and a name that
+// does exist there (a base image) says nothing about what is deployed.
 // Digest-pinned images (image@sha256:...) are included here — they still
 // count as a service worth knowing about for pruning purposes — and
 // filtered out later, at the point where a policy row would otherwise be
@@ -38,7 +43,7 @@ func parseComposeImages(composeYAML string) (map[string]string, error) {
 	}
 	out := map[string]string{}
 	for name, svc := range doc.Services {
-		if svc.Image == "" {
+		if svc.Image == "" || svc.Build != nil {
 			continue
 		}
 		out[name] = svc.Image

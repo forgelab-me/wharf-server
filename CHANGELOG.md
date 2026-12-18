@@ -2,6 +2,11 @@
 
 All notable changes to `wharf-server` are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions match the `vX.Y.Z` git tags that trigger a release build.
 
+## [0.34.1] - 2026-12-18
+
+### Fixed
+- **A service with `build:` is no longer tracked for image updates.** It was skipped only when it had no `image:`; one with both (the usual form, where `image:` names what the build produces) got an image policy, so after every deploy the controller asked the registry for a digest of a name that only exists on the host, and the failure was recorded where nothing shows it. Such a service now has no policy row, and any existing one is removed at the next deploy. Goes with agent 0.18.0, which builds these services at each deploy, but neither needs the other.
+
 ## [0.34.0] - 2026-12-08
 
 ### Added
