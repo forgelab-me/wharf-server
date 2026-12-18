@@ -2,6 +2,11 @@
 
 All notable changes to `wharf-server` are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions match the `vX.Y.Z` git tags that trigger a release build.
 
+## [0.35.1] - 2026-12-18
+
+### Security
+- **The password of a volume's driver options is masked** on the volume's detail page: `o=addr=…,username=…,password=…` of a cifs volume now shows `password=••••••••` (`pass=`, `passwd=` and `pwd=` too). It used to show the share's password to any admin who opened the page.
+
 ## [0.35.0] - 2026-12-18
 
 ### Added

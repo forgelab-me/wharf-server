@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -258,6 +259,22 @@ func sortedKVPairs(m map[string]string) []kvPair {
 	return out
 }
 
+// secretOptionRe finds a password inside a mount option string such as the
+// local driver's o=addr=…,username=…,password=…  (cifs also accepts pass= and
+// pwd=). The value ends at the next comma, as the mount command reads it.
+var secretOptionRe = regexp.MustCompile(`(?i)((?:^|,)\s*(?:password|passwd|pass|pwd)=)[^,]*`)
+
+// maskVolumeOptions hides the passwords of a volume's driver options: the page
+// is for reading how a volume is set up, not for handing out the share's
+// password to whoever opens it.
+func maskVolumeOptions(opts map[string]string) map[string]string {
+	out := make(map[string]string, len(opts))
+	for k, v := range opts {
+		out[k] = secretOptionRe.ReplaceAllString(v, "${1}••••••••")
+	}
+	return out
+}
+
 func parseVolumeInspect(raw string) volumeDetailInfo {
 	var arr []dockerVolumeInspectRaw
 	if err := json.Unmarshal([]byte(raw), &arr); err != nil || len(arr) == 0 {
@@ -270,7 +287,7 @@ func parseVolumeInspect(raw string) volumeDetailInfo {
 		Mountpoint: info.Mountpoint,
 		Scope:      info.Scope,
 		CreatedAt:  trimCreatedAt(info.CreatedAt),
-		Options:    sortedKVPairs(info.Options),
+		Options:    sortedKVPairs(maskVolumeOptions(info.Options)),
 		Labels:     sortedKVPairs(info.Labels),
 	}
 }
