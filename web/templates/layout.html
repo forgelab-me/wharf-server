@@ -11,7 +11,7 @@
 <body>
   <a href="#main" class="skip-link">Skip to content</a>
   <div class="shell">
-    <aside class="sidebar">
+    <aside class="sidebar" id="sidebar">
       <div class="brand"><span aria-hidden="true">⚓</span> Wharf</div>
       <nav aria-label="Main">
         <a href="/" class="{{if eq .Nav "dashboard"}}active{{end}}">Dashboard</a>
@@ -70,9 +70,15 @@
         {{if .ServerUpdateAvailable}}<a href="https://github.com/forgelab-me/wharf-server/releases/tag/v{{.LatestServerVersion}}" target="_blank" rel="noopener" class="badge status-pending" title="Update available">v{{.LatestServerVersion}} available</a>{{end}}
       </div>
     </aside>
+    <div class="nav-backdrop" id="nav-backdrop" aria-hidden="true"></div>
     <main id="main" tabindex="-1">
       <header class="topbar">
-        <h1>{{.Title}}</h1>
+        <div class="topbar-title">
+          <button type="button" class="menu-toggle" id="menu-toggle" aria-controls="sidebar" aria-expanded="false" aria-label="Menu">
+            <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M3 5.5h14M3 10h14M3 14.5h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          </button>
+          <h1>{{.Title}}</h1>
+        </div>
         <div class="user-chip">
           {{.Username}} · {{.Role}}
           <a href="/change-password" class="link-btn">Change password</a>
@@ -687,6 +693,37 @@
       document.querySelectorAll('.sidebar nav a.active').forEach(function (a) {
         a.setAttribute('aria-current', 'page');
       });
+
+      // Under 900px the sidebar is a drawer: the menu button opens it, and while it is open the
+      // page behind is inert (no Tab into it, no clicks), Escape or a tap outside closes it.
+      var toggle = document.getElementById('menu-toggle');
+      var backdrop = document.getElementById('nav-backdrop');
+      var sidebar = document.getElementById('sidebar');
+      var narrow = window.matchMedia('(max-width: 900px)');
+      function setNav(open, returnFocus) {
+        document.body.classList.toggle('nav-open', open);
+        if (toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        var page = document.getElementById('main');
+        if (page) page.inert = open;
+        if (open) {
+          var first = sidebar && sidebar.querySelector('a');
+          if (first) first.focus();
+        } else if (returnFocus && toggle) {
+          toggle.focus();
+        }
+      }
+      if (toggle && sidebar) {
+        toggle.addEventListener('click', function () { setNav(!document.body.classList.contains('nav-open')); });
+        if (backdrop) backdrop.addEventListener('click', function () { setNav(false, true); });
+        document.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape' && document.body.classList.contains('nav-open')) setNav(false, true);
+        });
+        sidebar.addEventListener('click', function (e) {
+          if (e.target.closest && e.target.closest('a')) setNav(false);
+        });
+        var onWide = function () { if (!narrow.matches && document.body.classList.contains('nav-open')) setNav(false); };
+        if (narrow.addEventListener) narrow.addEventListener('change', onWide); else narrow.addListener(onWide);
+      }
 
       // The topbar title is the page's h1: after a skip-link jump, focus lands on <main>.
       var main = document.getElementById('main');

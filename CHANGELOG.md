@@ -4,6 +4,9 @@ All notable changes to `wharf-server` are documented here. Format loosely follow
 
 ## [Unreleased]
 
+### Changed
+- **The web console works on a tablet and a phone.** Under 900 px the sidebar becomes a drawer opened by a menu button in the top bar (Escape or a tap outside closes it, and the page behind it is inert while it is open). Under 700 px the top bar, panels and filters tighten to the screen width, key/value tables read label over value, the copy and download buttons of a code box sit under the text instead of over it, and form fields are 16 px so iOS does not zoom the page. Wide tables and graphs scroll inside their panel instead of the whole page, and touch screens get larger buttons. Nothing changes at 901 px and up.
+
 ### Fixed
 - **The web console is usable with a keyboard and a screen reader.** Form fields now have a name a screen reader can announce (the label was never tied to its field, sign-in and password pages included), and clicking a label focuses its field. Sortable table headers can be reached with Tab and sorted with Enter or Space, and announce their order. Keyboard focus is drawn as a clear ring everywhere (text fields only changed their border colour before), there is a *Skip to content* link, the current page is marked in the sidebar, toasts and error banners are announced, and the live resource charts have a text alternative. Muted text is lighter, to reach a 4.5:1 contrast on every surface, and animations stop for people who ask their system for less motion. The sign-in and password fields now carry the `autocomplete` hints that let a password manager fill them.
 

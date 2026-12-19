@@ -796,3 +796,125 @@ tr.has-btn .img-l1 { min-height: 34px; }
   .btn-loading::before { animation: wharf-spin 2s linear infinite !important; animation-iteration-count: infinite !important; }
   .spinner-dot { animation: none; opacity: 1; }
 }
+
+/* ---------------------------------------------------------------------------------------------
+   Small screens. Desktop-first: nothing above changes at 901px and up. Under 900px the sidebar
+   becomes a drawer opened by the menu button; under 700px the page chrome and the controls
+   tighten, and wide tables scroll inside their panel instead of the whole page.
+   --------------------------------------------------------------------------------------------- */
+
+.topbar-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.topbar h1 { overflow-wrap: anywhere; }
+.menu-toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  color: var(--text);
+  cursor: pointer;
+}
+.menu-toggle:hover { border-color: var(--accent); }
+.nav-backdrop { display: none; }
+
+input, select, textarea { max-width: 100%; }
+.chart-grid { grid-template-columns: repeat(auto-fit, minmax(min(450px, 100%), 1fr)); }
+.st-cards { grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); }
+.retention-grid { grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); }
+.login-card { width: min(340px, calc(100vw - 32px)); }
+.toolbar { flex-wrap: wrap; gap: 10px; }
+.filter-group { flex-wrap: wrap; }
+.pending-card { flex-wrap: wrap; gap: 10px; }
+
+@media (max-width: 900px) {
+  .menu-toggle { display: inline-flex; }
+
+  .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 1500;
+    width: min(280px, 84vw);
+    overflow-y: auto;
+    transform: translateX(-100%);
+    /* hidden once it has slid out, so its links are not reachable by Tab while closed */
+    visibility: hidden;
+    transition: transform 0.2s ease, visibility 0s linear 0.2s;
+  }
+  body.nav-open .sidebar {
+    transform: none;
+    visibility: visible;
+    box-shadow: 0 0 40px rgba(0, 0, 0, 0.55);
+    transition: transform 0.2s ease, visibility 0s;
+  }
+  .nav-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 1400;
+    background: rgba(0, 0, 0, 0.55);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+  }
+  body.nav-open .nav-backdrop { opacity: 1; pointer-events: auto; }
+  body.nav-open { overflow: hidden; }
+
+  .topbar { padding: 14px 20px; gap: 12px; }
+  .content { padding: 20px; }
+  .wharf-toast { top: 68px; }
+}
+
+@media (max-width: 700px) {
+  .topbar { padding: 10px 14px; flex-wrap: wrap; }
+  .topbar h1 { font-size: 17px; }
+  .user-chip { flex-wrap: wrap; gap: 4px 12px; font-size: 12px; padding: 6px 10px; }
+  .content { padding: 14px; }
+  .panel { padding: 16px 14px; border-radius: 8px; }
+  .stat-grid { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+  .stat-card { padding: 14px; }
+  .stat-value { font-size: 22px; }
+  .wharf-toast { left: 12px; right: 12px; max-width: none; }
+
+  /* toolbars: every filter on its own line, controls as wide as the screen */
+  .toolbar-split { align-items: stretch; }
+  .filter-group { width: 100%; }
+  .filter-group > select, .filter-group > .search-filter, .host-filter, .usage-filter, .search-filter, .address-input { width: 100%; flex: 1 1 100%; }
+  .toolbar .btn { flex: 1 1 auto; justify-content: center; }
+
+  /* key/value tables read as label over value */
+  .kv-table, .kv-table tbody, .kv-table tr, .kv-table th, .kv-table td { display: block; width: auto; }
+  .kv-table th { padding: 10px 0 0; border-bottom: none; font-size: 12px; }
+  .kv-table td { padding: 2px 0 10px; overflow-wrap: anywhere; }
+  .kv-table tr:last-child td { padding-bottom: 0; }
+
+  /* the copy / download buttons of a code box sit under the text instead of over it */
+  .code-box pre { padding-right: 0; }
+  .code-box .copy-btn, .code-box .download-btn { position: static; margin: 10px 8px 0 0; }
+  #secrets-tool-result { padding-right: 16px; }
+
+  .form-actions { flex-wrap: wrap; gap: 10px; }
+  .retention-row { flex-wrap: wrap; }
+  .pending-actions { width: 100%; }
+  .row-actions { flex-wrap: wrap; }
+
+  /* the host topology: a stack's table scrolls rather than squeezes five columns into one */
+  .tp-stack { overflow-x: auto; }
+  .tp-table { min-width: 460px; }
+
+  /* 16px keeps iOS from zooming the page in when a field is focused */
+  input[type=text], input[type=password], input[type=search], input[type=number], select, textarea { font-size: 16px !important; }
+}
+
+/* A finger is bigger than a pointer: roomier targets wherever the main input is touch. */
+@media (pointer: coarse) {
+  .btn { min-height: 40px; }
+  .btn-sm { min-height: 36px; padding: 6px 12px; }
+  .sidebar nav a { padding-top: 12px; padding-bottom: 12px; }
+  .link-btn { padding: 8px 2px; }
+  .sortable-col { padding-top: 12px; padding-bottom: 12px; }
+}
