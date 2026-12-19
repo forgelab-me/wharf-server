@@ -1,7 +1,7 @@
 {{define "content"}}
 <section class="panel">
   <h2>Private registries</h2>
-  <p class="muted" style="font-size:12px;">Any number of registries, of any type — Docker Hub, GHCR, GitLab, Azure Container Registry, or a self-hosted Harbor/Nexus/Distribution. Each credential is used two ways: the image auto-update check (cf. a stack's Images policy) authenticates with it against that host, and the agent logs in with it before pulling on every deploy — so a stack's compose file can reference a private image on any host configured here, whether the stack lives in Git or was authored in Wharf.</p>
+  <p class="muted fs-12">Any number of registries, of any type — Docker Hub, GHCR, GitLab, Azure Container Registry, or a self-hosted Harbor/Nexus/Distribution. Each credential is used two ways: the image auto-update check (cf. a stack's Images policy) authenticates with it against that host, and the agent logs in with it before pulling on every deploy — so a stack's compose file can reference a private image on any host configured here, whether the stack lives in Git or was authored in Wharf.</p>
   {{if .Registries}}
   <table>
     <thead><tr><th>Name</th><th>Type</th><th>Host</th><th>Username</th><th></th><th></th></tr></thead>
@@ -29,7 +29,7 @@
   <p class="muted">No private registry credentials configured — image checks and deploy-time pulls use anonymous/public access only.</p>
   {{end}}
 
-  <h3 id="registry-form-title" style="margin-top:20px; font-size:14px;">Add a registry</h3>
+  <h3 id="registry-form-title" class="mt-20 fs-14">Add a registry</h3>
   <form method="post" action="/settings/registries" id="registry-form">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     <div class="form-row">
@@ -56,7 +56,7 @@
       <label for="registry-password">Password / token</label>
       <input type="password" name="password" id="registry-password" required placeholder="a Personal Access Token, not your account password">
     </div>
-    <p class="muted" style="font-size:12px;" id="registry-form-hint">Wharf can't mint this itself — create it on the registry first and paste it here. Only one credential per host: adding a new one for the same host replaces it.</p>
+    <p class="muted fs-12" id="registry-form-hint">Wharf can't mint this itself — create it on the registry first and paste it here. Only one credential per host: adding a new one for the same host replaces it.</p>
     <div class="form-actions">
       <button type="submit" class="btn btn-primary" id="registry-form-submit">Save</button>
       <button type="button" class="btn btn-ghost" id="registry-form-cancel" hidden>Cancel</button>

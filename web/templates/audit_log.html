@@ -23,7 +23,7 @@
       {{end}}
     </tbody>
   </table>
-  <p class="muted" style="font-size:12px; margin-top:14px;">Showing the most recent {{len .Entries}} entries.</p>
+  <p class="muted fs-12 mt-14">Showing the most recent {{len .Entries}} entries.</p>
   {{else}}
   <p class="muted">Nothing recorded yet.</p>
   {{end}}
@@ -31,7 +31,7 @@
 
 <section class="panel">
   <h2>Retention</h2>
-  <p class="muted" style="font-size:12px;">How long to keep entries in each category before they're pruned, checked once a day. Blank or <code>0</code> keeps them forever — the default for every category until set otherwise.</p>
+  <p class="muted fs-12">How long to keep entries in each category before they're pruned, checked once a day. Blank or <code>0</code> keeps them forever — the default for every category until set otherwise.</p>
   <form method="post" action="/audit-log/retention">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     <div class="retention-grid">

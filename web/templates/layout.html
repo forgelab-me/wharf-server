@@ -82,7 +82,7 @@
         <div class="user-chip">
           {{.Username}} · {{.Role}}
           <a href="/change-password" class="link-btn">Change password</a>
-          <form method="post" action="/logout" style="display:inline;">
+          <form method="post" action="/logout" class="inline">
             <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
             <button type="submit" class="link-btn">Sign out</button>
           </form>
@@ -764,7 +764,7 @@
   {{else}}
   <input type="text" id="f-{{.InputName}}" name="{{.InputName}}" value="{{.Value}}" placeholder="{{.Placeholder}}" {{if .Required}}required{{end}}{{if .Help}} aria-describedby="f-{{.InputName}}-help"{{end}}>
   {{end}}
-  {{if .Help}}<p class="muted" id="f-{{.InputName}}-help" style="font-size:12px;">{{.Help}}{{if .HelpURL}} <a href="{{.HelpURL}}" target="_blank" rel="noopener">Read more</a>{{end}}</p>{{end}}
+  {{if .Help}}<p class="muted fs-12" id="f-{{.InputName}}-help">{{.Help}}{{if .HelpURL}} <a href="{{.HelpURL}}" target="_blank" rel="noopener">Read more</a>{{end}}</p>{{end}}
 </div>
 {{end}}
 

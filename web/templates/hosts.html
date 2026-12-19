@@ -7,7 +7,7 @@
       <div>
         <div class="pending-host">{{.Name}}</div>
         <div class="fingerprint">{{.CertFingerprint}}</div>
-        <div class="muted" style="font-size:12px; margin-top:4px;">last seen {{.LastSeenAt}}</div>
+        <div class="muted fs-12 mt-4">last seen {{.LastSeenAt}}</div>
       </div>
       <div class="pending-actions">
         <form method="post" action="/hosts/{{.ID}}/approve">
@@ -45,7 +45,7 @@
           {{if .AgentOutdated}}<span class="badge status-pending" title="Latest is {{$.LatestAgentVersion}}">update available</span>{{end}}
         </td>
         <td>
-          <form method="post" action="/hosts/{{.ID}}/address" class="inline-form" style="display:flex; gap:6px;">
+          <form method="post" action="/hosts/{{.ID}}/address" class="inline-form flex gap-6">
             <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
             <input type="text" name="address" value="{{.Address}}" placeholder="e.g. 192.168.1.50" class="address-input">
             <button type="submit" class="btn btn-ghost btn-sm">Save</button>

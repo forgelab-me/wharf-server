@@ -1,6 +1,6 @@
 {{define "content"}}
 <section class="panel">
-  <h2>{{if .Existing}}{{.Job.Name}} <span class="muted" style="font-size:13px;">on {{.HostName}}{{if .DestName}} → {{.DestName}}{{end}}</span>{{else}}New backup job{{end}}</h2>
+  <h2>{{if .Existing}}{{.Job.Name}} <span class="muted fs-13">on {{.HostName}}{{if .DestName}} → {{.DestName}}{{end}}</span>{{else}}New backup job{{end}}</h2>
 
   {{if not .Existing}}
   <form method="get" action="/backups/jobs/new" class="form-row">
@@ -9,7 +9,7 @@
       <option value="">— pick a host —</option>
       {{range .Hosts}}<option value="{{.ID}}" {{if eq .ID $.HostID}}selected{{end}}>{{.Name}}</option>{{end}}
     </select>
-    <p class="muted" style="font-size:12px;">The volumes are listed per host, so the host comes first. It cannot be changed afterwards.</p>
+    <p class="muted fs-12">The volumes are listed per host, so the host comes first. It cannot be changed afterwards.</p>
   </form>
   {{end}}
 
@@ -26,7 +26,7 @@
     </div>
     <div class="form-row">
       <label>Stacks and volumes *</label>
-      <p class="muted" style="font-size:12px;">Tick a stack to take all its volumes, now and later. Tick volumes one by one to fix the list. Untick a volume under a ticked stack to leave it out of this job. Named volumes only: bind mounts and anonymous volumes are not backed up.</p>
+      <p class="muted fs-12">Tick a stack to take all its volumes, now and later. Tick volumes one by one to fix the list. Untick a volume under a ticked stack to leave it out of this job. Named volumes only: bind mounts and anonymous volumes are not backed up.</p>
       <div style="margin:4px 0;">
         <button type="button" class="btn btn-ghost btn-sm" id="vt-expand">Expand all</button>
         <button type="button" class="btn btn-ghost btn-sm" id="vt-collapse">Collapse all</button>
@@ -37,7 +37,7 @@
     <div class="form-row">
       <label for="vt-rules">Also every volume with one of these labels</label>
       <textarea name="label_rules" id="vt-rules" rows="3" spellcheck="false" placeholder="wharf.backup=nightly">{{.LabelRules}}</textarea>
-      <p class="muted" style="font-size:12px;">One per line: <code>wharf.backup</code> (any value) or <code>wharf.backup=nightly</code> (this value). A volume that matches any line is taken, and is added to the job when it appears. Labels go in a compose file under the volume (<code>labels:</code>); Docker does not change the labels of a volume that already exists, so a new one has to be created with them.</p>
+      <p class="muted fs-12">One per line: <code>wharf.backup</code> (any value) or <code>wharf.backup=nightly</code> (this value). A volume that matches any line is taken, and is added to the job when it appears. Labels go in a compose file under the volume (<code>labels:</code>); Docker does not change the labels of a volume that already exists, so a new one has to be created with them.</p>
     </div>
     <div class="vpreview" id="vt-preview" aria-live="polite"></div>
     <script type="application/json" id="vt-data">{{.TreeJSON}}</script>
@@ -175,23 +175,23 @@
     <div class="form-row">
       <label for="f-schedule">Schedule</label>
       <input id="f-schedule" type="text" name="schedule" value="{{.Job.Schedule}}" placeholder="0 3 * * *">
-      <p class="muted" style="font-size:12px;">A 5-field cron expression (<code>0 3 * * *</code> is every night at 3:00, controller time). Empty means manual only.</p>
+      <p class="muted fs-12">A 5-field cron expression (<code>0 3 * * *</code> is every night at 3:00, controller time). Empty means manual only.</p>
     </div>
     <div class="form-row">
       <label>Consistency</label>
       <label class="radio"><input type="radio" name="mode" value="live" {{if ne .Job.Mode "stop"}}checked{{end}}> Copy while the containers run</label>
       <label class="radio"><input type="radio" name="mode" value="stop" {{if eq .Job.Mode "stop"}}checked{{end}}> Stop the containers that use the volumes, copy, start them again</label>
-      <p class="muted" style="font-size:12px;">A database that is writing can give an inconsistent copy when the containers keep running. Stopping them costs a few minutes of downtime and is the safe choice for databases. They are restarted even if the backup fails.</p>
+      <p class="muted fs-12">A database that is writing can give an inconsistent copy when the containers keep running. Stopping them costs a few minutes of downtime and is the safe choice for databases. They are restarted even if the backup fails.</p>
     </div>
     <div class="form-row">
       <label>Keep</label>
-      <div style="display:flex; gap:12px; flex-wrap:wrap;">
-        <label style="font-size:12px;">last <input type="number" name="keep_last" min="0" max="9999" value="{{if .Job.Retention.KeepLast}}{{.Job.Retention.KeepLast}}{{end}}" style="width:5em;"></label>
-        <label style="font-size:12px;">daily <input type="number" name="keep_daily" min="0" max="9999" value="{{if .Job.Retention.KeepDaily}}{{.Job.Retention.KeepDaily}}{{end}}" style="width:5em;"></label>
-        <label style="font-size:12px;">weekly <input type="number" name="keep_weekly" min="0" max="9999" value="{{if .Job.Retention.KeepWeekly}}{{.Job.Retention.KeepWeekly}}{{end}}" style="width:5em;"></label>
-        <label style="font-size:12px;">monthly <input type="number" name="keep_monthly" min="0" max="9999" value="{{if .Job.Retention.KeepMonthly}}{{.Job.Retention.KeepMonthly}}{{end}}" style="width:5em;"></label>
+      <div class="flex gap-12 wrap">
+        <label class="fs-12">last <input type="number" name="keep_last" min="0" max="9999" value="{{if .Job.Retention.KeepLast}}{{.Job.Retention.KeepLast}}{{end}}" style="width:5em;"></label>
+        <label class="fs-12">daily <input type="number" name="keep_daily" min="0" max="9999" value="{{if .Job.Retention.KeepDaily}}{{.Job.Retention.KeepDaily}}{{end}}" style="width:5em;"></label>
+        <label class="fs-12">weekly <input type="number" name="keep_weekly" min="0" max="9999" value="{{if .Job.Retention.KeepWeekly}}{{.Job.Retention.KeepWeekly}}{{end}}" style="width:5em;"></label>
+        <label class="fs-12">monthly <input type="number" name="keep_monthly" min="0" max="9999" value="{{if .Job.Retention.KeepMonthly}}{{.Job.Retention.KeepMonthly}}{{end}}" style="width:5em;"></label>
       </div>
-      <p class="muted" style="font-size:12px;">Snapshots per volume. All empty keeps every snapshot, forever. A rule that would remove all of them is refused.</p>
+      <p class="muted fs-12">Snapshots per volume. All empty keeps every snapshot, forever. A rule that would remove all of them is refused.</p>
     </div>
     <div class="form-row"><label class="radio"><input type="checkbox" name="enabled" value="1" {{if .Job.Enabled}}checked{{end}}> Enabled (the schedule runs)</label></div>
     <div class="form-actions">
@@ -206,13 +206,13 @@
 <section class="panel">
   <h2>Run</h2>
   {{if eq .RepoState "ready"}}
-  <p><span class="badge status-success">repository ready</span> <span class="muted" style="font-size:12px;">on {{.DestName}} for {{.HostName}}, seen <span data-utc>{{.RepoChecked}}</span></span></p>
+  <p><span class="badge status-success">repository ready</span> <span class="muted fs-12">on {{.DestName}} for {{.HostName}}, seen <span data-utc>{{.RepoChecked}}</span></span></p>
   {{else if eq .RepoState "missing"}}
   <p class="banner-error">{{.HostName}} has no repository on {{.DestName}} yet, so <strong>backups and restores are blocked</strong> until you initialize it. This is done once per host and destination.</p>
   {{else}}
-  <p class="muted" style="font-size:12px;">Whether {{.HostName}} already has a repository on {{.DestName}} is not known yet. <strong>Test the destination</strong> to find out, or initialize it if it is new.</p>
+  <p class="muted fs-12">Whether {{.HostName}} already has a repository on {{.DestName}} is not known yet. <strong>Test the destination</strong> to find out, or initialize it if it is new.</p>
   {{end}}
-  <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+  <div class="flex gap-8 wrap items-center">
     {{if eq .RepoState "missing"}}
     <form method="post" action="/backups/jobs/{{.Job.ID}}/init" class="inline-form" data-confirm="Create the encrypted repository for {{.HostName}} on the destination? Only do this once, and check the destination's folder first."><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><button type="submit" class="btn btn-primary">Initialize the repository</button></form>
     <button type="button" class="btn btn-ghost" disabled title="Initialize the repository first">Back up now</button>
@@ -228,15 +228,15 @@
     {{end}}
     {{if eq .RepoState "missing"}}<button type="button" class="btn btn-ghost" disabled title="There is nothing to restore from yet">Restore…</button><button type="button" class="btn btn-ghost" disabled title="There is nothing to browse yet">Browse files…</button>{{else}}<a href="/backups/jobs/{{.Job.ID}}/restore" class="btn btn-ghost">Restore…</a><a href="/backups/jobs/{{.Job.ID}}/browse" class="btn btn-ghost">Browse files…</a>{{end}}
   </div>
-  <p class="muted" style="font-size:12px; margin-top:8px;">The repository is created explicitly, once per host and destination, so a mistyped folder never becomes a new empty repository by accident.</p>
+  <p class="muted fs-12 mt-8">The repository is created explicitly, once per host and destination, so a mistyped folder never becomes a new empty repository by accident.</p>
   {{if ne .RepoState "missing"}}
-  <details style="margin-top:8px;">
-    <summary class="muted" style="font-size:12px; cursor:pointer;">The repository stays locked</summary>
-    <p class="muted" style="font-size:12px;">A run that was interrupted can leave a lock behind. restic only treats it as stale after 30 minutes, and <strong>Remove stale locks</strong> removes those. If the lock is more recent and you are sure nothing is using this repository (no run here, no other Wharf or restic pointing at it), you can remove every lock.</p>
+  <details class="mt-8">
+    <summary class="muted fs-12 pointer">The repository stays locked</summary>
+    <p class="muted fs-12">A run that was interrupted can leave a lock behind. restic only treats it as stale after 30 minutes, and <strong>Remove stale locks</strong> removes those. If the lock is more recent and you are sure nothing is using this repository (no run here, no other Wharf or restic pointing at it), you can remove every lock.</p>
     <form method="post" action="/backups/jobs/{{.Job.ID}}/unlock" data-confirm="Remove EVERY lock of the repository of {{.HostName}}, including those restic considers live? Only do this if nothing else is using the repository: a backup that is really running would be corrupted."><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><input type="hidden" name="all" value="1"><button type="submit" class="btn btn-ghost">Remove every lock</button></form>
   </details>
   {{end}}
-  <form method="post" action="/backups/jobs/{{.Job.ID}}/delete" data-confirm="Remove this job and its history? The snapshots on the destination are kept." style="margin-top:16px;">
+  <form method="post" action="/backups/jobs/{{.Job.ID}}/delete" data-confirm="Remove this job and its history? The snapshots on the destination are kept." class="mt-16">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     <button type="submit" class="btn btn-ghost">Remove this job</button>
   </form>
@@ -256,7 +256,7 @@
         <td>{{.Duration}}</td>
         <td>{{.Added}}</td>
         <td>{{if .Actor}}{{.Actor}}{{else}}<span class="muted">—</span>{{end}}</td>
-        <td class="muted" style="font-size:12px;">{{.Message}}</td>
+        <td class="muted fs-12">{{.Message}}</td>
       </tr>
       {{end}}
     </tbody>

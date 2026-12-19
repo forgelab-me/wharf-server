@@ -16,14 +16,14 @@
 
 <section class="panel">
   <h2>Dockerfile details</h2>
-  <p class="muted" style="font-size:12px;">An image only ever carries the config it was baked with, never its actual Dockerfile source — this is that config: what CMD/ENTRYPOINT/ENV the image runs with.</p>
+  <p class="muted fs-12">An image only ever carries the config it was baked with, never its actual Dockerfile source — this is that config: what CMD/ENTRYPOINT/ENV the image runs with.</p>
   {{if .Detail.ID}}
   <table class="kv-table">
     <tr><th>Entrypoint</th><td><code>{{if .Detail.Entrypoint}}{{.Detail.Entrypoint}}{{else}}—{{end}}</code></td></tr>
     <tr><th>Command</th><td><code>{{if .Detail.Cmd}}{{.Detail.Cmd}}{{else}}—{{end}}</code></td></tr>
   </table>
 
-  <h3 style="margin-top:20px; font-size:14px;">Labels</h3>
+  <h3 class="mt-20 fs-14">Labels</h3>
   {{if .Detail.Labels}}
   <table>
     <thead><tr><th>Key</th><th>Value</th></tr></thead>
@@ -37,7 +37,7 @@
   <p class="muted">No labels.</p>
   {{end}}
 
-  <h3 style="margin-top:20px; font-size:14px;">Environment variables</h3>
+  <h3 class="mt-20 fs-14">Environment variables</h3>
   {{if .Detail.Env}}
   <table>
     <thead><tr><th>Key</th><th>Value</th></tr></thead>

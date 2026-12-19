@@ -22,7 +22,7 @@
       <div class="form-row">
         <label for="f-private_key">Private key</label>
         <textarea id="f-private_key" rows="8" name="private_key" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea>
-        <p class="muted" style="margin-top:6px; font-size:12px;">Sent straight to the secrets-service, never logged, never returned by any endpoint after this. Consider rotating this key elsewhere if it's reused outside Wharf.</p>
+        <p class="muted mt-6 fs-12">Sent straight to the secrets-service, never logged, never returned by any endpoint after this. Consider rotating this key elsewhere if it's reused outside Wharf.</p>
       </div>
     </div>
   </div>
@@ -36,7 +36,7 @@
       <label for="f-password">Password / token</label>
       <input id="f-password" type="password" name="password" placeholder="a Personal Access Token or Deploy Token, not your account password">
     </div>
-    <p class="muted" style="font-size:12px;">Wharf can't mint this itself — create it on your Git host first (PAT, GitLab Deploy Token, ...) and paste it here. Sent as an Authorization header at clone time, never embedded in the repository URL.</p>
+    <p class="muted fs-12">Wharf can't mint this itself — create it on your Git host first (PAT, GitLab Deploy Token, ...) and paste it here. Sent as an Authorization header at clone time, never embedded in the repository URL.</p>
   </div>
 
   <div class="form-actions">

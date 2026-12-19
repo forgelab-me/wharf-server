@@ -2,7 +2,7 @@
 <div class="panel">
   <table class="kv-table">
     <tr><th>Name</th><td>
-      <form method="post" action="/stacks/{{.Stack.ID}}/rename" class="inline-form" style="display:flex; gap:6px;">
+      <form method="post" action="/stacks/{{.Stack.ID}}/rename" class="inline-form flex gap-6">
         <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
         <input type="text" name="name" value="{{.Stack.Name}}" required class="address-input">
         <button type="submit" class="btn btn-ghost btn-sm">Save</button>
@@ -18,13 +18,13 @@
     </td></tr>
     <tr><th>Compose file path</th><td>
       {{if eq .Role "admin"}}
-      <div style="display:flex; gap:6px;">
+      <div class="flex gap-6">
         <input type="text" name="compose_path" form="source-form" value="{{.Stack.ComposePath}}" required maxlength="1024" class="address-input" style="width:360px;">
         <button type="submit" form="source-form" class="btn btn-ghost btn-sm">Save</button>
       </div>
       {{else}}<code>{{.Stack.ComposePath}}</code>{{end}}
-      {{if .Stack.SourceChanged}}<p style="margin-top:6px;"><span class="badge status-pending">Source changed — not deployed yet</span></p>{{end}}
-      {{if eq .Role "admin"}}<p class="muted" style="font-size:12px; margin-top:6px;">Several compose files go in the path field separated by commas, in the order <code>docker compose</code> receives them (agent 0.14.0 or later). Saving the branch or path doesn't redeploy: the stack keeps running what it runs until the next deployment — <strong>Deploy now</strong> below{{if eq .Stack.Trigger "polling"}}, or the next check, which deploys the new source on its own{{end}}. The repository can't be changed here, since the credential belongs to it — create a new stack to use another one.</p>{{end}}
+      {{if .Stack.SourceChanged}}<p class="mt-6"><span class="badge status-pending">Source changed — not deployed yet</span></p>{{end}}
+      {{if eq .Role "admin"}}<p class="muted fs-12 mt-6">Several compose files go in the path field separated by commas, in the order <code>docker compose</code> receives them (agent 0.14.0 or later). Saving the branch or path doesn't redeploy: the stack keeps running what it runs until the next deployment — <strong>Deploy now</strong> below{{if eq .Stack.Trigger "polling"}}, or the next check, which deploys the new source on its own{{end}}. The repository can't be changed here, since the credential belongs to it — create a new stack to use another one.</p>{{end}}
     </td></tr>
     {{end}}
     <tr><th>Target host</th><td>{{.HostLabel}}</td></tr>
@@ -83,16 +83,16 @@
 
 {{if eq .Stack.SourceType "local"}}
 <section class="panel">
-  <h2>Compose file <a href="/stacks/{{.Stack.ID}}/edit" class="btn btn-ghost btn-sm" style="margin-left:8px;">Edit</a></h2>
+  <h2>Compose file <a href="/stacks/{{.Stack.ID}}/edit" class="btn btn-ghost btn-sm ml-8">Edit</a></h2>
   <div class="code-box"><pre>{{.Stack.ComposeContent}}</pre></div>
 </section>
 
 <section class="panel">
   <h2>Secrets</h2>
-  <p class="muted" style="font-size:12px;">Reference a key here as <code>${KEY}</code> in the compose file's <code>environment:</code> to deliver it as a real environment variable (no <code>_FILE</code> support needed on the image's part) — or as <code>KEY_FILE=/run/secrets/KEY</code> plus a <code>secrets:</code> block if it does. Values are never shown again once saved, here or anywhere else — only key names.</p>
+  <p class="muted fs-12">Reference a key here as <code>${KEY}</code> in the compose file's <code>environment:</code> to deliver it as a real environment variable (no <code>_FILE</code> support needed on the image's part) — or as <code>KEY_FILE=/run/secrets/KEY</code> plus a <code>secrets:</code> block if it does. Values are never shown again once saved, here or anywhere else — only key names.</p>
   {{if .SecretKeys}}
   <p>
-    {{range .SecretKeys}}<code class="badge" style="margin-right:6px;">{{.}}</code>{{end}}
+    {{range .SecretKeys}}<code class="badge mr-6">{{.}}</code>{{end}}
   </p>
   {{else}}
   <p class="muted">No secrets set.</p>
@@ -103,7 +103,7 @@
       <label for="f-secrets">Replace secrets (full block — this overwrites everything above)</label>
       <textarea id="f-secrets" name="secrets" rows="4" placeholder="API_KEY=...&#10;DB_PASSWORD=..."></textarea>
     </div>
-    <div class="row-actions" style="justify-content:flex-start; gap:10px;">
+    <div class="row-actions justify-start gap-10">
       <button type="submit" class="btn btn-primary">Save secrets</button>
       {{if .SecretKeys}}
       <button type="submit" form="clear-secrets-{{.Stack.ID}}" class="btn btn-ghost">Remove all secrets</button>
@@ -179,7 +179,7 @@
   {{else}}
   <p class="muted">Never deployed yet.</p>
   {{end}}
-  <div class="row-actions" style="justify-content:flex-start; margin-top:14px; gap:10px;">
+  <div class="row-actions justify-start mt-14 gap-10">
     <form method="post" action="/stacks/{{.Stack.ID}}/deploy">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
       <button type="submit" class="btn btn-primary">Deploy now</button>
@@ -269,7 +269,7 @@
     <tbody>
       {{range .CertPolicies}}
       <tr>
-        <td><code>{{.Name}}</code><div class="muted" style="font-size:11px;">application {{.ApplicationID}}</div></td>
+        <td><code>{{.Name}}</code><div class="muted fs-11">application {{.ApplicationID}}</div></td>
         <td>
           <form method="post" action="/stacks/{{$.Stack.ID}}/certificates/policy" class="inline-form">
             <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
@@ -281,18 +281,18 @@
               <option value="propose" {{if eq .Policy "propose"}}selected{{end}}>Propose</option>
             </select>
           </form>
-          {{if .IsManaged "policy"}}<div class="muted" style="font-size:11px;">set by the compose file</div>{{end}}
-          {{if .LabelsNote}}<div style="font-size:11px; color:var(--danger);">{{.LabelsNote}}</div>{{end}}
+          {{if .IsManaged "policy"}}<div class="muted fs-11">set by the compose file</div>{{end}}
+          {{if .LabelsNote}}<div class="fs-11 text-danger">{{.LabelsNote}}</div>{{end}}
         </td>
-        <td class="muted">{{if .AppliedDate}}<code>{{.AppliedDate}}</code> <span style="font-size:11px;">({{.AppliedLeft}})</span>{{if .AppliedShort}}<div style="font-size:11px;">id <code>{{.AppliedShort}}</code></div>{{end}}{{else}}—{{end}}
+        <td class="muted">{{if .AppliedDate}}<code>{{.AppliedDate}}</code> <span class="fs-11">({{.AppliedLeft}})</span>{{if .AppliedShort}}<div class="fs-11">id <code>{{.AppliedShort}}</code></div>{{end}}{{else}}—{{end}}
           {{if .ExpiresSoon}}<div><span class="badge status-failed">Expires soon</span></div>{{end}}</td>
-        <td class="muted">{{if .AvailableDate}}<code>{{.AvailableDate}}</code>{{if .AvailableShort}}<div style="font-size:11px;">id <code>{{.AvailableShort}}</code></div>{{end}}{{else}}—{{end}}
+        <td class="muted">{{if .AvailableDate}}<code>{{.AvailableDate}}</code>{{if .AvailableShort}}<div class="fs-11">id <code>{{.AvailableShort}}</code></div>{{end}}{{else}}—{{end}}
           {{if .UpdateAvailable}}<div><span class="badge status-pending">New certificate available</span></div>{{end}}</td>
-        <td class="muted" style="font-size:12px;">
+        <td class="muted fs-12">
           {{if eq .Policy "pinned"}}not checked
           {{else if .CheckedAt}}{{.CheckedAt}}
           {{else}}not yet{{end}}
-          {{if .LastError}}<div><span class="badge status-failed">Check failed</span></div><div style="color:var(--danger);">{{.LastError}}</div>{{end}}
+          {{if .LastError}}<div><span class="badge status-failed">Check failed</span></div><div class="text-danger">{{.LastError}}</div>{{end}}
         </td>
         <td>
           {{if .UpdateAvailable}}
@@ -316,7 +316,7 @@
     <tr><th>Last checked</th><td>{{if .Stack.LastPolledAt}}{{.Stack.LastPolledAt}}{{else}}<span class="muted">not yet checked</span>{{end}}</td></tr>
     <tr><th>Last seen commit</th><td>{{if .Stack.LastPolledSHA}}<code>{{.Stack.LastPolledSHA}}</code>{{else}}<span class="muted">none yet</span>{{end}}</td></tr>
   </table>
-  <form method="post" action="/stacks/{{.Stack.ID}}/poll-schedule" class="form-row" style="margin-top:10px;">
+  <form method="post" action="/stacks/{{.Stack.ID}}/poll-schedule" class="form-row mt-10">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     <label for="f-poll_schedule">Schedule (cron)</label>
     <div class="inline-form">
@@ -324,11 +324,11 @@
       <button type="submit" class="btn btn-ghost btn-sm">Save</button>
     </div>
   </form>
-  <form method="post" action="/stacks/{{.Stack.ID}}/poll-now" class="inline-form" style="margin-top:10px;">
+  <form method="post" action="/stacks/{{.Stack.ID}}/poll-now" class="inline-form mt-10">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     <button type="submit" class="btn btn-ghost btn-sm">Check now</button>
   </form>
-  <p class="muted" style="font-size:12px; margin-top:6px;">"Check now" runs a real poll immediately (not a preview) — if the remote branch has moved since the last check, it enqueues a deploy exactly like the schedule would. The very first check on a new stack only records the starting point rather than deploying, so it's safe to create a polling stack before the deploy key is on the Git host or secrets are pushed — use "Deploy now" above once you're ready for the first deploy.</p>
+  <p class="muted fs-12 mt-6">"Check now" runs a real poll immediately (not a preview) — if the remote branch has moved since the last check, it enqueues a deploy exactly like the schedule would. The very first check on a new stack only records the starting point rather than deploying, so it's safe to create a polling stack before the deploy key is on the Git host or secrets are pushed — use "Deploy now" above once you're ready for the first deploy.</p>
 </section>
 {{end}}
 
@@ -379,7 +379,7 @@
 
 <section class="panel" id="secret-refs">
   <h2>Secret references</h2>
-  <p class="muted" style="font-size:12px;">Providers this stack's <code>secrets.refs.yaml</code> can read from (<code>ref+&lt;provider&gt;://path#/field</code>). Only the paths listed here are readable; a reference outside them fails the deploy.</p>
+  <p class="muted fs-12">Providers this stack's <code>secrets.refs.yaml</code> can read from (<code>ref+&lt;provider&gt;://path#/field</code>). Only the paths listed here are readable; a reference outside them fails the deploy.</p>
   <table>
     <thead><tr><th>Provider</th><th>Connection</th><th>Allowed paths</th><th></th></tr></thead>
     <tbody>
@@ -396,7 +396,7 @@
           {{else if eq .Mode "separate"}}<span class="badge">own connection</span>
           {{else}}<span class="badge status-failed">{{.Connection}}</span>{{end}}
         </td>
-        <td><code>{{if .Rules}}{{.Rules}}{{if .Prefixes}}, {{end}}{{end}}{{.Prefixes}}</code>{{if .Rules}} <span class="muted" style="font-size:11px;">(connection rules{{if .Prefixes}} + extra{{end}})</span>{{end}}</td>
+        <td><code>{{if .Rules}}{{.Rules}}{{if .Prefixes}}, {{end}}{{end}}{{.Prefixes}}</code>{{if .Rules}} <span class="muted fs-11">(connection rules{{if .Prefixes}} + extra{{end}})</span>{{end}}</td>
         <td class="row-actions">
           {{if eq $.Role "admin"}}
           <form method="post" action="/stacks/{{$.Stack.ID}}/secrets/bindings/{{.Type}}/test" class="inline-form">
@@ -415,8 +415,8 @@
     </tbody>
   </table>
   {{if and .UnboundConnectors (eq .Role "admin")}}
-  <p style="margin-top:12px;">
-    {{range .UnboundConnectors}}<a href="/stacks/{{$.Stack.ID}}/secrets/bindings/{{.Scheme}}" class="btn btn-ghost btn-sm" style="margin-right:8px;">Add {{.Label}}</a>{{end}}
+  <p class="mt-12">
+    {{range .UnboundConnectors}}<a href="/stacks/{{$.Stack.ID}}/secrets/bindings/{{.Scheme}}" class="btn btn-ghost btn-sm mr-8">Add {{.Label}}</a>{{end}}
   </p>
   {{end}}
 </section>

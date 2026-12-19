@@ -1,13 +1,13 @@
 {{define "content"}}
 <div class="panel edit-panel">
-  <div class="muted" style="margin-bottom:12px; font-family: var(--mono); font-size:13px;">
+  <div class="muted mb-12 mono fs-13">
     <a href="/volumes/{{.HostID}}/{{.VolumeName}}/browse">{{.VolumeName}}</a>:/{{.Path}}
   </div>
   <form method="post" action="/volumes/{{.HostID}}/{{.VolumeName}}/browse/edit">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     <input type="hidden" name="path" value="{{.Path}}">
     <div class="form-row">
-      <textarea name="content" style="font-family: var(--mono); font-size:13px; width:100%;">{{.Content}}</textarea>
+      <textarea name="content" style="width:100%;" class="mono fs-13">{{.Content}}</textarea>
     </div>
     <div class="form-actions">
       <button type="submit" class="btn btn-primary">Save</button>

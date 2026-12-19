@@ -3,7 +3,7 @@
   <h2>Overview</h2>
   <table class="kv-table">
     <tr><th>Name</th><td>
-      <form method="post" action="/hosts/{{.Host.ID}}/name" class="inline-form" style="display:flex; gap:6px;">
+      <form method="post" action="/hosts/{{.Host.ID}}/name" class="inline-form flex gap-6">
         <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
         <input type="text" name="name" value="{{.Host.Name}}" required class="address-input">
         <button type="submit" class="btn btn-ghost btn-sm">Save</button>
@@ -17,7 +17,7 @@
       {{if .Host.AgentOutdated}}<span class="badge status-pending" title="Latest is {{.LatestAgentVersion}}">update available</span>{{end}}
     </td></tr>
     <tr><th>Address</th><td>
-      <form method="post" action="/hosts/{{.Host.ID}}/address" class="inline-form" style="display:flex; gap:6px;">
+      <form method="post" action="/hosts/{{.Host.ID}}/address" class="inline-form flex gap-6">
         <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
         <input type="text" name="address" value="{{.Host.Address}}" placeholder="e.g. 192.168.1.50" class="address-input">
         <button type="submit" class="btn btn-ghost btn-sm">Save</button>
@@ -54,9 +54,9 @@
       <canvas class="chart-canvas" id="res-io-chart" width="600" height="80"></canvas>
     </div>
   </div>
-  <p class="muted" style="font-size:12px; margin-top:10px;">Summed across every container on this host — the agent only has docker.sock, not the host's own /proc, so this is "everything Docker is running here," not the whole machine. Live only while this page is open, no history kept. Network/IO are per-tick totals since each container started, not a rate — expect them to only ever climb.</p>
+  <p class="muted fs-12 mt-10">Summed across every container on this host — the agent only has docker.sock, not the host's own /proc, so this is "everything Docker is running here," not the whole machine. Live only while this page is open, no history kept. Network/IO are per-tick totals since each container started, not a rate — expect them to only ever climb.</p>
 
-  <h3 style="margin-top:20px; font-size:14px;">Disk (Docker's own footprint)</h3>
+  <h3 class="mt-20 fs-14">Disk (Docker's own footprint)</h3>
   <table id="res-disk-table">
     <thead><tr><th>Type</th><th>Count</th><th>Size</th><th>Reclaimable</th></tr></thead>
     <tbody><tr><td colspan="4" class="muted">Loading…</td></tr></tbody>

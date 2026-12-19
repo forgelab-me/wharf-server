@@ -1,7 +1,7 @@
 {{define "content"}}
 <section class="panel">
   <h2>Backup destinations</h2>
-  <p class="muted" style="font-size:12px;">Where the backups of <a href="/backups">your volumes</a> are written: a SMB (CIFS) share or an S3 bucket. Wharf keeps the backups in an encrypted <a href="https://restic.net" target="_blank" rel="noopener">restic</a> repository there, one per host, so the destination only ever holds ciphertext. A destination is set up once and used by any number of jobs; the share password, the S3 secret key and the repository password are write-only and are never shown again, except the repository password, which you can reveal to restore somewhere else.</p>
+  <p class="muted fs-12">Where the backups of <a href="/backups">your volumes</a> are written: a SMB (CIFS) share or an S3 bucket. Wharf keeps the backups in an encrypted <a href="https://restic.net" target="_blank" rel="noopener">restic</a> repository there, one per host, so the destination only ever holds ciphertext. A destination is set up once and used by any number of jobs; the share password, the S3 secret key and the repository password are write-only and are never shown again, except the repository password, which you can reveal to restore somewhere else.</p>
   {{if .Rows}}
   <table>
     <thead><tr><th>Name</th><th>Where</th><th>Type</th><th>Used by</th><th></th></tr></thead>
@@ -20,7 +20,7 @@
   {{else}}
   <p class="muted">No destination yet.</p>
   {{end}}
-  <div class="form-actions" style="margin-top:16px;">
+  <div class="form-actions mt-16">
     <a href="/settings/backup-destinations/new" class="btn btn-primary">Add a SMB share</a>
     <a href="/settings/backup-destinations/new?type=s3" class="btn btn-primary">Add an S3 bucket</a>
   </div>

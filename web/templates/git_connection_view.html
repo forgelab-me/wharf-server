@@ -2,7 +2,7 @@
 <div class="panel">
   <table class="kv-table">
     <tr><th>Name</th><td>
-      <form method="post" action="/git-connections/{{.Connection.ID}}/rename" class="inline-form" style="display:flex; gap:6px;">
+      <form method="post" action="/git-connections/{{.Connection.ID}}/rename" class="inline-form flex gap-6">
         <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
         <input type="text" name="name" value="{{.Connection.Name}}" required class="address-input">
         <button type="submit" class="btn btn-ghost btn-sm">Save</button>
@@ -20,11 +20,11 @@
     <pre id="connkey">{{.PublicKey}}</pre>
     <button class="btn btn-ghost copy-btn" data-copy-target="connkey">Copy</button>
   </div>
-  <form method="post" action="/git-connections/{{.Connection.ID}}/regenerate-key" class="inline-form regenerate-key-form" style="margin-top:10px;">
+  <form method="post" action="/git-connections/{{.Connection.ID}}/regenerate-key" class="inline-form regenerate-key-form mt-10">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     <button type="submit" class="btn btn-ghost btn-sm">Regenerate key</button>
   </form>
-  <p class="muted" style="font-size:12px; margin-top:6px;">Replaces this connection's key with a fresh one (RSA-4096 — accepted by every Git host, including Azure DevOps, which rejects ed25519 outright). The old public key stops working immediately; update it as a Deploy Key everywhere it was pasted.</p>
+  <p class="muted fs-12 mt-6">Replaces this connection's key with a fresh one (RSA-4096 — accepted by every Git host, including Azure DevOps, which rejects ed25519 outright). The old public key stops working immediately; update it as a Deploy Key everywhere it was pasted.</p>
 </section>
 {{else}}
 <section class="panel">

@@ -1,13 +1,13 @@
 {{define "content"}}
 <section class="panel">
   <h2>Notification target</h2>
-  <p class="muted" style="font-size:12px;">One webhook, fired on the events worth knowing about without staring at the UI: a deployment failing, an enrolled agent going dark, an agent or the controller itself falling behind on updates. Checked every few minutes for the level-triggered ones (disconnected/outdated) — a deployment failure fires immediately.</p>
+  <p class="muted fs-12">One webhook, fired on the events worth knowing about without staring at the UI: a deployment failing, an enrolled agent going dark, an agent or the controller itself falling behind on updates. Checked every few minutes for the level-triggered ones (disconnected/outdated) — a deployment failure fires immediately.</p>
   {{if .Configured}}
   <table class="kv-table">
     <tr><th>Kind</th><td>{{.Target.Kind}}</td></tr>
     <tr><th>URL</th><td class="muted">configured — never shown again once saved</td></tr>
   </table>
-  <div class="row-actions" style="justify-content:flex-start; gap:8px; margin-top:10px;">
+  <div class="row-actions justify-start gap-8 mt-10">
     <form method="post" action="/settings/notifications/test" class="inline-form">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
       <button type="submit" class="btn btn-ghost btn-sm">Send test</button>
@@ -21,7 +21,7 @@
   <p class="muted">No notification target configured yet.</p>
   {{end}}
 
-  <h3 style="margin-top:20px; font-size:14px;">{{if .Configured}}Replace{{else}}Add{{end}} a target</h3>
+  <h3 class="mt-20 fs-14">{{if .Configured}}Replace{{else}}Add{{end}} a target</h3>
   <form method="post" action="/settings/notifications">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     <div class="form-row">
@@ -45,7 +45,7 @@
 
 <section class="panel">
   <h2>Container alerts</h2>
-  <p class="muted" style="font-size:12px;">Sent from what each host's agent sees Docker do (the <a href="/events">Events</a> page), including containers Wharf did not start. They need agent {{.MinAgent}} or later and the target above. A single crash that Docker recovers from is only in the journal: you are told when a container keeps crashing (3 times in 10 minutes).</p>
+  <p class="muted fs-12">Sent from what each host's agent sees Docker do (the <a href="/events">Events</a> page), including containers Wharf did not start. They need agent {{.MinAgent}} or later and the target above. A single crash that Docker recovers from is only in the journal: you are told when a container keeps crashing (3 times in 10 minutes).</p>
   <form method="post" action="/settings/notifications/alerts">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     <div class="form-row"><label><input type="checkbox" name="oom" {{if .Alerts.OOM}}checked{{end}}> Out of memory — a container was killed by the kernel</label></div>

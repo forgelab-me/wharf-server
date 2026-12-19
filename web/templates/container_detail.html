@@ -1,7 +1,7 @@
 {{define "content"}}
 <section class="panel">
   <h2>Actions</h2>
-  <div class="row-actions" style="justify-content:flex-start; gap:10px;">
+  <div class="row-actions justify-start gap-10">
     <form method="post" action="/containers/{{.Container.ID}}/restart">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
       <button type="submit" class="btn btn-primary">Restart</button>
@@ -27,7 +27,7 @@
       {{if eq .Container.UpdateStatus "current"}}<span class="badge status-succeeded">up to date</span>{{end}}
       {{if eq .Container.UpdateStatus "outdated"}}<span class="badge status-pending">update available</span>{{end}}
       {{template "scanbadge" .Container.Scan}}
-      {{if .Detail.ImageID}}<br><code class="muted" style="font-size:11px;" title="the image id this container actually runs -- compare against /images for this host">{{.Detail.ImageID}}</code>{{end}}
+      {{if .Detail.ImageID}}<br><code class="muted fs-11" title="the image id this container actually runs -- compare against /images for this host">{{.Detail.ImageID}}</code>{{end}}
     </td></tr>
     <tr><th>Host</th><td>{{.Container.Host}}</td></tr>
     <tr><th>Status</th><td><span class="badge state-{{.Container.State}}">{{.Container.Status}}</span></td></tr>
@@ -52,7 +52,7 @@
       <canvas class="chart-canvas" id="res-mem-chart" width="600" height="80"></canvas>
     </div>
   </div>
-  <p class="muted" style="font-size:12px; margin-top:10px;">Live only, refreshed every few seconds while this page is open — no history kept.</p>
+  <p class="muted fs-12 mt-10">Live only, refreshed every few seconds while this page is open — no history kept.</p>
   <script>
     // Deferred to DOMContentLoaded -- same reason as host_view.html:
     // this runs before layout.html's shared script block defines
@@ -111,8 +111,8 @@
     <tr><th>Restart policy</th><td>{{.Detail.RestartPolicy}}</td></tr>
   </table>
 
-  <h3 style="margin-top:20px; font-size:14px;">Environment variables</h3>
-  <p class="muted" style="font-size:12px;">Secret-sourced values are masked; everything else shows in plain text.</p>
+  <h3 class="mt-20 fs-14">Environment variables</h3>
+  <p class="muted fs-12">Secret-sourced values are masked; everything else shows in plain text.</p>
   {{if .EnvVars}}
   <table>
     <thead><tr><th>Key</th><th>Value</th></tr></thead>
@@ -136,7 +136,7 @@
   <p class="muted">No environment variables.</p>
   {{end}}
 
-  <h3 style="margin-top:20px; font-size:14px;">Labels</h3>
+  <h3 class="mt-20 fs-14">Labels</h3>
   {{if .Detail.Labels}}
   <table>
     <thead><tr><th>Key</th><th>Value</th></tr></thead>
@@ -196,8 +196,8 @@
 </section>
 
 <section class="panel">
-  <div class="toolbar toolbar-split" style="margin-bottom:6px;">
-    <h2 style="margin:0;">Logs</h2>
+  <div class="toolbar toolbar-split mb-6">
+    <h2 class="m-0">Logs</h2>
     <a href="/containers/{{.Container.ID}}/logs" class="btn btn-ghost btn-sm">Full page &rarr;</a>
   </div>
   {{if .Logs}}

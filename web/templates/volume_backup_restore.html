@@ -1,7 +1,7 @@
 {{define "content"}}
 <section class="panel">
-  <h2>Restore <code>{{.Volume}}</code> <span class="muted" style="font-size:13px;">{{.Job.Name}}</span></h2>
-  <p class="muted" style="font-size:12px;">The snapshot is restored into a <strong>new</strong> volume. The original is never overwritten: check the copy, then point your stack at it (or copy files over). A name that already exists is refused.</p>
+  <h2>Restore <code>{{.Volume}}</code> <span class="muted fs-13">{{.Job.Name}}</span></h2>
+  <p class="muted fs-12">The snapshot is restored into a <strong>new</strong> volume. The original is never overwritten: check the copy, then point your stack at it (or copy files over). A name that already exists is refused.</p>
   {{if gt (len .Volumes) 1}}
   <form method="get" action="/backups/jobs/{{.Job.ID}}/restore" class="form-row">
     <label for="f-volume">Volume</label>
