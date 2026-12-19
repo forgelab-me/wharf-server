@@ -60,6 +60,8 @@ type serveConfig struct {
 	UI      bool   // :8080 and :9443
 	API     bool   // APIAddr
 	APIAddr string // listen address of the API, HTTPS only
+	// A certificate for the API alone (WHARF_API_TLS_CERT/KEY, PEM files); both or neither.
+	APICertFile, APIKeyFile string
 }
 
 // loadServeConfig reads WHARF_ENABLE_UI and WHARF_ENABLE_API (both on by
@@ -84,6 +86,11 @@ func loadServeConfig(getenv func(string) string) (serveConfig, error) {
 	}
 	if v := strings.TrimSpace(getenv("WHARF_API_ADDR")); v != "" {
 		cfg.APIAddr = v
+	}
+	cfg.APICertFile = strings.TrimSpace(getenv("WHARF_API_TLS_CERT"))
+	cfg.APIKeyFile = strings.TrimSpace(getenv("WHARF_API_TLS_KEY"))
+	if (cfg.APICertFile == "") != (cfg.APIKeyFile == "") {
+		return cfg, errors.New("WHARF_API_TLS_CERT and WHARF_API_TLS_KEY go together: set both or neither")
 	}
 	if !cfg.UI && !cfg.API {
 		return cfg, errors.New("WHARF_ENABLE_UI and WHARF_ENABLE_API are both false: nothing would serve the web hooks or the health check")
@@ -163,6 +170,7 @@ func (a *app) apiMux(withHooks bool) http.Handler {
 	mux.HandleFunc("DELETE /api/v1/devices/{id}", a.apiAuth(a.apiRevokeDeviceHandler))
 	mux.HandleFunc("GET /api/v1/hosts", a.apiAuth(a.apiHostsHandler))
 	mux.HandleFunc("GET /api/v1/stacks", a.apiAuth(a.apiStacksHandler))
+	mux.HandleFunc("GET /api/v1/deployments", a.apiAuth(a.apiDeploymentsHandler))
 	mux.HandleFunc("GET /api/v1/containers", a.apiAuth(a.apiContainersHandler))
 	mux.HandleFunc("GET /api/v1/containers/{id}", a.apiAuth(a.apiContainerHandler))
 	mux.HandleFunc("GET /api/v1/containers/{id}/logs", a.apiAuth(a.apiContainerLogsHandler))

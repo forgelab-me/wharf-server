@@ -361,6 +361,52 @@ func TestAPIReads(t *testing.T) {
 	}
 }
 
+func TestAPIDeployments(t *testing.T) {
+	f := newAPIFixture(t)
+	host, _, err := f.a.store.UpsertHostByFingerprint("nas", "sha256:cafe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.a.store.CreateStack(store.Stack{ID: "st1", Name: "web", Host: host.ID, SourceType: "git", Trigger: "manual"}); err != nil {
+		t.Fatal(err)
+	}
+	s := f.login(t, "alice", "read")
+
+	var none struct {
+		Deployments []apiDeployment `json:"deployments"`
+	}
+	if resp := f.do(t, "GET", "/api/v1/deployments", s.Token, nil, &none); resp.StatusCode != 200 || none.Deployments == nil {
+		t.Fatalf("no deployment yet = %d %+v (an empty feed is [] not null)", resp.StatusCode, none.Deployments)
+	}
+
+	for _, action := range []string{"up", "down"} {
+		if _, err := f.a.store.EnqueueDeployment("st1", host.ID, "manual", action); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got struct {
+		Deployments []apiDeployment `json:"deployments"`
+	}
+	f.do(t, "GET", "/api/v1/deployments", s.Token, nil, &got)
+	if len(got.Deployments) != 2 || got.Deployments[0].Action != "down" || got.Deployments[1].Action != "up" {
+		t.Fatalf("newest first expected, got %+v", got.Deployments)
+	}
+	d := got.Deployments[0]
+	if d.Stack != "web" || d.Status != "queued" || d.Trigger != "manual" || d.StackID != "st1" || d.CreatedAt == "" {
+		t.Errorf("deployment = %+v", d)
+	}
+	f.do(t, "GET", "/api/v1/deployments?limit=1", s.Token, nil, &got)
+	if len(got.Deployments) != 1 {
+		t.Errorf("limit ignored: %d", len(got.Deployments))
+	}
+	if st, code := errCode(t, f, "GET", "/api/v1/deployments?limit=0", s.Token, nil); st != 400 || code != "invalid_request" {
+		t.Errorf("bad limit = %d %s", st, code)
+	}
+	if st, code := errCode(t, f, "GET", "/api/v1/deployments", "", nil); st != 401 || code != "unauthorized" {
+		t.Errorf("no token = %d %s", st, code)
+	}
+}
+
 func TestAPIActionsNeedAWriteDevice(t *testing.T) {
 	f := newAPIFixture(t)
 	seedContainer(t, f)

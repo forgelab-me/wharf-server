@@ -68,6 +68,44 @@ func (a *app) apiStacksHandler(w http.ResponseWriter, r *http.Request) {
 	apiWriteJSON(w, http.StatusOK, map[string]any{"stacks": out})
 }
 
+type apiDeployment struct {
+	StackID   string `json:"stack_id"`
+	Stack     string `json:"stack"`
+	Host      string `json:"host"`
+	Action    string `json:"action"`  // "up", "down", …
+	Trigger   string `json:"trigger"` // "manual", "webhook" or "polling"
+	Status    string `json:"status"`  // queued | running | succeeded | failed
+	CreatedAt string `json:"created_at"`
+}
+
+// apiDeploymentsHandler serves GET /api/v1/deployments: the dashboard's
+// activity feed, newest first. Only what the dashboard already shows -- the
+// deployment's output (compose logs) stays in the UI.
+func (a *app) apiDeploymentsHandler(w http.ResponseWriter, r *http.Request) {
+	limit := 20
+	if v := r.URL.Query().Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			apiFail(w, http.StatusBadRequest, "invalid_request", "limit must be a positive number")
+			return
+		}
+		limit = min(n, 100)
+	}
+	recent, err := a.store.ListRecentDeployments(limit)
+	if err != nil {
+		apiFail(w, http.StatusInternalServerError, "internal", "could not list the deployments")
+		return
+	}
+	out := make([]apiDeployment, 0, len(recent))
+	for _, d := range recent {
+		out = append(out, apiDeployment{
+			StackID: d.StackID, Stack: d.StackName, Host: d.HostName, Action: d.Action, Trigger: d.Trigger,
+			Status: d.Status, CreatedAt: apiTime(d.CreatedAt),
+		})
+	}
+	apiWriteJSON(w, http.StatusOK, map[string]any{"deployments": out})
+}
+
 type apiContainer struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`

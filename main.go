@@ -582,12 +582,16 @@ func main() {
 	}()
 
 	// The mobile API: a listener and a mux of its own, HTTPS only (it carries
-	// bearer tokens), with the controller's own certificate -- the one whose
+	// bearer tokens), with the controller's own certificate by default -- the one whose
 	// fingerprint the Hosts page shows, so an app can pin it. Cf. api.go.
 	if serve.API {
+		apiTLS, err := apiTLSConfig(serve, cert)
+		if err != nil {
+			log.Fatal(err)
+		}
 		go func() {
 			srv := &http.Server{
-				Addr: serve.APIAddr, Handler: a.apiMux(!serve.UI), TLSConfig: uiTLSConfig,
+				Addr: serve.APIAddr, Handler: a.apiMux(!serve.UI), TLSConfig: apiTLS,
 				ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second,
 				WriteTimeout: 2 * time.Minute, IdleTimeout: 2 * time.Minute,
 			}
