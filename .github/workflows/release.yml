@@ -1,0 +1,59 @@
+# Actions > Release > Run workflow.
+# By default this is a DRY RUN: it prints the version, the commits and the release text
+# without changing anything. Untick "Dry run" to publish.
+#
+# Publishing turns "## [Unreleased]" in CHANGELOG.md into "## [X.Y.Z] - date", commits, tags
+# vX.Y.Z, creates the GitHub release (the tag then starts the build and publish workflows).
+#
+# It pushes with a GitHub App token (client id in the RELEASE_APP_CLIENT_ID variable, key in
+# the RELEASE_APP_KEY secret): the rulesets of the repository only let that app create the
+# tag and push the release commit, the workflow token cannot. A tag pushed with an app token
+# starts the workflows that run on tags by itself, so nothing is dispatched by hand.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump (auto = from the feat/fix/security commits)
+        type: choice
+        options: [auto, patch, minor, major]
+        default: auto
+      version:
+        description: "Explicit version (optional, e.g. 0.36.0). Replaces the bump above."
+        type: string
+        required: false
+      dry-run:
+        description: Dry run (publishes nothing)
+        type: boolean
+        default: true
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get a token that may push the release commit and the tag
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_KEY }}
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          token: ${{ steps.app.outputs.token }}
+
+      - uses: forgelab-me/.github/actions/release@a46eaddbbbec792d9d90d9bd33409af3338183e8 # v1
+        with:
+          bump: ${{ inputs.bump }}
+          version: ${{ inputs.version }}
+          dry-run: ${{ inputs.dry-run }}
+          token: ${{ steps.app.outputs.token }}

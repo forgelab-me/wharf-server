@@ -12,7 +12,22 @@ All notable changes to `wharf-server` are documented here. Format loosely follow
 ### Changed
 - The step from an identity provider's code to a Wharf account (groups, roles, allowlist, first-login provisioning) moved out of `oidcCallbackHandler` into `oidcAuthenticate`, shared by the web sign-in and the app's, so the two cannot drift. The web sign-in behaves as before (tested against a stand-in provider).
 - Restarting or stopping a container is now `runContainerCommand` (`actions_containers.go`), called by both the UI's button and the API; the files named `actions_*.go` may not import `net/http` or use `*app` (checked by a test), so they can become a package later as they are.
-- New table `devices`, created at start-up; nothing to migrate and nothing to undo when going back to 0.34.0.
+- New table `devices`, created at start-up; nothing to migrate and nothing to undo when going back to 0.35.1.
+
+## [0.35.1] - 2026-12-18
+
+### Security
+- **The password of a volume's driver options is masked** on the volume's detail page: `o=addr=…,username=…,password=…` of a cifs volume now shows `password=••••••••` (`pass=`, `passwd=` and `pwd=` too). It used to show the share's password to any admin who opened the page.
+
+## [0.35.0] - 2026-12-18
+
+### Added
+- **The Driver column of Volumes says what a local volume is.** A `local` volume backed by a share, a bind or a tmpfs shows as *local (cifs)*, *local (nfs)*, *local (bind)*… instead of *local*, which looked the same as a plain volume on the host's disk. Needs agent 0.19.0 or later; an older agent shows *local* as before. The type is stored with the host's volume snapshot (a new `fs_type` column, added on start).
+
+## [0.34.1] - 2026-12-18
+
+### Fixed
+- **A service with `build:` is no longer tracked for image updates.** It was skipped only when it had no `image:`; one with both (the usual form, where `image:` names what the build produces) got an image policy, so after every deploy the controller asked the registry for a digest of a name that only exists on the host, and the failure was recorded where nothing shows it. Such a service now has no policy row, and any existing one is removed at the next deploy. Goes with agent 0.18.0, which builds these services at each deploy, but neither needs the other.
 
 ## [0.34.0] - 2026-12-08
 
