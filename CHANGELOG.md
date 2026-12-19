@@ -4,6 +4,9 @@ All notable changes to `wharf-server` are documented here. Format loosely follow
 
 ## [Unreleased]
 
+### Fixed
+- **The web console is usable with a keyboard and a screen reader.** Form fields now have a name a screen reader can announce (the label was never tied to its field, sign-in and password pages included), and clicking a label focuses its field. Sortable table headers can be reached with Tab and sorted with Enter or Space, and announce their order. Keyboard focus is drawn as a clear ring everywhere (text fields only changed their border colour before), there is a *Skip to content* link, the current page is marked in the sidebar, toasts and error banners are announced, and the live resource charts have a text alternative. Muted text is lighter, to reach a 4.5:1 contrast on every surface, and animations stop for people who ask their system for less motion. The sign-in and password fields now carry the `autocomplete` hints that let a password manager fill them.
+
 ## [0.35.1] - 2026-12-18
 
 ### Security

@@ -4,8 +4,8 @@
   <p class="muted" style="font-size:12px;">The files of this volume as they were when the snapshot was taken. Nothing is restored and nothing is changed: the repository is only read, on the host that made the backup, and what you download goes through this controller without being kept. Downloading is a read of the data in clear, and it is recorded in the <a href="/audit">audit log</a>.</p>
   {{if gt (len .Volumes) 1}}
   <form method="get" action="/backups/jobs/{{.Job.ID}}/browse" class="form-row">
-    <label>Volume</label>
-    <select name="volume" onchange="this.form.submit()">{{range .Volumes}}<option value="{{.}}" {{if eq . $.Volume}}selected{{end}}>{{.}}</option>{{end}}</select>
+    <label for="f-volume">Volume</label>
+    <select id="f-volume" name="volume" onchange="this.form.submit()">{{range .Volumes}}<option value="{{.}}" {{if eq . $.Volume}}selected{{end}}>{{.}}</option>{{end}}</select>
   </form>
   {{end}}
   {{if .LoadError}}
@@ -14,8 +14,8 @@
   <form method="get" action="/backups/jobs/{{.Job.ID}}/browse" class="form-row">
     <input type="hidden" name="volume" value="{{.Volume}}">
     {{if ne .Path "/"}}<input type="hidden" name="path" value="{{.Path}}">{{end}}
-    <label>Snapshot</label>
-    <select name="snapshot" onchange="this.form.submit()">{{range .Snapshots}}<option value="{{.ID}}" {{if .Selected}}selected{{end}}>{{.Time}} UTC · {{.ShortID}}</option>{{end}}</select>
+    <label for="f-snapshot">Snapshot</label>
+    <select id="f-snapshot" name="snapshot" onchange="this.form.submit()">{{range .Snapshots}}<option value="{{.ID}}" {{if .Selected}}selected{{end}}>{{.Time}} UTC · {{.ShortID}}</option>{{end}}</select>
   </form>
 
   <p style="margin:12px 0 6px; font-family:monospace;">

@@ -4,7 +4,8 @@
   --bg-elevated: #1c2b38;
   --border: #253544;
   --text: #dce6ef;
-  --text-muted: #7c8fa3;
+  /* 4.7:1 on --bg-elevated (the lowest-contrast surface it sits on), 5.9:1 on --bg. */
+  --text-muted: #8396aa;
   --accent: #2dd4bf;
   --accent-dim: #1b6f66;
   --danger: #f27272;
@@ -33,6 +34,27 @@ body {
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 
+/* One visible focus ring for everything a keyboard can reach. The text fields below drop the
+   browser's outline for a border colour change, which is easy to miss; this ring is drawn on
+   top of it (:focus-visible: keyboard only, so a mouse click does not leave a ring behind). */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+main:focus { outline: none; }
+
+.skip-link {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2000;
+  padding: 8px 14px;
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--accent);
+  color: var(--text);
+  transform: translateY(-200%);
+}
+.skip-link:focus { transform: translateY(0); text-decoration: none; }
+
 .shell { display: flex; min-height: 100vh; }
 
 .sidebar {
@@ -46,6 +68,7 @@ a:hover { text-decoration: underline; }
 }
 
 .brand {
+  margin: 0;
   font-size: 18px;
   font-weight: 600;
   padding: 0 20px 20px;
@@ -274,7 +297,7 @@ select {
   background-position: right 10px center;
   background-size: 11px;
 }
-select:focus { outline: none; border-color: var(--accent); }
+select:focus { border-color: var(--accent); }
 select:disabled { opacity: 0.5; cursor: not-allowed; }
 /* Chromium/Edge mostly respect these on the open listbox too; Firefox
    and Safari only partially do -- no CSS fully themes the native popup
@@ -287,9 +310,9 @@ option { background-color: var(--bg-elevated); color: var(--text); }
 .host-filter { width: auto; }
 .filter-group { display: flex; align-items: center; gap: 8px; }
 .search-filter { width: 220px; background: var(--bg-elevated); border: 1px solid var(--border); color: var(--text); padding: 8px 12px; border-radius: 6px; font-size: 13px; }
-.search-filter:focus { outline: none; border-color: var(--accent); }
+.search-filter:focus { border-color: var(--accent); }
 .address-input { width: 160px; background: var(--bg-elevated); border: 1px solid var(--border); color: var(--text); padding: 6px 10px; border-radius: 6px; font-size: 13px; }
-.address-input:focus { outline: none; border-color: var(--accent); }
+.address-input:focus { border-color: var(--accent); }
 .usage-filter { width: auto; }
 .switch-filter { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-muted); cursor: pointer; user-select: none; }
 .switch { position: relative; display: inline-block; width: 36px; height: 20px; flex-shrink: 0; }
@@ -308,6 +331,8 @@ option { background-color: var(--bg-elevated); color: var(--text); }
 }
 .switch input:checked + .switch-track { background: var(--accent-dim); border-color: var(--accent); }
 .switch input:checked + .switch-track::before { transform: translateX(16px); background: var(--accent); }
+/* The input itself is invisible: the ring is drawn on the track beside it. */
+.switch input:focus-visible { outline: none; }
 .switch input:focus-visible + .switch-track { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Checkboxes in the theme's colours (the switches above keep their own look). */
@@ -569,7 +594,7 @@ input[type=checkbox]:not(.switch input):disabled { opacity: 0.5; cursor: not-all
   font-size: 13px;
 }
 .form-row textarea { font-family: var(--mono); font-size: 13px; resize: vertical; }
-.form-row input:focus, .form-row textarea:focus { outline: none; border-color: var(--accent); }
+.form-row input:focus, .form-row textarea:focus { border-color: var(--accent); }
 fieldset.form-row { border: none; padding: 0; }
 fieldset legend { font-size: 13px; color: var(--text-muted); margin-bottom: 6px; padding: 0; }
 .radio { display: inline-flex; align-items: center; gap: 6px; margin-right: 18px; font-size: 13px; font-weight: 400; color: var(--text); }
@@ -762,3 +787,12 @@ a.st-pill:hover { border-color: var(--accent); }
 tr.has-l2 .img-l2 { display: flex; align-items: center; min-height: 22px; }
 tr.has-btn .img-l1 { min-height: 34px; }
 
+
+/* Motion is decoration here (spinners, pulse, toasts sliding in, chevrons turning): people who ask
+   their system for less of it get the end state without the movement. The busy spinner keeps
+   turning slowly rather than stopping, because a frozen ring reads as "stuck". */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
+  .btn-loading::before { animation: wharf-spin 2s linear infinite !important; animation-iteration-count: infinite !important; }
+  .spinner-dot { animation: none; opacity: 1; }
+}

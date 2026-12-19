@@ -12,35 +12,35 @@
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     {{if eq .Type "s3"}}
     {{if not .Dest}}<input type="hidden" name="type" value="s3">{{end}}
-    <div class="form-row"><label>Name *</label><input type="text" name="name" required value="{{.S3.Name}}" placeholder="e.g. s3-backups"></div>
-    <div class="form-row"><label>Endpoint *</label><input type="text" name="endpoint" required value="{{.S3.Endpoint}}" placeholder="https://s3.example.lan:7070">
+    <div class="form-row"><label for="f-name">Name *</label><input id="f-name" type="text" name="name" required value="{{.S3.Name}}" placeholder="e.g. s3-backups"></div>
+    <div class="form-row"><label for="f-endpoint">Endpoint *</label><input id="f-endpoint" type="text" name="endpoint" required value="{{.S3.Endpoint}}" placeholder="https://s3.example.lan:7070">
       <p class="muted" style="font-size:12px;">Scheme, host and port, no path. Each host's Docker reaches it from where the agent runs, so it must resolve and be reachable from there. Prefer <code>https</code>: the keys are sent with every request.</p></div>
-    <div class="form-row"><label>Bucket *</label><input type="text" name="bucket" required value="{{.S3.Bucket}}" placeholder="wharf-backups">
+    <div class="form-row"><label for="f-bucket">Bucket *</label><input id="f-bucket" type="text" name="bucket" required value="{{.S3.Bucket}}" placeholder="wharf-backups">
       <p class="muted" style="font-size:12px;">Initializing a host's repository creates the bucket when it is missing and the key may do so.</p></div>
-    <div class="form-row"><label>Prefix</label><input type="text" name="prefix" value="{{.S3.Prefix}}" placeholder="wharf">
+    <div class="form-row"><label for="f-prefix">Prefix</label><input id="f-prefix" type="text" name="prefix" value="{{.S3.Prefix}}" placeholder="wharf">
       <p class="muted" style="font-size:12px;">Optional, inside the bucket. Each host gets its own repository under it, named after the host's id.</p></div>
-    <div class="form-row"><label>Region</label><input type="text" name="region" value="{{.S3.Region}}" placeholder="optional, e.g. eu-west-1">
+    <div class="form-row"><label for="f-region">Region</label><input id="f-region" type="text" name="region" value="{{.S3.Region}}" placeholder="optional, e.g. eu-west-1">
       <p class="muted" style="font-size:12px;">Leave empty for a self-hosted gateway. A service that signs for a given region (AWS, B2) needs it.</p></div>
-    <div class="form-row"><label>Access key *</label><input type="text" name="access_key" required value="{{.S3.AccessKey}}" autocomplete="off"></div>
-    <div class="form-row"><label>Secret key {{if not .Dest}}*{{end}}</label>
-      <input type="password" name="secret_key" autocomplete="new-password" {{if not .Dest}}required{{end}} placeholder="{{if .Dest}}set — type to replace{{end}}">
+    <div class="form-row"><label for="f-access_key">Access key *</label><input id="f-access_key" type="text" name="access_key" required value="{{.S3.AccessKey}}" autocomplete="off"></div>
+    <div class="form-row"><label for="f-secret_key">Secret key {{if not .Dest}}*{{end}}</label>
+      <input id="f-secret_key" type="password" name="secret_key" autocomplete="new-password" {{if not .Dest}}required{{end}} placeholder="{{if .Dest}}set — type to replace{{end}}">
       <p class="muted" style="font-size:12px;">Write-only: kept apart from the rest of the settings and never shown again.</p></div>
-    <div class="form-row"><label>CA certificate</label>
-      <textarea name="ca_pem" rows="5" placeholder="-----BEGIN CERTIFICATE-----" spellcheck="false" style="font-family:monospace; font-size:12px;">{{.S3.CAPEM}}</textarea>
+    <div class="form-row"><label for="f-ca_pem">CA certificate</label>
+      <textarea id="f-ca_pem" name="ca_pem" rows="5" placeholder="-----BEGIN CERTIFICATE-----" spellcheck="false" style="font-family:monospace; font-size:12px;">{{.S3.CAPEM}}</textarea>
       <p class="muted" style="font-size:12px;">Only for an <code>https</code> endpoint whose certificate is signed by your own authority (or self-signed). Paste the certificate (public data, no key). Certificate checks are never turned off.</p></div>
     {{else}}
-    <div class="form-row"><label>Name *</label><input type="text" name="name" required value="{{.F.Name}}" placeholder="e.g. nas-backups"></div>
-    <div class="form-row"><label>Server *</label><input type="text" name="server" required value="{{.F.Server}}" placeholder="nas.example.lan or 192.168.1.20">
+    <div class="form-row"><label for="f-name-2">Name *</label><input id="f-name-2" type="text" name="name" required value="{{.F.Name}}" placeholder="e.g. nas-backups"></div>
+    <div class="form-row"><label for="f-server">Server *</label><input id="f-server" type="text" name="server" required value="{{.F.Server}}" placeholder="nas.example.lan or 192.168.1.20">
       <p class="muted" style="font-size:12px;">A host name or an IP address. The Docker daemon of each host resolves it, so it must resolve there.</p></div>
-    <div class="form-row"><label>Share *</label><input type="text" name="share" required value="{{.F.Share}}" placeholder="backups"></div>
-    <div class="form-row"><label>Folder</label><input type="text" name="folder" value="{{.F.Folder}}" placeholder="wharf">
+    <div class="form-row"><label for="f-share">Share *</label><input id="f-share" type="text" name="share" required value="{{.F.Share}}" placeholder="backups"></div>
+    <div class="form-row"><label for="f-folder">Folder</label><input id="f-folder" type="text" name="folder" value="{{.F.Folder}}" placeholder="wharf">
       <p class="muted" style="font-size:12px;">Optional, inside the share. Each host gets its own repository under it, named after the host's id.</p></div>
-    <div class="form-row"><label>SMB version</label>
-      <select name="version">{{range .Versions}}<option value="{{.}}" {{if eq . $.F.Version}}selected{{end}}>{{.}}</option>{{end}}</select></div>
-    <div class="form-row"><label>User name *</label><input type="text" name="username" required value="{{.F.Username}}" autocomplete="off"></div>
-    <div class="form-row"><label>Domain</label><input type="text" name="domain" value="{{.F.Domain}}" placeholder="optional" autocomplete="off"></div>
-    <div class="form-row"><label>Password {{if not .Dest}}*{{end}}</label>
-      <input type="password" name="password" autocomplete="new-password" {{if not .Dest}}required{{end}} placeholder="{{if .Dest}}set — type to replace{{end}}">
+    <div class="form-row"><label for="f-version">SMB version</label>
+      <select id="f-version" name="version">{{range .Versions}}<option value="{{.}}" {{if eq . $.F.Version}}selected{{end}}>{{.}}</option>{{end}}</select></div>
+    <div class="form-row"><label for="f-username">User name *</label><input id="f-username" type="text" name="username" required value="{{.F.Username}}" autocomplete="off"></div>
+    <div class="form-row"><label for="f-domain">Domain</label><input id="f-domain" type="text" name="domain" value="{{.F.Domain}}" placeholder="optional" autocomplete="off"></div>
+    <div class="form-row"><label for="f-password">Password {{if not .Dest}}*{{end}}</label>
+      <input id="f-password" type="password" name="password" autocomplete="new-password" {{if not .Dest}}required{{end}} placeholder="{{if .Dest}}set — type to replace{{end}}">
       <p class="muted" style="font-size:12px;">Write-only. It cannot contain a comma (it would end the mount options).</p></div>
     {{end}}
     {{if not .Dest}}

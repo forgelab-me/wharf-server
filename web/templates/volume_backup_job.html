@@ -4,8 +4,8 @@
 
   {{if not .Existing}}
   <form method="get" action="/backups/jobs/new" class="form-row">
-    <label>Host *</label>
-    <select name="host" onchange="this.form.submit()">
+    <label for="f-host">Host *</label>
+    <select id="f-host" name="host" onchange="this.form.submit()">
       <option value="">— pick a host —</option>
       {{range .Hosts}}<option value="{{.ID}}" {{if eq .ID $.HostID}}selected{{end}}>{{.Name}}</option>{{end}}
     </select>
@@ -17,10 +17,10 @@
   <form method="post" action="{{if .Existing}}/backups/jobs/{{.Job.ID}}{{else}}/backups/jobs{{end}}">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     {{if not .Existing}}<input type="hidden" name="host_id" value="{{.HostID}}">{{end}}
-    <div class="form-row"><label>Name *</label><input type="text" name="name" required value="{{.Job.Name}}" placeholder="e.g. nightly-databases"></div>
+    <div class="form-row"><label for="f-name">Name *</label><input id="f-name" type="text" name="name" required value="{{.Job.Name}}" placeholder="e.g. nightly-databases"></div>
     <div class="form-row">
-      <label>Destination *</label>
-      <select name="destination_id">
+      <label for="f-destination_id">Destination *</label>
+      <select id="f-destination_id" name="destination_id">
         {{range .Destinations}}<option value="{{.ID}}" {{if eq .ID $.Job.DestinationID}}selected{{end}}>{{.Name}}</option>{{end}}
       </select>
     </div>
@@ -35,7 +35,7 @@
       <div id="vt-inputs"></div>
     </div>
     <div class="form-row">
-      <label>Also every volume with one of these labels</label>
+      <label for="vt-rules">Also every volume with one of these labels</label>
       <textarea name="label_rules" id="vt-rules" rows="3" spellcheck="false" placeholder="wharf.backup=nightly">{{.LabelRules}}</textarea>
       <p class="muted" style="font-size:12px;">One per line: <code>wharf.backup</code> (any value) or <code>wharf.backup=nightly</code> (this value). A volume that matches any line is taken, and is added to the job when it appears. Labels go in a compose file under the volume (<code>labels:</code>); Docker does not change the labels of a volume that already exists, so a new one has to be created with them.</p>
     </div>
@@ -173,8 +173,8 @@
     })();
     </script>
     <div class="form-row">
-      <label>Schedule</label>
-      <input type="text" name="schedule" value="{{.Job.Schedule}}" placeholder="0 3 * * *">
+      <label for="f-schedule">Schedule</label>
+      <input id="f-schedule" type="text" name="schedule" value="{{.Job.Schedule}}" placeholder="0 3 * * *">
       <p class="muted" style="font-size:12px;">A 5-field cron expression (<code>0 3 * * *</code> is every night at 3:00, controller time). Empty means manual only.</p>
     </div>
     <div class="form-row">

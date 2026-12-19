@@ -100,8 +100,8 @@
   <form method="post" action="/stacks/{{.Stack.ID}}/secrets">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     <div class="form-row">
-      <label>Replace secrets (full block — this overwrites everything above)</label>
-      <textarea name="secrets" rows="4" placeholder="API_KEY=...&#10;DB_PASSWORD=..."></textarea>
+      <label for="f-secrets">Replace secrets (full block — this overwrites everything above)</label>
+      <textarea id="f-secrets" name="secrets" rows="4" placeholder="API_KEY=...&#10;DB_PASSWORD=..."></textarea>
     </div>
     <div class="row-actions" style="justify-content:flex-start; gap:10px;">
       <button type="submit" class="btn btn-primary">Save secrets</button>
@@ -318,9 +318,9 @@
   </table>
   <form method="post" action="/stacks/{{.Stack.ID}}/poll-schedule" class="form-row" style="margin-top:10px;">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-    <label>Schedule (cron)</label>
+    <label for="f-poll_schedule">Schedule (cron)</label>
     <div class="inline-form">
-      <input type="text" name="poll_schedule" value="{{.Stack.PollSchedule}}" required>
+      <input id="f-poll_schedule" type="text" name="poll_schedule" value="{{.Stack.PollSchedule}}" required>
       <button type="submit" class="btn btn-ghost btn-sm">Save</button>
     </div>
   </form>

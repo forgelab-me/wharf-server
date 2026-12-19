@@ -1,17 +1,17 @@
 {{define "content"}}
 <div class="login-shell">
   <div class="login-card">
-    <div class="brand">⚓ Wharf</div>
-    {{if .Error}}<p class="form-error">{{.Error}}</p>{{end}}
+    <h1 class="brand"><span aria-hidden="true">⚓</span> Wharf</h1>
+    {{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
     {{if not .LocalAuthDisabled}}
     <form method="post" action="/login">
       <div class="form-row">
-        <label>Username</label>
-        <input type="text" name="username" autofocus required>
+        <label for="login-username">Username</label>
+        <input type="text" id="login-username" name="username" autocomplete="username" autofocus required>
       </div>
       <div class="form-row">
-        <label>Password</label>
-        <input type="password" name="password" required>
+        <label for="login-password">Password</label>
+        <input type="password" id="login-password" name="password" autocomplete="current-password" required>
       </div>
       <button type="submit" class="btn btn-primary btn-block">Sign in</button>
     </form>

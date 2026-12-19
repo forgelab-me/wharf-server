@@ -33,11 +33,11 @@
   <form method="post" action="/settings/registries" id="registry-form">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     <div class="form-row">
-      <label>Name</label>
+      <label for="registry-name">Name</label>
       <input type="text" name="name" id="registry-name" placeholder="e.g. Company Docker Hub">
     </div>
     <div class="form-row">
-      <label>Type</label>
+      <label for="registry-type">Type</label>
       <select name="type" id="registry-type">
         {{range .RegistryTypes}}
         <option value="{{.Value}}" data-host-hint="{{.HostHint}}">{{.Label}}</option>
@@ -45,15 +45,15 @@
       </select>
     </div>
     <div class="form-row">
-      <label>Host</label>
+      <label for="registry-host">Host</label>
       <input type="text" name="host" id="registry-host" required placeholder="e.g. docker.io, ghcr.io, registry.gitlab.com, myregistry.azurecr.io">
     </div>
     <div class="form-row">
-      <label>Username</label>
+      <label for="registry-username">Username</label>
       <input type="text" name="username" id="registry-username" required placeholder="e.g. your account username, or a service principal / app ID">
     </div>
     <div class="form-row">
-      <label>Password / token</label>
+      <label for="registry-password">Password / token</label>
       <input type="password" name="password" id="registry-password" required placeholder="a Personal Access Token, not your account password">
     </div>
     <p class="muted" style="font-size:12px;" id="registry-form-hint">Wharf can't mint this itself — create it on the registry first and paste it here. Only one credential per host: adding a new one for the same host replaces it.</p>

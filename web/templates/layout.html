@@ -9,10 +9,11 @@
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
+  <a href="#main" class="skip-link">Skip to content</a>
   <div class="shell">
     <aside class="sidebar">
-      <div class="brand">⚓ Wharf</div>
-      <nav>
+      <div class="brand"><span aria-hidden="true">⚓</span> Wharf</div>
+      <nav aria-label="Main">
         <a href="/" class="{{if eq .Nav "dashboard"}}active{{end}}">Dashboard</a>
         <div class="nav-section">GitOps</div>
         <a href="/stacks" class="{{if eq .Nav "stacks"}}active{{end}}">Stacks</a>
@@ -69,7 +70,7 @@
         {{if .ServerUpdateAvailable}}<a href="https://github.com/forgelab-me/wharf-server/releases/tag/v{{.LatestServerVersion}}" target="_blank" rel="noopener" class="badge status-pending" title="Update available">v{{.LatestServerVersion}} available</a>{{end}}
       </div>
     </aside>
-    <main>
+    <main id="main" tabindex="-1">
       <header class="topbar">
         <h1>{{.Title}}</h1>
         <div class="user-chip">
@@ -82,7 +83,7 @@
         </div>
       </header>
       <div class="content">
-        {{if .Error}}<div class="banner-error">{{.Error}}</div>{{end}}
+        {{if .Error}}<div class="banner-error" role="alert">{{.Error}}</div>{{end}}
         {{template "content" .}}
       </div>
     </main>
@@ -99,6 +100,8 @@
     function showToast(message, type) {
       var el = document.createElement('div');
       el.className = 'wharf-toast wharf-toast-' + (type || 'success');
+      // An error interrupts a screen reader (alert); a success waits its turn (status).
+      el.setAttribute('role', type === 'error' ? 'alert' : 'status');
       el.textContent = message;
       document.body.appendChild(el);
       requestAnimationFrame(function () { el.classList.add('visible'); });
@@ -251,11 +254,24 @@
       headers.forEach(function (th, colIndex) {
         if (!th.textContent.trim()) return; // empty header = actions column, not sortable
         th.classList.add('sortable-col');
+        // Reachable and operable from the keyboard, and the current order announced.
+        th.tabIndex = 0;
+        th.setAttribute('aria-sort', 'none');
+        th.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            th.click();
+          }
+        });
         var dir = null;
         th.addEventListener('click', function () {
           dir = dir === 'asc' ? 'desc' : 'asc';
-          headers.forEach(function (h) { h.classList.remove('sorted-asc', 'sorted-desc'); });
+          headers.forEach(function (h) {
+            h.classList.remove('sorted-asc', 'sorted-desc');
+            if (h.classList.contains('sortable-col')) h.setAttribute('aria-sort', 'none');
+          });
           th.classList.add(dir === 'asc' ? 'sorted-asc' : 'sorted-desc');
+          th.setAttribute('aria-sort', dir === 'asc' ? 'ascending' : 'descending');
           var sortRows = Array.prototype.slice.call(tbody.querySelectorAll('tr'));
           sortRows.sort(function (a, b) {
             var av = (a.children[colIndex] ? a.children[colIndex].textContent : '').trim();
@@ -508,6 +524,13 @@
 
     window.wharfLiveChart = function (canvas, opts) {
       var ctx = canvas.getContext('2d');
+      // A canvas is opaque to assistive technology: give it a name now, and the
+      // latest values as text on every tick (below).
+      canvas.setAttribute('role', 'img');
+      var blockTitle = canvas.parentNode.querySelector('.chart-block-header span');
+      var blockValue = canvas.parentNode.querySelector('.chart-block-value');
+      var baseLabel = (blockTitle ? blockTitle.textContent.trim() : 'Live chart') + ' over time';
+      canvas.setAttribute('aria-label', baseLabel);
       var maxPoints = opts.maxPoints || 40;
       var unit = opts.unit || '';
       var data = {};
@@ -564,6 +587,11 @@
           });
           draw();
           if (opts.onData) opts.onData(json);
+          // The page's own onData fills the value text next to the chart: repeat it
+          // as the canvas's text alternative.
+          if (blockValue && blockValue.textContent.trim()) {
+            canvas.setAttribute('aria-label', baseLabel + ': ' + blockValue.textContent.trim());
+          }
         }).catch(function () {
           if (opts.onError) opts.onError();
         });
@@ -608,6 +636,65 @@
       });
     })();
   </script>
+  <script>
+    // Accessible names, filled in where the markup left them out. Most pages write
+    // <label>Text</label> followed by its control, with no for/id link between the two: a
+    // screen reader then announces an unnamed field, and clicking the text focuses nothing.
+    // Pages that matter most (sign-in, password, the generic "field" template) are linked in
+    // their own markup; this covers the long tail, and does nothing for what is already named.
+    (function () {
+      var n = 0;
+      function uid(prefix) { n++; return prefix + n; }
+      var CONTROL = 'input:not([type=hidden]):not([type=submit]):not([type=button]), select, textarea';
+
+      document.querySelectorAll('label:not([for])').forEach(function (label) {
+        if (label.querySelector(CONTROL)) return; // wraps its own control: already named
+        var scope = label.parentElement;
+        if (!scope) return;
+        var control = null;
+        scope.querySelectorAll(CONTROL).forEach(function (c) {
+          if (control) return;
+          if (label.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING) control = c;
+        });
+        if (!control) return; // a label over plain text (e.g. a code box): nothing to point at
+        if (control.type === 'radio' || control.type === 'checkbox') {
+          // a heading over a group of choices: the group is what it names
+          if (scope.getAttribute('role') || scope.hasAttribute('aria-labelledby')) return;
+          if (!label.id) label.id = uid('lbl-');
+          scope.setAttribute('role', control.type === 'radio' ? 'radiogroup' : 'group');
+          scope.setAttribute('aria-labelledby', label.id);
+          return;
+        }
+        if (control.labels && control.labels.length) return;
+        if (!control.id) control.id = uid('ctl-');
+        label.htmlFor = control.id;
+      });
+
+      // Controls that have no visible label at all (filters, search): name them from what they show.
+      var FILTER_NAMES = { 'host-filter': 'Filter by host', 'usage-filter': 'Filter by usage', 'search-filter': 'Search' };
+      document.querySelectorAll(CONTROL).forEach(function (c) {
+        if (c.type === 'radio' || c.type === 'checkbox' || c.type === 'file') return;
+        if ((c.labels && c.labels.length) || c.getAttribute('aria-label') || c.getAttribute('aria-labelledby')) return;
+        var name = c.title || '';
+        Object.keys(FILTER_NAMES).forEach(function (cls) {
+          if (!name && c.classList.contains(cls)) name = FILTER_NAMES[cls];
+        });
+        if (!name && c.placeholder) name = c.placeholder.replace(/\.\.\.$|…$/, '');
+        if (name) c.setAttribute('aria-label', name);
+      });
+
+      // The current page in the sidebar, for assistive technology (the colour alone says it otherwise).
+      document.querySelectorAll('.sidebar nav a.active').forEach(function (a) {
+        a.setAttribute('aria-current', 'page');
+      });
+
+      // The topbar title is the page's h1: after a skip-link jump, focus lands on <main>.
+      var main = document.getElementById('main');
+      document.querySelectorAll('.skip-link').forEach(function (a) {
+        a.addEventListener('click', function () { if (main) main.focus(); });
+      });
+    })();
+  </script>
 </body>
 </html>
 {{end}}
@@ -630,17 +717,17 @@
 
 {{define "field"}}
 <div class="form-row">
-  <label>{{.Label}}{{if .Required}} *{{end}}</label>
+  <label for="f-{{.InputName}}">{{.Label}}{{if .Required}} *{{end}}</label>
   {{if .IsSelect}}
-  <select name="{{.InputName}}">{{range .Options}}<option value="{{.Value}}" {{if .Selected}}selected{{end}}>{{.Value}}</option>{{end}}</select>
+  <select id="f-{{.InputName}}" name="{{.InputName}}"{{if .Help}} aria-describedby="f-{{.InputName}}-help"{{end}}>{{range .Options}}<option value="{{.Value}}" {{if .Selected}}selected{{end}}>{{.Value}}</option>{{end}}</select>
   {{else if .IsTextarea}}
-  <textarea name="{{.InputName}}" rows="4" placeholder="{{.Placeholder}}">{{.Value}}</textarea>
+  <textarea id="f-{{.InputName}}" name="{{.InputName}}" rows="4" placeholder="{{.Placeholder}}"{{if .Help}} aria-describedby="f-{{.InputName}}-help"{{end}}>{{.Value}}</textarea>
   {{else if .Credential}}
-  <input type="password" name="{{.InputName}}" autocomplete="off" placeholder="{{if .Set}}set — type to replace{{else}}{{.Placeholder}}{{end}}">
+  <input type="password" id="f-{{.InputName}}" name="{{.InputName}}" autocomplete="off" placeholder="{{if .Set}}set — type to replace{{else}}{{.Placeholder}}{{end}}"{{if .Help}} aria-describedby="f-{{.InputName}}-help"{{end}}>
   {{else}}
-  <input type="text" name="{{.InputName}}" value="{{.Value}}" placeholder="{{.Placeholder}}" {{if .Required}}required{{end}}>
+  <input type="text" id="f-{{.InputName}}" name="{{.InputName}}" value="{{.Value}}" placeholder="{{.Placeholder}}" {{if .Required}}required{{end}}{{if .Help}} aria-describedby="f-{{.InputName}}-help"{{end}}>
   {{end}}
-  {{if .Help}}<p class="muted" style="font-size:12px;">{{.Help}}{{if .HelpURL}} <a href="{{.HelpURL}}" target="_blank" rel="noopener">Read more</a>{{end}}</p>{{end}}
+  {{if .Help}}<p class="muted" id="f-{{.InputName}}-help" style="font-size:12px;">{{.Help}}{{if .HelpURL}} <a href="{{.HelpURL}}" target="_blank" rel="noopener">Read more</a>{{end}}</p>{{end}}
 </div>
 {{end}}
 

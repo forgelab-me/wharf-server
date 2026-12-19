@@ -33,12 +33,12 @@
   <form method="post" action="/git-connections/{{.Connection.ID}}/credential" class="form" style="max-width:420px;">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     <div class="form-row">
-      <label>Username</label>
-      <input type="text" name="username" value="{{.HTTPUsername}}" required>
+      <label for="f-username">Username</label>
+      <input id="f-username" type="text" name="username" value="{{.HTTPUsername}}" required>
     </div>
     <div class="form-row">
-      <label>Password / token</label>
-      <input type="password" name="password" placeholder="Leave blank to keep the current one" autocomplete="new-password">
+      <label for="f-password">Password / token</label>
+      <input id="f-password" type="password" name="password" placeholder="Leave blank to keep the current one" autocomplete="new-password">
     </div>
     <div class="form-actions">
       <button type="submit" class="btn btn-primary">Save credential</button>

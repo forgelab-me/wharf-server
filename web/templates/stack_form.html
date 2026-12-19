@@ -2,8 +2,8 @@
 <form class="form" method="post" action="/stacks">
   <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
   <div class="form-row">
-    <label>Name</label>
-    <input type="text" name="name" required placeholder="e.g. monitoring-stack">
+    <label for="f-name">Name</label>
+    <input id="f-name" type="text" name="name" required placeholder="e.g. monitoring-stack">
   </div>
 
   <fieldset class="form-row">
@@ -14,16 +14,16 @@
 
   <div id="git-fields">
     <div class="form-row">
-      <label>Git repository</label>
-      <input type="text" name="repo" placeholder="git@github.com:org/repo.git">
+      <label for="f-repo">Git repository</label>
+      <input id="f-repo" type="text" name="repo" placeholder="git@github.com:org/repo.git">
     </div>
     <div class="form-row">
-      <label>Branch</label>
-      <input type="text" name="branch" value="main">
+      <label for="f-branch">Branch</label>
+      <input id="f-branch" type="text" name="branch" value="main">
     </div>
     <div class="form-row">
-      <label>Compose file path</label>
-      <input type="text" name="compose_path" value="docker-compose.yml">
+      <label for="f-compose_path">Compose file path</label>
+      <input id="f-compose_path" type="text" name="compose_path" value="docker-compose.yml">
       <p class="muted" style="font-size:12px; margin-top:6px;">Several files, separated by commas, are given to <code>docker compose</code> in that order (<code>compose.yaml,compose.prod.yaml</code>): the later ones complete and override the earlier ones. The first one sets the project folder. Needs agent 0.14.0.</p>
     </div>
     <fieldset class="form-row">
@@ -34,8 +34,8 @@
     </fieldset>
     <div id="shared-connection-field" hidden>
       <div class="form-row">
-        <label>Connection</label>
-        <select name="git_connection_id">
+        <label for="f-git_connection_id">Connection</label>
+        <select id="f-git_connection_id" name="git_connection_id">
           {{range .Connections}}<option value="{{.ID}}">{{.Name}} ({{.AuthKind}})</option>{{end}}
         </select>
       </div>
@@ -49,8 +49,8 @@
     </fieldset>
     <div id="polling-fields" hidden>
       <div class="form-row">
-        <label>Schedule (cron)</label>
-        <input type="text" name="poll_schedule" placeholder="*/5 * * * *" value="*/5 * * * *">
+        <label for="f-poll_schedule">Schedule (cron)</label>
+        <input id="f-poll_schedule" type="text" name="poll_schedule" placeholder="*/5 * * * *" value="*/5 * * * *">
         <p class="muted" style="margin-top:6px; font-size:12px;">Standard 5-field cron: minute hour day month weekday — e.g. <code>*/5 * * * *</code> for every 5 minutes, <code>0 3 * * *</code> for every night at 3am.</p>
       </div>
     </div>
@@ -58,25 +58,25 @@
 
   <div id="local-fields" hidden>
     <div class="form-row">
-      <label>Compose file</label>
-      <textarea rows="8" name="compose_content" placeholder="services:&#10;  app:&#10;    image: ...">services:
+      <label for="f-compose_content">Compose file</label>
+      <textarea id="f-compose_content" rows="8" name="compose_content" placeholder="services:&#10;  app:&#10;    image: ...">services:
   app:
     image: nginx:1.27-alpine
     ports:
       - "8081:80"</textarea>
     </div>
     <div class="form-row">
-      <label>Secrets (optional)</label>
-      <textarea rows="4" name="secrets" placeholder="API_KEY=...&#10;DB_PASSWORD=..."></textarea>
+      <label for="f-secrets">Secrets (optional)</label>
+      <textarea id="f-secrets" rows="4" name="secrets" placeholder="API_KEY=...&#10;DB_PASSWORD=..."></textarea>
       <p class="muted" style="margin-top:6px; font-size:12px;">Encrypted with this stack's public key before anything is stored — the plaintext never touches disk, same as for a Git stack.</p>
     </div>
     <p class="muted" style="font-size:12px;">No webhook or polling for a local stack — you edit, you deploy.</p>
   </div>
 
   <div class="form-row">
-    <label>Target host</label>
+    <label for="f-host">Target host</label>
     {{if .Hosts}}
-    <select name="host">
+    <select id="f-host" name="host">
       {{range .Hosts}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
     </select>
     {{else}}

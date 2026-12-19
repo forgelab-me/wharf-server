@@ -25,8 +25,8 @@
   <form method="post" action="/settings/notifications">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     <div class="form-row">
-      <label>Kind</label>
-      <select name="kind">
+      <label for="f-kind">Kind</label>
+      <select id="f-kind" name="kind">
         <option value="slack" {{if eq .Target.Kind "slack"}}selected{{end}}>Slack (incoming webhook)</option>
         <option value="discord" {{if eq .Target.Kind "discord"}}selected{{end}}>Discord (webhook)</option>
         <option value="ntfy" {{if eq .Target.Kind "ntfy"}}selected{{end}}>ntfy (topic URL)</option>
@@ -34,8 +34,8 @@
       </select>
     </div>
     <div class="form-row">
-      <label>Webhook URL</label>
-      <input type="password" name="url" placeholder="{{if .Configured}}Leave blank to keep the current one{{else}}e.g. https://hooks.slack.com/services/...{{end}}" autocomplete="off">
+      <label for="f-url">Webhook URL</label>
+      <input id="f-url" type="password" name="url" placeholder="{{if .Configured}}Leave blank to keep the current one{{else}}e.g. https://hooks.slack.com/services/...{{end}}" autocomplete="off">
     </div>
     <div class="form-actions">
       <button type="submit" class="btn btn-primary">Save</button>
