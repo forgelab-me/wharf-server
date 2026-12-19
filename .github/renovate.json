@@ -14,6 +14,11 @@
   "platformAutomerge": false,
   "packageRules": [
     {
+      "description": "Pins and digest updates have no release date to wait for, so the minimum release age never passes",
+      "matchUpdateTypes": ["pin", "pinDigest", "digest"],
+      "minimumReleaseAge": null
+    },
+    {
       "description": "Minor, patch and digest updates merge by themselves once CI is green",
       "matchUpdateTypes": ["minor", "patch", "digest", "pin", "pinDigest"],
       "automerge": true
