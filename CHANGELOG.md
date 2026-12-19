@@ -4,6 +4,8 @@ All notable changes to `wharf-server` are documented here. Format loosely follow
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-19
+
 ### Changed
 - **Destructive actions ask with a dialog that names what they act on.** Stopping, removing or deleting a container, stack, user, Git connection, registry credential or file, rejecting an agent, and the other confirmations, no longer use the browser's plain "OK / Cancel" box. The dialog says *Stop web-1?*, has a button that says *Stop web-1*, keeps focus on *Cancel* so Enter never confirms by reflex, and is a real dialog for a screen reader. Renaming a file in a volume uses the same kind of dialog.
 - **The mobile app wears the console's identity.** Its teal replaces the iOS blue, and the app icon, the Android adaptive icon, the splash screen and the favicon are the console's anchor on its dark navy, in place of the Expo template's artwork.
