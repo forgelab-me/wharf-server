@@ -2,7 +2,7 @@
 
 The JSON API an app signs in to. The machine-readable contract is [`openapi.yaml`](openapi.yaml) (OpenAPI 3.1, what a Swift client is generated from); a test keeps it in step with the routes. This page is the reasoning around it. It is a door of its own, next to the web UI and the agent channel:
 
-- **Listener:** `WHARF_API_ADDR` (default `:9444`), HTTPS only, with the controller's own certificate — the same one, and the same fingerprint, as `:9443`. An app that wants to pin it can use the fingerprint shown on the Hosts page.
+- **Listener:** `WHARF_API_ADDR` (default `:9444`), HTTPS only, with the controller's own certificate — the same one, and the same fingerprint, as `:9443`. An app that wants to pin it can use the fingerprint shown on the Hosts page. That certificate names only the container's hostname, which a phone cannot validate for the address it types: set `WHARF_API_TLS_CERT` and `WHARF_API_TLS_KEY` (PEM files, both or neither) to give the API a certificate of its own, with the names the app uses. The agents and the web UI keep the controller identity.
 - **Authentication:** `Authorization: Bearer wdt_…`, a *device token* obtained by signing in (below). Cookies are ignored and a device token is worth nothing on the UI.
 - **No CSRF token:** nothing here uses a cookie, so there is nothing for a forged request to ride on.
 - Every response is `Cache-Control: no-store`. Bodies are JSON, at most 64 KiB. Times are RFC 3339.
@@ -87,6 +87,7 @@ All need a token.
 | `GET /api/v1/containers` | `{containers: […]}`, filters `host`, `stack`, `state` |
 | `GET /api/v1/containers/{id}` | one container (`id` is the Docker container id) |
 | `GET /api/v1/containers/{id}/logs?tail=N` | `{container, tail, lines: […]}`; `tail` takes the same values as the web page, default `500` |
+| `GET /api/v1/deployments` | the latest deployments across every stack, newest first (the dashboard's feed). `limit` (≤ 100, default 20) |
 | `GET /api/v1/events` | the events journal, newest first. Filters `host`, `kind`, `stack`; `limit` (≤ 200, default 100); page with `before=<time_nano of the last item>` |
 | `POST /api/v1/containers/{id}/restart` | needs a `write` device. `204`. `503 agent_offline` when the host's agent is not connected |
 | `POST /api/v1/containers/{id}/stop` | same |

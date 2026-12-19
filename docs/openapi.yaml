@@ -290,6 +290,31 @@ paths:
                     items: {$ref: "#/components/schemas/Stack"}
         "401": {$ref: "#/components/responses/Unauthorized"}
 
+  /api/v1/deployments:
+    get:
+      operationId: listDeployments
+      tags: [read]
+      summary: The latest deployments, across every stack
+      description: |
+        Newest first: the dashboard's activity feed. A stack can appear more than once. The output of a
+        deployment is not part of the API.
+      parameters:
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+      responses:
+        "200":
+          description: Deployments. None yet is `[]`.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deployments]
+                properties:
+                  deployments:
+                    type: array
+                    items: {$ref: "#/components/schemas/Deployment"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+
   /api/v1/containers:
     get:
       operationId: listContainers
@@ -625,6 +650,18 @@ components:
         state_label: {type: string, examples: ["running 3/3", "partial 2/3"]}
         running: {type: integer}
         total: {type: integer}
+
+    Deployment:
+      type: object
+      required: [stack_id, stack, host, action, trigger, status, created_at]
+      properties:
+        stack_id: {type: string}
+        stack: {type: string, description: The stack's name.}
+        host: {type: string, description: The host's name.}
+        action: {type: string, examples: [up, down]}
+        trigger: {type: string, description: "`manual`, `webhook` or `polling`."}
+        status: {type: string, description: "`queued`, `running`, `succeeded` or `failed`."}
+        created_at: {type: string, format: date-time}
 
     Container:
       type: object
