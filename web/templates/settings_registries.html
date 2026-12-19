@@ -16,7 +16,7 @@
           <button type="button" class="btn btn-ghost btn-sm registry-edit-btn" data-name="{{.Name}}" data-type="{{.Type}}" data-host="{{.Host}}" data-username="{{.Username}}">Edit</button>
         </td>
         <td class="row-actions">
-          <form method="post" action="/settings/registries/{{.Host}}/delete" class="inline-form delete-registry-form">
+          <form method="post" action="/settings/registries/{{.Host}}/delete" class="inline-form delete-registry-form" data-name="{{.Host}}">
             <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
             <button type="submit" class="btn btn-ghost btn-sm">Remove</button>
           </form>

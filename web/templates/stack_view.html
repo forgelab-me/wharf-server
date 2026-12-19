@@ -111,7 +111,7 @@
     </div>
   </form>
   {{if .SecretKeys}}
-  <form method="post" action="/stacks/{{.Stack.ID}}/secrets" id="clear-secrets-{{.Stack.ID}}" class="clear-secrets-form">
+  <form method="post" action="/stacks/{{.Stack.ID}}/secrets" id="clear-secrets-{{.Stack.ID}}" class="clear-secrets-form" data-name="{{.Stack.Name}}">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     <input type="hidden" name="action" value="clear">
   </form>
@@ -184,24 +184,17 @@
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
       <button type="submit" class="btn btn-primary">Deploy now</button>
     </form>
-    <form method="post" action="/stacks/{{.Stack.ID}}/undeploy" id="undeploy-form">
+    <form method="post" action="/stacks/{{.Stack.ID}}/undeploy" id="undeploy-form" data-confirm-action="Undeploy" data-confirm="Stop and remove this stack's containers on its target host?">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
       <button type="submit" class="btn btn-ghost">Undeploy</button>
     </form>
-    <form method="post" action="/stacks/{{.Stack.ID}}/delete" class="delete-stack-form">
+    <form method="post" action="/stacks/{{.Stack.ID}}/delete" class="delete-stack-form" data-name="{{.Stack.Name}}">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
       <button type="submit" class="btn btn-ghost">Delete</button>
     </form>
   </div>
 </section>
 
-<script>
-  document.getElementById('undeploy-form').addEventListener('submit', function (e) {
-    if (!confirm('Stop and remove this stack\'s containers on its target host?')) {
-      e.preventDefault();
-    }
-  });
-</script>
 
 {{if .ImagePolicies}}
 <section class="panel">
@@ -404,7 +397,7 @@
             <button type="submit" class="btn btn-ghost btn-sm">Test</button>
           </form>
           <a href="/stacks/{{$.Stack.ID}}/secrets/bindings/{{.Type}}" class="btn btn-ghost btn-sm">Edit</a>
-          <form method="post" action="/stacks/{{$.Stack.ID}}/secrets/bindings/{{.Type}}/delete" class="inline-form" data-confirm="Remove this connection from the stack? References that use it will fail the next deploy.">
+          <form method="post" action="/stacks/{{$.Stack.ID}}/secrets/bindings/{{.Type}}/delete" class="inline-form" data-confirm-action="Remove connection" data-confirm="Remove this connection from the stack? References that use it will fail the next deploy.">
             <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
             <button type="submit" class="btn btn-ghost btn-sm">Remove</button>
           </form>

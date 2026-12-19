@@ -38,12 +38,12 @@
             <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
             <button type="submit" class="btn btn-ghost btn-sm">Restart</button>
           </form>
-          <form method="post" action="/containers/{{.ID}}/stop" class="inline-form stop-form">
+          <form method="post" action="/containers/{{.ID}}/stop" class="inline-form stop-form" data-name="{{.Name}}">
             <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
             <button type="submit" class="btn btn-ghost btn-sm">Stop</button>
           </form>
           {{if and (not .ManagedStack) (ne .State "running")}}
-          <form method="post" action="/containers/{{.ID}}/remove" class="inline-form remove-container-form">
+          <form method="post" action="/containers/{{.ID}}/remove" class="inline-form remove-container-form" data-name="{{.Name}}">
             <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
             <button type="submit" class="btn btn-ghost btn-sm">Remove</button>
           </form>

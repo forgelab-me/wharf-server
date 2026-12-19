@@ -951,3 +951,33 @@ input, select, textarea { max-width: 100%; }
 .text-danger { color: var(--danger) !important; }
 .pointer { cursor: pointer !important; }
 .m-b6 { margin: 0 0 6px !important; } .m-b16 { margin: 0 0 16px !important; }
+
+/* Destructive button: the same shape as .btn-primary, in the danger colour. */
+.btn-danger { background: rgba(242, 114, 114, 0.18); border-color: var(--danger); color: var(--danger); }
+.btn-danger:hover { background: rgba(242, 114, 114, 0.3); border-color: var(--danger); }
+
+/* wharfConfirm / wharfPrompt (layout.html). */
+.wharf-dialog {
+  width: min(440px, calc(100vw - 32px));
+  padding: 22px 24px;
+  background: var(--bg-panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.55);
+}
+.wharf-dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+.wharf-dialog h2 { margin: 0 0 8px; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.wharf-dialog p { margin: 0 0 18px; font-size: 13px; line-height: 1.5; }
+.wharf-dialog .wd-input {
+  width: 100%;
+  margin: 4px 0 18px;
+  padding: 9px 12px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 14px;
+}
+.wharf-dialog .wd-input:focus { border-color: var(--accent); }
+.wharf-dialog .wd-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; }

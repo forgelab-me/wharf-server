@@ -75,27 +75,19 @@
       var form = btn.closest('form');
       var input = form.querySelector('.rename-input');
       var current = input.value;
-      var next = prompt('Rename to:', current);
-      if (!next || next === current) return;
-      input.hidden = false;
-      input.value = next;
-      // type="button", not "submit" -- layout.html's generic spinner
-      // only ever looks at button[type="submit"], so this trigger needs
-      // its own explicit busy state.
-      btn.disabled = true;
-      btn.classList.add('btn-loading');
-      form.requestSubmit();
+      wharfPrompt({ title: 'Rename "' + current + '" to:', value: current, action: 'Rename' }).then(function (next) {
+        if (!next || next === current) return;
+        input.hidden = false;
+        input.value = next;
+        // type="button", not "submit" -- layout.html's generic spinner
+        // only ever looks at button[type="submit"], so this trigger needs
+        // its own explicit busy state.
+        btn.disabled = true;
+        btn.classList.add('btn-loading');
+        form.requestSubmit();
+      });
     });
   });
-  document.querySelectorAll('.volume-delete-form').forEach(function (form) {
-    form.addEventListener('submit', function (e) {
-      var what = form.dataset.isDir === 'true'
-        ? 'Delete "' + form.dataset.name + '" and everything inside it? This can\'t be undone.'
-        : 'Delete "' + form.dataset.name + '"? This can\'t be undone.';
-      if (!confirm(what)) {
-        e.preventDefault();
-      }
-    });
-  });
+  // the delete confirmation (.volume-delete-form) is the shared one in layout.html
 </script>
 {{end}}

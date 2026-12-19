@@ -32,7 +32,7 @@
           {{end}}
         </td>
         <td class="row-actions">
-          <form method="post" action="/users/{{.Username}}/delete" class="inline-form delete-user-form">
+          <form method="post" action="/users/{{.Username}}/delete" class="inline-form delete-user-form" data-name="{{.Username}}">
             <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
             <button type="submit" class="btn btn-ghost btn-sm">Delete</button>
           </form>

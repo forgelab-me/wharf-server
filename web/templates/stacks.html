@@ -30,7 +30,7 @@
         <td class="st-num" data-m="net">—</td>
         <td class="st-num" data-m="disk">—</td>
         <td class="row-actions">
-          <form method="post" action="/stacks/{{.ID}}/delete" class="delete-stack-form">
+          <form method="post" action="/stacks/{{.ID}}/delete" class="delete-stack-form" data-name="{{.Name}}">
             <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
             <button type="submit" class="btn btn-ghost btn-sm">Delete</button>
           </form>

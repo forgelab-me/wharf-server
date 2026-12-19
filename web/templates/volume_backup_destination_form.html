@@ -76,7 +76,7 @@
     <button type="submit" class="btn btn-ghost">Reveal the repository password</button>
   </form>
 
-  <form method="post" action="/settings/backup-destinations/{{.Dest.ID}}/delete" data-confirm="Remove this destination? The snapshots already stored there are not deleted." class="mt-24">
+  <form method="post" action="/settings/backup-destinations/{{.Dest.ID}}/delete" data-confirm-action="Remove destination" data-confirm="Remove this destination? The snapshots already stored there are not deleted." class="mt-24">
     <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
     <button type="submit" class="btn btn-ghost" {{if .Jobs}}disabled title="Still used by: {{range $i, $j := .Jobs}}{{if $i}}, {{end}}{{$j}}{{end}}"{{end}}>Remove this destination</button>
   </form>

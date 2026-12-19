@@ -5,6 +5,7 @@ All notable changes to `wharf-server` are documented here. Format loosely follow
 ## [Unreleased]
 
 ### Changed
+- **Destructive actions ask with a dialog that names what they act on.** Stopping, removing or deleting a container, stack, user, Git connection, registry credential or file, rejecting an agent, and the other confirmations, no longer use the browser's plain "OK / Cancel" box. The dialog says *Stop web-1?*, has a button that says *Stop web-1*, keeps focus on *Cancel* so Enter never confirms by reflex, and is a real dialog for a screen reader. Renaming a file in a volume uses the same kind of dialog.
 - **The web console's stylesheet has named colours and spacing helpers** in place of about 230 inline `style` attributes and a handful of hard-coded colours. Nothing looks different.
 - **The web console works on a tablet and a phone.** Under 900 px the sidebar becomes a drawer opened by a menu button in the top bar (Escape or a tap outside closes it, and the page behind it is inert while it is open). Under 700 px the top bar, panels and filters tighten to the screen width, key/value tables read label over value, the copy and download buttons of a code box sit under the text instead of over it, and form fields are 16 px so iOS does not zoom the page. Wide tables and graphs scroll inside their panel instead of the whole page, and touch screens get larger buttons. Nothing changes at 901 px and up.
 

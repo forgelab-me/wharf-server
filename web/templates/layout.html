@@ -143,6 +143,165 @@
     })();
     {{end}}
 
+    // wharfConfirm / wharfPrompt: the app's own dialogs, in place of window.confirm and
+    // window.prompt. Same job, but they can name what is about to happen ("Stop web-1?" with a
+    // "Stop web-1" button, not "OK"), match the theme, and a screen reader gets a real dialog
+    // (<dialog> traps focus, Escape cancels). The safe button (Cancel) has focus on open, so
+    // Enter never confirms a destructive action by reflex. wharfConfirm resolves true/false,
+    // wharfPrompt resolves the text or null. Without <dialog> support they fall back to the
+    // native ones.
+    (function () {
+      var dlg = null, titleEl, bodyEl, inputEl, okBtn, cancelBtn, settle = null;
+      function el(tag, cls, text) {
+        var e = document.createElement(tag);
+        if (cls) e.className = cls;
+        if (text) e.textContent = text;
+        return e;
+      }
+      function build() {
+        dlg = el('dialog', 'wharf-dialog');
+        dlg.setAttribute('aria-labelledby', 'wd-title');
+        dlg.setAttribute('aria-describedby', 'wd-body');
+        titleEl = el('h2'); titleEl.id = 'wd-title';
+        bodyEl = el('p', 'muted'); bodyEl.id = 'wd-body';
+        inputEl = el('input', 'wd-input'); inputEl.type = 'text'; inputEl.hidden = true;
+        inputEl.setAttribute('aria-labelledby', 'wd-title');
+        var actions = el('div', 'wd-actions');
+        cancelBtn = el('button', 'btn btn-ghost', 'Cancel'); cancelBtn.type = 'button';
+        okBtn = el('button', 'btn', 'OK'); okBtn.type = 'button';
+        actions.appendChild(cancelBtn); actions.appendChild(okBtn);
+        dlg.appendChild(titleEl); dlg.appendChild(bodyEl); dlg.appendChild(inputEl); dlg.appendChild(actions);
+        document.body.appendChild(dlg);
+        cancelBtn.addEventListener('click', function () { finish(false); });
+        okBtn.addEventListener('click', function () { finish(true); });
+        inputEl.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+        });
+        // Escape fires "cancel"; a click on the dimmed area lands on the dialog element itself.
+        dlg.addEventListener('cancel', function (e) { e.preventDefault(); finish(false); });
+        dlg.addEventListener('click', function (e) { if (e.target === dlg) finish(false); });
+      }
+      function finish(ok) {
+        if (!settle) return;
+        var done = settle, value = inputEl.hidden ? ok : (ok ? inputEl.value : null);
+        settle = null;
+        if (dlg.open) dlg.close();
+        done(value);
+      }
+      function open(o) {
+        if (!dlg) build();
+        if (settle) finish(false);
+        titleEl.textContent = o.title || 'Are you sure?';
+        bodyEl.textContent = o.body || '';
+        bodyEl.hidden = !o.body;
+        inputEl.hidden = !o.prompt;
+        inputEl.value = o.value || '';
+        cancelBtn.textContent = o.cancel || 'Cancel';
+        okBtn.textContent = o.action || 'OK';
+        okBtn.className = 'btn ' + (o.tone === 'primary' || o.prompt ? 'btn-primary' : 'btn-danger');
+        return new Promise(function (resolve) {
+          settle = resolve;
+          dlg.showModal();
+          if (o.prompt) { inputEl.focus(); inputEl.select(); } else { cancelBtn.focus(); }
+        });
+      }
+      var hasDialog = typeof HTMLDialogElement === 'function';
+      window.wharfConfirm = function (o) {
+        if (!hasDialog) return Promise.resolve(window.confirm((o.title || '') + (o.body ? '\n\n' + o.body : '')));
+        return open(o);
+      };
+      window.wharfPrompt = function (o) {
+        if (!hasDialog) return Promise.resolve(window.prompt(o.title || '', o.value || ''));
+        o.prompt = true;
+        return open(o);
+      };
+    })();
+
+    // Which forms ask first, and what they say. A form either carries data-confirm (the question,
+    // then its consequence, split at the first "?"; data-confirm-action names the button), or
+    // has one of the classes below. data-name, when a page can give it, puts the thing's name in
+    // the title and on the button. After "yes" the form is submitted again with a one-shot flag so
+    // this handler lets that second submit through.
+    (function () {
+      // entry(title for a name, title without one, body, button for a name, button without one)
+      function entry(withName, without, body, actionWith, actionWithout) {
+        return function (n) {
+          return {
+            title: n ? withName(n) : without,
+            body: body,
+            action: n && actionWith ? actionWith(n) : (actionWithout || actionWith && actionWith('') || 'Confirm')
+          };
+        };
+      }
+      var BY_CLASS = {
+        'stop-form': entry(function (n) { return 'Stop ' + n + '?'; }, 'Stop this container?', '',
+          function (n) { return 'Stop ' + n; }, 'Stop'),
+        'remove-container-form': entry(function (n) { return 'Remove ' + n + ' permanently?'; }, 'Remove this container permanently?', 'This can\'t be undone.',
+          function (n) { return 'Remove ' + n; }, 'Remove'),
+        'delete-stack-form': entry(function (n) { return 'Delete stack ' + n + '?'; }, 'Delete this stack permanently?', 'Its deployment history and keys are removed too. Undeploy first if it might still be running.',
+          function (n) { return 'Delete ' + n; }, 'Delete stack'),
+        'clear-secrets-form': entry(function (n) { return 'Remove all secrets from ' + n + '?'; }, 'Remove all secrets from this stack?', 'A running deployment keeps them until redeployed; a future deploy will run without them.',
+          null, 'Remove secrets'),
+        'delete-user-form': entry(function (n) { return 'Delete user ' + n + '?'; }, 'Delete this user?', 'Their sessions end immediately and this can\'t be undone.',
+          function (n) { return 'Delete ' + n; }, 'Delete user'),
+        'regenerate-key-form': entry(function (n) { return 'Regenerate the SSH key of ' + n + '?'; }, 'Regenerate this connection\'s SSH key?', 'The current public key stops working immediately. You will need to paste the new one as a Deploy Key everywhere the old one was.',
+          null, 'Regenerate key'),
+        'reject-host-form': entry(function (n) { return 'Reject ' + n + '?'; }, 'Reject this agent?', 'It can enroll again later if it retries.',
+          function (n) { return 'Reject ' + n; }, 'Reject'),
+        'delete-registry-form': entry(function (n) { return 'Remove the credential for ' + n + '?'; }, 'Remove this registry credential?', 'Any image check or deploy-time pull that needs it will fall back to anonymous/public access.',
+          null, 'Remove credential'),
+        'delete-oidc-form': entry(null, 'Remove the SSO configuration?', '/login will only offer local username/password afterward.', null, 'Remove SSO'),
+        'delete-git-connection-form': entry(function (n) { return 'Delete Git connection ' + n + '?'; }, 'Delete this Git connection permanently?', 'Its stored key/credential is removed too.',
+          function (n) { return 'Delete ' + n; }, 'Delete connection'),
+        'restore-backup-form': entry(null, 'Stage this backup for restore?', 'Every stack, user, secret, and the controller\'s own identity will be replaced with what\'s in this file the next time the controller restarts.', null, 'Stage restore')
+      };
+      function specFor(form) {
+        if (form.dataset.confirm) {
+          var msg = form.dataset.confirm, i = msg.indexOf('? ');
+          if (i === -1 && msg.charAt(msg.length - 1) === '?') i = msg.length - 1; // a bare question
+          return {
+            title: i === -1 ? 'Are you sure?' : msg.slice(0, i + 1),
+            body: i === -1 ? msg : msg.slice(i + 2),
+            action: form.dataset.confirmAction || 'Confirm',
+            tone: form.dataset.confirmTone
+          };
+        }
+        if (form.classList.contains('volume-delete-form')) {
+          var isDir = form.dataset.isDir === 'true';
+          return {
+            title: 'Delete "' + form.dataset.name + '"?',
+            body: (isDir ? 'Everything inside it is deleted too. ' : '') + 'This can\'t be undone.',
+            action: 'Delete'
+          };
+        }
+        if (form.classList.contains('bulk-form')) {
+          var n = form.querySelectorAll('.row-check:checked').length;
+          if (n === 0) return { block: true };
+          return { title: 'Delete ' + n + ' selected item' + (n === 1 ? '' : 's') + '?', body: 'This can\'t be undone.', action: 'Delete ' + n };
+        }
+        for (var cls in BY_CLASS) {
+          if (form.classList.contains(cls)) return BY_CLASS[cls](form.dataset.name || '');
+        }
+        return null;
+      }
+      document.addEventListener('submit', function (e) {
+        var form = e.target;
+        if (!form || !form.classList) return;
+        if (form.dataset.wharfConfirmed === '1') { delete form.dataset.wharfConfirmed; return; }
+        var spec = specFor(form);
+        if (!spec) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (spec.block) return;
+        var submitter = e.submitter;
+        window.wharfConfirm(spec).then(function (ok) {
+          if (!ok) return;
+          form.dataset.wharfConfirmed = '1';
+          try { form.requestSubmit(submitter || undefined); } catch (err) { form.requestSubmit(); }
+        });
+      }, true);
+    })();
+
     // Generic "this is happening" feedback for every form in the app --
     // disables the submit button and shows a spinner the instant a
     // submit actually proceeds (a cancelled confirm() dialog never
@@ -325,17 +484,12 @@
           updateDeleteState();
         });
       }
-      form.addEventListener('submit', function (e) {
-        var n = checks().filter(function (c) { return c.checked; }).length;
-        if (n === 0 || !confirm('Delete ' + n + ' selected item(s)? This can\'t be undone.')) {
-          e.preventDefault();
-        }
-      });
+      // the confirmation (and the "nothing selected" case) is the shared submit handler above
       if (cleanBtn) {
         cleanBtn.addEventListener('click', function () {
           var unused = checks().filter(function (c) { return visible(c) && c.closest('tr').dataset.used === 'false'; });
           if (!unused.length) {
-            alert('Nothing unused to clean up.');
+            showToast('Nothing unused to clean up.', 'success');
             return;
           }
           checks().forEach(function (c) { c.checked = unused.indexOf(c) !== -1; });
@@ -390,95 +544,6 @@
       }
       setTimeout(poll, 500);
     })();
-
-    // Confirm before a disruptive action -- generic like the filter
-    // above, a no-op on pages with no .stop-form. Mirrors the single
-    // #undeploy-form confirm on the stack page, generalized to a class
-    // since a resource list can have many stop buttons on one page.
-    document.querySelectorAll('.stop-form').forEach(function (form) {
-      form.addEventListener('submit', function (e) {
-        if (!confirm('Stop this container?')) {
-          e.preventDefault();
-        }
-      });
-    });
-    document.querySelectorAll('.delete-stack-form').forEach(function (form) {
-      form.addEventListener('submit', function (e) {
-        if (!confirm('Delete this stack permanently? This removes its deployment history and keys — undeploy first if it might still be running.')) {
-          e.preventDefault();
-        }
-      });
-    });
-    document.querySelectorAll('.clear-secrets-form').forEach(function (form) {
-      form.addEventListener('submit', function (e) {
-        if (!confirm('Remove all secrets from this stack? A running deployment keeps them until redeployed; a future deploy will run without them.')) {
-          e.preventDefault();
-        }
-      });
-    });
-    document.querySelectorAll('form[data-confirm]').forEach(function (form) {
-      form.addEventListener('submit', function (e) {
-        if (!confirm(form.dataset.confirm)) {
-          e.preventDefault();
-        }
-      });
-    });
-    document.querySelectorAll('.delete-user-form').forEach(function (form) {
-      form.addEventListener('submit', function (e) {
-        if (!confirm('Delete this user? Their sessions end immediately and this can\'t be undone.')) {
-          e.preventDefault();
-        }
-      });
-    });
-    document.querySelectorAll('.regenerate-key-form').forEach(function (form) {
-      form.addEventListener('submit', function (e) {
-        if (!confirm('Regenerate this connection\'s SSH key? The current public key stops working immediately -- you will need to paste the new one as a Deploy Key everywhere the old one was.')) {
-          e.preventDefault();
-        }
-      });
-    });
-    document.querySelectorAll('.reject-host-form').forEach(function (form) {
-      form.addEventListener('submit', function (e) {
-        if (!confirm('Reject this agent? It can enroll again later if it retries.')) {
-          e.preventDefault();
-        }
-      });
-    });
-    document.querySelectorAll('.delete-registry-form').forEach(function (form) {
-      form.addEventListener('submit', function (e) {
-        if (!confirm('Remove this registry credential? Any image check or deploy-time pull that needs it will fall back to anonymous/public access.')) {
-          e.preventDefault();
-        }
-      });
-    });
-    document.querySelectorAll('.delete-oidc-form').forEach(function (form) {
-      form.addEventListener('submit', function (e) {
-        if (!confirm('Remove the SSO configuration? /login will only offer local username/password afterward.')) {
-          e.preventDefault();
-        }
-      });
-    });
-    document.querySelectorAll('.delete-git-connection-form').forEach(function (form) {
-      form.addEventListener('submit', function (e) {
-        if (!confirm('Delete this Git connection permanently? Its stored key/credential is removed too.')) {
-          e.preventDefault();
-        }
-      });
-    });
-    document.querySelectorAll('.restore-backup-form').forEach(function (form) {
-      form.addEventListener('submit', function (e) {
-        if (!confirm('Stage this backup for restore? Every stack, user, secret, and the controller\'s own identity will be replaced with what\'s in this file the next time the controller restarts.')) {
-          e.preventDefault();
-        }
-      });
-    });
-    document.querySelectorAll('.remove-container-form').forEach(function (form) {
-      form.addEventListener('submit', function (e) {
-        if (!confirm('Remove this container permanently? This can\'t be undone.')) {
-          e.preventDefault();
-        }
-      });
-    });
 
     // wharfLiveChart: a tiny rolling line chart with no library, for the
     // container/host Resources panels (cf. server/stats.go). Polls

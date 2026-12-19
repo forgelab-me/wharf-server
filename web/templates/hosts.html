@@ -14,7 +14,7 @@
           <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
           <button class="btn btn-primary" type="submit">Approve</button>
         </form>
-        <form method="post" action="/hosts/{{.ID}}/reject" class="inline-form reject-host-form">
+        <form method="post" action="/hosts/{{.ID}}/reject" class="inline-form reject-host-form" data-name="{{.Name}}">
           <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
           <button class="btn btn-ghost" type="submit">Reject</button>
         </form>

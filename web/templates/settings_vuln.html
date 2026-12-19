@@ -50,7 +50,7 @@
       <button type="submit" class="btn btn-ghost" {{if .Status.Busy}}disabled{{end}}>Update database</button>
     </form>
     {{end}}
-    <form method="post" action="/settings/vulnerability-scanning/purge" class="inline-form" data-confirm="Delete the scanner, its database and every result? Scanning is turned off.">
+    <form method="post" action="/settings/vulnerability-scanning/purge" class="inline-form" data-confirm-action="Delete scanner" data-confirm="Delete the scanner, its database and every result? Scanning is turned off.">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
       <button type="submit" class="btn btn-ghost" {{if .Status.Busy}}disabled{{end}}>Delete scanner data</button>
     </form>
