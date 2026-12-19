@@ -5,7 +5,7 @@ on:
     branches: [main]
     tags: ["v*"]
   pull_request:
-  # Lancé par le workflow Release sur le tag qu'il vient de créer.
+  # Started by the Release workflow on the tag it has just created.
   workflow_dispatch:
 
 permissions:

@@ -1,26 +1,26 @@
 # Actions > Release > Run workflow.
-# Par défaut c'est une SIMULATION (dry-run) : elle affiche la version, les commits et le
-# texte de la release sans rien changer. Décochez « Simulation » pour publier.
+# By default this is a DRY RUN: it prints the version, the commits and the release text
+# without changing anything. Untick "Dry run" to publish.
 #
-# Publier = transformer « ## [Unreleased] » de CHANGELOG.md en « ## [X.Y.Z] - date »,
-# commiter, poser le tag vX.Y.Z, créer la release GitHub, puis lancer server.yml sur ce tag
-# (un tag poussé par un workflow avec GITHUB_TOKEN ne déclenche pas lui-même server.yml).
+# Publishing turns "## [Unreleased]" in CHANGELOG.md into "## [X.Y.Z] - date", commits, tags
+# vX.Y.Z, creates the GitHub release, then starts server.yml on that tag (a tag pushed by a
+# workflow with GITHUB_TOKEN does not start other workflows by itself).
 name: Release
 
 on:
   workflow_dispatch:
     inputs:
       bump:
-        description: Type de version (auto = d'après les commits feat/fix/security)
+        description: Version bump (auto = from the feat/fix/security commits)
         type: choice
         options: [auto, patch, minor, major]
         default: auto
       version:
-        description: "Version explicite (optionnel, ex. 0.36.0). Remplace le type ci-dessus."
+        description: "Explicit version (optional, e.g. 0.36.0). Replaces the bump above."
         type: string
         required: false
       dry-run:
-        description: Simulation (ne publie rien)
+        description: Dry run (publishes nothing)
         type: boolean
         default: true
 
@@ -29,9 +29,9 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write   # commit du changelog, tag, release
-  actions: write    # lancer server.yml sur le tag
-  checks: read      # vérifier que la CI est verte
+  contents: write   # changelog commit, tag, release
+  actions: write    # start server.yml on the tag
+  checks: read      # make sure CI is green
   statuses: read
 
 jobs:
@@ -42,7 +42,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: ./.github/actions/release
+      - uses: forgelab-me/.github/actions/release@v1
         with:
           bump: ${{ inputs.bump }}
           version: ${{ inputs.version }}
