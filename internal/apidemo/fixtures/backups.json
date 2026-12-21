@@ -1,0 +1,26 @@
+{
+  "controller": {
+    "enabled": true,
+    "schedule": "30 3 * * *",
+    "runs": [
+      {"status": "success", "trigger": "schedule", "ago": "8h30m", "took": "4s", "size": 482133},
+      {"status": "success", "trigger": "schedule", "ago": "32h30m", "took": "3s", "size": 479870},
+      {"status": "success", "trigger": "schedule", "ago": "56h30m", "took": "4s", "size": 471002}
+    ]
+  },
+  "jobs": [
+    {"id": "bk-databases", "name": "Databases", "host": "h-lab1", "enabled": true, "schedule": "0 */6 * * *", "runs": [
+      {"status": "warning", "trigger": "schedule", "ago": "2h", "took": "1m12s", "message": "blog_db: 2 files changed while they were being read"},
+      {"status": "success", "trigger": "schedule", "ago": "8h", "took": "58s"},
+      {"status": "success", "trigger": "schedule", "ago": "14h", "took": "1m3s"}
+    ]},
+    {"id": "bk-media", "name": "Media library", "host": "h-nas", "enabled": true, "schedule": "0 2 * * *", "runs": [
+      {"status": "success", "trigger": "schedule", "ago": "10h", "took": "6m41s"},
+      {"status": "success", "trigger": "schedule", "ago": "34h", "took": "5m58s"}
+    ]},
+    {"id": "bk-worker", "name": "Worker data", "host": "h-edge", "enabled": true, "schedule": "0 4 * * *", "runs": [
+      {"status": "error", "trigger": "schedule", "ago": "3h", "took": "1s", "message": "the agent of this host is not connected"},
+      {"status": "success", "trigger": "schedule", "ago": "27h", "took": "44s"}
+    ]}
+  ]
+}

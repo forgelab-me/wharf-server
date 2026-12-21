@@ -1,6 +1,6 @@
 // Package apidemo is a fictional Wharf installation: three hosts, six stacks,
-// their containers, a journal of events and the latest deployments, in the
-// exact shape of the JSON API (docs/openapi.yaml).
+// their containers, a journal of events, the latest deployments, and
+// backups, in the exact shape of the JSON API (docs/openapi.yaml).
 //
 // It is data, not a server. The API's tests hold it to the spec, so what a
 // demo shows cannot drift from what the controller sends; a demo server, an
@@ -102,6 +102,8 @@ type Dataset struct {
 	Deployments []Deployment // newest first
 	Events      []Event      // newest first
 	logs        map[string][]string
+
+	Backups Backups // figures.go
 }
 
 type rawHost struct {
@@ -350,6 +352,9 @@ func Load(now time.Time) (*Dataset, error) {
 			}
 			d.logs[c.ID] = append(d.logs[c.ID], at.Format(time.RFC3339Nano)+" "+l.Text)
 		}
+	}
+	if err := d.loadFigures(); err != nil {
+		return nil, err
 	}
 	return d, nil
 }

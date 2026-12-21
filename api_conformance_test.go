@@ -233,6 +233,7 @@ func TestTheDemoDatasetMatchesTheContract(t *testing.T) {
 			conform("getContainerLogs", l)
 		}
 	}
+	conform("getBackups", d.Backups)
 	// Empty answers are [] and not null: an app's list view relies on it.
 	conform("listEvents", map[string]any{"events": d.ListEvents(apidemo.EventFilter{Kind: "nothing-of-this-kind"})})
 	conform("listContainers", map[string]any{"containers": d.ListContainers("nobody", "", "")})
@@ -315,6 +316,7 @@ func TestTheDemoSignInMatchesTheContract(t *testing.T) {
 	s.conforms(t, "login", body("POST", "/api/v1/auth/login", 201))
 	s.conforms(t, "getMe", body("GET", "/api/v1/me", 200))
 	s.conforms(t, "listDevices", body("GET", "/api/v1/devices", 200))
+	s.conforms(t, "getBackups", body("GET", "/api/v1/backups", 200))
 
 	var failure any
 	if err := json.Unmarshal(body("POST", "/api/v1/auth/login", 401), &failure); err != nil {

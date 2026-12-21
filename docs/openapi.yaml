@@ -408,6 +408,23 @@ paths:
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
 
+  /api/v1/backups:
+    get:
+      operationId: getBackups
+      tags: [read]
+      summary: What the backups did
+      description: |
+        The controller's own backup and every volume backup job, each with its latest runs (5 at most, restores
+        left out). Administrators only, like the web pages. Destinations and credentials are not part of the API.
+      responses:
+        "200":
+          description: The backups.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Backups"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
   /api/v1/containers/{id}/restart:
     post:
       operationId: restartContainer
@@ -678,6 +695,48 @@ components:
         host_name: {type: string}
         stack_id: {type: string}
         service: {type: string}
+
+    Backups:
+      type: object
+      required: [controller, jobs]
+      properties:
+        controller:
+          type: object
+          required: [enabled, schedule, runs]
+          properties:
+            enabled: {type: boolean}
+            schedule: {type: string, description: A five-field cron expression.}
+            runs:
+              type: array
+              items: {$ref: "#/components/schemas/BackupRun"}
+        jobs:
+          type: array
+          items: {$ref: "#/components/schemas/BackupJob"}
+
+    BackupJob:
+      type: object
+      required: [id, name, host, enabled, schedule, runs]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        host: {type: string, description: The host's name.}
+        enabled: {type: boolean}
+        schedule: {type: string, description: "A five-field cron expression; empty: run by hand only."}
+        runs:
+          type: array
+          description: Newest first.
+          items: {$ref: "#/components/schemas/BackupRun"}
+
+    BackupRun:
+      type: object
+      required: [status, trigger, started_at]
+      properties:
+        status: {type: string, enum: [running, success, warning, error]}
+        trigger: {type: string, description: "`manual` or `schedule`."}
+        started_at: {type: string, format: date-time}
+        finished_at: {type: string, format: date-time}
+        message: {type: string}
+        size: {type: integer, format: int64, description: The size of the controller's archive.}
 
     Logs:
       type: object

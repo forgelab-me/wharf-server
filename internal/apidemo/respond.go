@@ -41,6 +41,8 @@ func (d *Dataset) Respond(method, rawURL string) (int, any) {
 		return http.StatusOK, map[string]any{"hosts": d.Hosts}
 	case path == "/stacks":
 		return http.StatusOK, map[string]any{"stacks": d.Stacks}
+	case path == "/backups":
+		return http.StatusOK, d.Backups
 	case path == "/containers":
 		return http.StatusOK, map[string]any{"containers": d.ListContainers(q.Get("host"), q.Get("stack"), q.Get("state"))}
 	case path == "/deployments":

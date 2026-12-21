@@ -1,7 +1,7 @@
 # apidemo: a fictional Wharf installation
 
-Three hosts, six stacks, their containers, events, deployments and logs, in the exact shape of the
-JSON API (`docs/openapi.yaml`). Nothing in it is real. The API's tests hold it to the contract
+Three hosts, six stacks, their containers, events, deployments, logs and backups,
+in the exact shape of the JSON API (`docs/openapi.yaml`). Nothing in it is real. The API's tests hold it to the contract
 (`api_conformance_test.go`), so a demo cannot show what the controller would never send.
 
 | File | What it is |
@@ -16,7 +16,8 @@ JSON API (`docs/openapi.yaml`). Nothing in it is real. The API's tests hold it t
 
 1. Move every time forward by `now - reference`: a host's `last_seen_at`, a deployment's `created_at`,
    an event's `time` and `time_nano` (nanoseconds, an `int64`: keep it exact), a container's `created`
-   (`2006-01-02 15:04:05 -0700 MST`), and the first word of each log line (RFC 3339 with nanoseconds).
+   (`2006-01-02 15:04:05 -0700 MST`), a backup run's `started_at` and `finished_at`, and the first word
+   of each log line (RFC 3339 with nanoseconds).
    Ages then stay what they were, so `Up 5 hours` stays true.
 2. Answer the reads from it, with the filters, limits and errors of `Respond` (`respond.go` is short).
 3. Check yourself: at `reference`, every case of `golden.json` must come out identical.

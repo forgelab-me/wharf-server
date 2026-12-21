@@ -38,7 +38,8 @@ func (d *Dataset) MockDefinition() map[string]any {
 		"created_at": d.Now.UTC().Add(-24 * time.Hour).Format(time.RFC3339),
 		"expires_at": d.Now.UTC().Add(89 * 24 * time.Hour).Format(time.RFC3339),
 	}
-	user := map[string]any{"username": DemoUser, "role": "operator"}
+	// An administrator, so that the demo shows the backups.
+	user := map[string]any{"username": DemoUser, "role": "admin"}
 	return map[string]any{
 		"notFound": notFound("no such endpoint"),
 		"time":     map[string]any{"reference": d.Now.UTC().Format(time.RFC3339), "nanos": []string{"time_nano"}},
@@ -73,6 +74,7 @@ func (d *Dataset) MockDefinition() map[string]any {
 				"page":    map[string]any{"before": "time_nano", "limit": 100, "max": 200}},
 			{"path": api + "/deployments", "list": "deployments", "wrap": "deployments",
 				"page": map[string]any{"limit": 20, "max": 100}},
+			{"path": api + "/backups", "body": d.Backups},
 		},
 	}
 }

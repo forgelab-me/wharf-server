@@ -123,6 +123,7 @@ func goldenPaths(d *Dataset) []string {
 		"/api/v1/deployments",
 		"/api/v1/deployments?limit=3",
 		"/api/v1/deployments?limit=0",
+		"/api/v1/backups",
 		"/api/v1/nothing",
 	}
 }
