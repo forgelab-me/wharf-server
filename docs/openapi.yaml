@@ -408,6 +408,70 @@ paths:
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
 
+  /api/v1/hosts/{id}/stats:
+    get:
+      operationId: getHostStats
+      tags: [read]
+      summary: CPU and memory of a host's containers
+      description: |
+        Measured on demand by the host's agent, so poll it only while it is on screen. The figures are every
+        container added up, not the whole machine.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: One measure.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/HostStats"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "502": {$ref: "#/components/responses/AgentError"}
+        "503": {$ref: "#/components/responses/AgentOffline"}
+        "504": {$ref: "#/components/responses/AgentError"}
+
+  /api/v1/containers/{id}/stats:
+    get:
+      operationId: getContainerStats
+      tags: [read]
+      summary: CPU and memory of one container
+      description: Measured on demand by the host's agent. A container that is not running answers zeros.
+      parameters:
+        - {$ref: "#/components/parameters/ContainerId"}
+      responses:
+        "200":
+          description: One measure.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ContainerStats"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "502": {$ref: "#/components/responses/AgentError"}
+        "503": {$ref: "#/components/responses/AgentOffline"}
+        "504": {$ref: "#/components/responses/AgentError"}
+
+  /api/v1/stats/stacks:
+    get:
+      operationId: listStackStats
+      tags: [read]
+      summary: CPU and memory of every managed stack
+      description: |
+        One measure of the hosts, shared by everyone who asks within three seconds. A stack with no container is
+        left out. A host that cannot be measured says so in its stacks' `state`, with figures at zero.
+      responses:
+        "200":
+          description: One entry per stack.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [stacks]
+                properties:
+                  stacks:
+                    type: array
+                    items: {$ref: "#/components/schemas/StackStats"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+
   /api/v1/backups:
     get:
       operationId: getBackups
@@ -695,6 +759,37 @@ components:
         host_name: {type: string}
         stack_id: {type: string}
         service: {type: string}
+
+    HostStats:
+      type: object
+      required: [cpu_percent, cpu_cores, mem_used_bytes, mem_total_bytes, containers]
+      properties:
+        cpu_percent: {type: number, description: "In percent of one core, so it can exceed 100."}
+        cpu_cores: {type: integer}
+        mem_used_bytes: {type: integer, format: int64}
+        mem_total_bytes: {type: integer, format: int64}
+        containers: {type: integer, description: How many containers were measured.}
+
+    ContainerStats:
+      type: object
+      required: [cpu_percent, mem_used_bytes, mem_limit_bytes]
+      properties:
+        cpu_percent: {type: number, description: "In percent of one core, so it can exceed 100."}
+        mem_used_bytes: {type: integer, format: int64}
+        mem_limit_bytes: {type: integer, format: int64}
+
+    StackStats:
+      type: object
+      required: [stack_id, state, cpu_percent, mem_used_bytes]
+      properties:
+        stack_id: {type: string}
+        state:
+          type: string
+          enum: [ok, disconnected, old_agent, error]
+          description: Anything but `ok` means the figures are not known.
+        message: {type: string}
+        cpu_percent: {type: number}
+        mem_used_bytes: {type: integer, format: int64}
 
     Backups:
       type: object

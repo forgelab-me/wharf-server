@@ -89,11 +89,16 @@ All need a token.
 | `GET /api/v1/containers/{id}/logs?tail=N` | `{container, tail, lines: […]}`; `tail` takes the same values as the web page, default `500` |
 | `GET /api/v1/deployments` | the latest deployments across every stack, newest first (the dashboard's feed). `limit` (≤ 100, default 20) |
 | `GET /api/v1/events` | the events journal, newest first. Filters `host`, `kind`, `stack`; `limit` (≤ 200, default 100); page with `before=<time_nano of the last item>` |
+| `GET /api/v1/hosts/{id}/stats` | `{cpu_percent, cpu_cores, mem_used_bytes, mem_total_bytes, containers}`: every container added up |
+| `GET /api/v1/containers/{id}/stats` | `{cpu_percent, mem_used_bytes, mem_limit_bytes}` |
+| `GET /api/v1/stats/stacks` | `{stacks: [{stack_id, state, message, cpu_percent, mem_used_bytes}]}`, one measure shared for three seconds |
 | `GET /api/v1/backups` | `{controller, jobs}`, each with its latest runs. Administrators only (`403 forbidden`) |
 | `POST /api/v1/containers/{id}/restart` | needs a `write` device. `204`. `503 agent_offline` when the host's agent is not connected |
 | `POST /api/v1/containers/{id}/stop` | same |
 
 Nothing here returns what the UI hides: no environment variables, no secrets, no deploy keys. Secrets, users and settings are not in the API; of the backups, only what they did, never where they go.
+
+The `stats` figures are measured by the host's agent when asked, and nothing is stored: poll them only while they are on screen. CPU is in percent of one core, so it can exceed 100.
 
 ## Running it behind a proxy
 

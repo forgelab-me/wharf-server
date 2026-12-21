@@ -1,0 +1,18 @@
+{
+  "hosts": {
+    "h-lab1": {"cores": 8, "mem_gib": 32},
+    "h-nas": {"cores": 4, "mem_gib": 16}
+  },
+  "containers": {
+    "web-traefik-1": {"cpu": 1.8, "mem_mib": 96},
+    "web-storefront-1": {"cpu": 12.4, "mem_mib": 420},
+    "blog-ghost-1": {"cpu": 0.9, "mem_mib": 310},
+    "blog-db-1": {"cpu": 3.2, "mem_mib": 540},
+    "monitoring-prometheus-1": {"cpu": 6.5, "mem_mib": 780},
+    "monitoring-node-exporter-1": {"cpu": 0.3, "mem_mib": 24},
+    "dozzle": {"cpu": 0.2, "mem_mib": 31},
+    "media-jellyfin-1": {"cpu": 148.5, "mem_mib": 2650},
+    "media-sonarr-1": {"cpu": 2.1, "mem_mib": 385},
+    "backups-restic-1": {"cpu": 0.1, "mem_mib": 18}
+  }
+}

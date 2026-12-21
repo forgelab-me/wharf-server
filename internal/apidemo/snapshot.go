@@ -34,7 +34,10 @@ type Snapshot struct {
 	Events      []Event             `json:"events"`
 	Logs        map[string][]string `json:"logs"` // by container id; every line starts with its RFC 3339 time
 
-	Backups Backups `json:"backups"`
+	Backups        Backups                   `json:"backups"`
+	HostStats      map[string]HostStats      `json:"host_stats"`      // by host id; an offline host has none
+	ContainerStats map[string]ContainerStats `json:"container_stats"` // by container id
+	StackStats     []StackStats              `json:"stack_stats"`
 }
 
 // Snapshot captures the dataset, to be written to snapshot.json.
@@ -42,7 +45,7 @@ func (d *Dataset) Snapshot() Snapshot {
 	return Snapshot{
 		Reference: d.Now.UTC().Format(time.RFC3339), Hosts: d.Hosts, Stacks: d.Stacks, Containers: d.Containers,
 		Deployments: d.Deployments, Events: d.Events, Logs: d.logs,
-		Backups: d.Backups,
+		Backups: d.Backups, HostStats: d.HostStats, ContainerStats: d.ContainerStats, StackStats: d.StackStats,
 	}
 }
 
@@ -70,7 +73,7 @@ func FromSnapshot(raw []byte, now time.Time) (*Dataset, error) {
 	}
 	d := &Dataset{Now: now.UTC(), Hosts: s.Hosts, Stacks: s.Stacks, Containers: s.Containers,
 		Deployments: s.Deployments, Events: s.Events, logs: map[string][]string{},
-		Backups: s.Backups}
+		Backups: s.Backups, HostStats: s.HostStats, ContainerStats: s.ContainerStats, StackStats: s.StackStats}
 	for i := range d.Hosts {
 		if d.Hosts[i].LastSeenAt != "" {
 			if d.Hosts[i].LastSeenAt, err = shift(time.RFC3339, d.Hosts[i].LastSeenAt); err != nil {

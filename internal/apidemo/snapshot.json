@@ -783,5 +783,117 @@
         ]
       }
     ]
-  }
+  },
+  "host_stats": {
+    "h-lab1": {
+      "cpu_percent": 25.3,
+      "cpu_cores": 8,
+      "mem_used_bytes": 2307915776,
+      "mem_total_bytes": 34359738368,
+      "containers": 7
+    },
+    "h-nas": {
+      "cpu_percent": 150.7,
+      "cpu_cores": 4,
+      "mem_used_bytes": 3201302528,
+      "mem_total_bytes": 17179869184,
+      "containers": 3
+    }
+  },
+  "container_stats": {
+    "2b8d6a14e0f9": {
+      "cpu_percent": 0.3,
+      "mem_used_bytes": 25165824,
+      "mem_limit_bytes": 34359738368
+    },
+    "3f1a9c2b7d40": {
+      "cpu_percent": 1.8,
+      "mem_used_bytes": 100663296,
+      "mem_limit_bytes": 34359738368
+    },
+    "5d9a3c8e0f17": {
+      "cpu_percent": 3.2,
+      "mem_used_bytes": 566231040,
+      "mem_limit_bytes": 34359738368
+    },
+    "7a4e92b0c1d8": {
+      "cpu_percent": 2.1,
+      "mem_used_bytes": 403701760,
+      "mem_limit_bytes": 17179869184
+    },
+    "8b2e5d71a6c3": {
+      "cpu_percent": 12.4,
+      "mem_used_bytes": 440401920,
+      "mem_limit_bytes": 34359738368
+    },
+    "94c3f7a02d5e": {
+      "cpu_percent": 0.2,
+      "mem_used_bytes": 32505856,
+      "mem_limit_bytes": 34359738368
+    },
+    "a1e6b04d9c82": {
+      "cpu_percent": 6.5,
+      "mem_used_bytes": 817889280,
+      "mem_limit_bytes": 34359738368
+    },
+    "b69d1f3e8a07": {
+      "cpu_percent": 0.1,
+      "mem_used_bytes": 18874368,
+      "mem_limit_bytes": 17179869184
+    },
+    "c47f0e9a1b25": {
+      "cpu_percent": 0.9,
+      "mem_used_bytes": 325058560,
+      "mem_limit_bytes": 34359738368
+    },
+    "d05b81c6e3a4": {
+      "cpu_percent": 148.5,
+      "mem_used_bytes": 2778726400,
+      "mem_limit_bytes": 17179869184
+    },
+    "e70c2f5b3a69": {
+      "cpu_percent": 0,
+      "mem_used_bytes": 0,
+      "mem_limit_bytes": 0
+    }
+  },
+  "stack_stats": [
+    {
+      "stack_id": "backups",
+      "state": "ok",
+      "cpu_percent": 0.1,
+      "mem_used_bytes": 18874368
+    },
+    {
+      "stack_id": "blog",
+      "state": "ok",
+      "cpu_percent": 4.1,
+      "mem_used_bytes": 891289600
+    },
+    {
+      "stack_id": "media",
+      "state": "ok",
+      "cpu_percent": 150.6,
+      "mem_used_bytes": 3182428160
+    },
+    {
+      "stack_id": "monitoring",
+      "state": "ok",
+      "cpu_percent": 6.8,
+      "mem_used_bytes": 843055104
+    },
+    {
+      "stack_id": "web",
+      "state": "ok",
+      "cpu_percent": 14.2,
+      "mem_used_bytes": 541065216
+    },
+    {
+      "stack_id": "worker",
+      "state": "disconnected",
+      "message": "this host is not connected",
+      "cpu_percent": 0,
+      "mem_used_bytes": 0
+    }
+  ]
 }

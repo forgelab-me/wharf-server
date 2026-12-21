@@ -1,6 +1,6 @@
 // Package apidemo is a fictional Wharf installation: three hosts, six stacks,
-// their containers, a journal of events, the latest deployments, and
-// backups, in the exact shape of the JSON API (docs/openapi.yaml).
+// their containers, a journal of events, the latest deployments, backups and
+// CPU/memory figures, in the exact shape of the JSON API (docs/openapi.yaml).
 //
 // It is data, not a server. The API's tests hold it to the spec, so what a
 // demo shows cannot drift from what the controller sends; a demo server, an
@@ -103,7 +103,11 @@ type Dataset struct {
 	Events      []Event      // newest first
 	logs        map[string][]string
 
-	Backups Backups // figures.go
+	// figures.go; the two maps are by id, and only hold what a connected host can answer.
+	Backups        Backups
+	HostStats      map[string]HostStats
+	ContainerStats map[string]ContainerStats
+	StackStats     []StackStats
 }
 
 type rawHost struct {

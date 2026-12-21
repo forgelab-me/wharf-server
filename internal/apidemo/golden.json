@@ -1409,6 +1409,120 @@
       }
     },
     {
+      "path": "/api/v1/stats/stacks",
+      "status": 200,
+      "body": {
+        "stacks": [
+          {
+            "stack_id": "backups",
+            "state": "ok",
+            "cpu_percent": 0.1,
+            "mem_used_bytes": 18874368
+          },
+          {
+            "stack_id": "blog",
+            "state": "ok",
+            "cpu_percent": 4.1,
+            "mem_used_bytes": 891289600
+          },
+          {
+            "stack_id": "media",
+            "state": "ok",
+            "cpu_percent": 150.6,
+            "mem_used_bytes": 3182428160
+          },
+          {
+            "stack_id": "monitoring",
+            "state": "ok",
+            "cpu_percent": 6.8,
+            "mem_used_bytes": 843055104
+          },
+          {
+            "stack_id": "web",
+            "state": "ok",
+            "cpu_percent": 14.2,
+            "mem_used_bytes": 541065216
+          },
+          {
+            "stack_id": "worker",
+            "state": "disconnected",
+            "message": "this host is not connected",
+            "cpu_percent": 0,
+            "mem_used_bytes": 0
+          }
+        ]
+      }
+    },
+    {
+      "path": "/api/v1/hosts/h-lab1/stats",
+      "status": 200,
+      "body": {
+        "cpu_percent": 25.3,
+        "cpu_cores": 8,
+        "mem_used_bytes": 2307915776,
+        "mem_total_bytes": 34359738368,
+        "containers": 7
+      }
+    },
+    {
+      "path": "/api/v1/hosts/h-edge/stats",
+      "status": 503,
+      "body": {
+        "error": {
+          "code": "agent_offline",
+          "message": "agent for this host is not currently connected"
+        }
+      }
+    },
+    {
+      "path": "/api/v1/hosts/nope/stats",
+      "status": 404,
+      "body": {
+        "error": {
+          "code": "not_found",
+          "message": "no such host"
+        }
+      }
+    },
+    {
+      "path": "/api/v1/containers/d05b81c6e3a4/stats",
+      "status": 200,
+      "body": {
+        "cpu_percent": 148.5,
+        "mem_used_bytes": 2778726400,
+        "mem_limit_bytes": 17179869184
+      }
+    },
+    {
+      "path": "/api/v1/containers/e70c2f5b3a69/stats",
+      "status": 200,
+      "body": {
+        "cpu_percent": 0,
+        "mem_used_bytes": 0,
+        "mem_limit_bytes": 0
+      }
+    },
+    {
+      "path": "/api/v1/containers/f2c85a7d4b61/stats",
+      "status": 503,
+      "body": {
+        "error": {
+          "code": "agent_offline",
+          "message": "agent for this host is not currently connected"
+        }
+      }
+    },
+    {
+      "path": "/api/v1/containers/nope/stats",
+      "status": 404,
+      "body": {
+        "error": {
+          "code": "not_found",
+          "message": "no such container"
+        }
+      }
+    },
+    {
       "path": "/api/v1/nothing",
       "status": 404,
       "body": {

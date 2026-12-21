@@ -21,6 +21,9 @@ func fail(status int, code, message string) (int, any) {
 	return status, b
 }
 
+// offlineMessage is what the controller says of a host whose agent is away.
+const offlineMessage = "agent for this host is not currently connected"
+
 var validTails = map[string]bool{"100": true, "200": true, "500": true, "1000": true, "2000": true, "all": true}
 
 // Respond answers a read of the API the way the controller does: the same
@@ -41,8 +44,19 @@ func (d *Dataset) Respond(method, rawURL string) (int, any) {
 		return http.StatusOK, map[string]any{"hosts": d.Hosts}
 	case path == "/stacks":
 		return http.StatusOK, map[string]any{"stacks": d.Stacks}
+	case path == "/stats/stacks":
+		return http.StatusOK, map[string]any{"stacks": d.StackStats}
 	case path == "/backups":
 		return http.StatusOK, d.Backups
+	case strings.HasPrefix(path, "/hosts/") && strings.HasSuffix(path, "/stats"):
+		host, ok := d.host(strings.TrimSuffix(strings.TrimPrefix(path, "/hosts/"), "/stats"))
+		if !ok {
+			return fail(http.StatusNotFound, "not_found", "no such host")
+		}
+		if s, ok := d.HostStats[host.ID]; ok && host.Online {
+			return http.StatusOK, s
+		}
+		return fail(http.StatusServiceUnavailable, "agent_offline", offlineMessage)
 	case path == "/containers":
 		return http.StatusOK, map[string]any{"containers": d.ListContainers(q.Get("host"), q.Get("stack"), q.Get("state"))}
 	case path == "/deployments":
@@ -75,6 +89,15 @@ func (d *Dataset) Respond(method, rawURL string) (int, any) {
 	case strings.HasPrefix(path, "/containers/"):
 		rest := strings.TrimPrefix(path, "/containers/")
 		id, tail, hasTail := strings.Cut(rest, "/")
+		if tail == "stats" {
+			if _, ok := d.Container(id); !ok {
+				return fail(http.StatusNotFound, "not_found", "no such container")
+			}
+			if s, ok := d.ContainerStats[id]; ok {
+				return http.StatusOK, s
+			}
+			return fail(http.StatusServiceUnavailable, "agent_offline", offlineMessage)
+		}
 		if hasTail && tail != "logs" {
 			break
 		}

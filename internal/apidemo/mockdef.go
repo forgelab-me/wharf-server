@@ -32,7 +32,32 @@ func (d *Dataset) MockDefinition() map[string]any {
 		logs = append(logs, map[string]any{"id": c.ID, "container": c.Name, "lines": lines})
 	}
 
+	// The figures of one host or container, found by id; those of an offline host
+	// are refused first, the way the controller refuses them.
+	var hostStats, containerStats []map[string]any
+	var offline []map[string]any
+	refuse := func(path string) {
+		offline = append(offline, map[string]any{"path": path, "status": 503,
+			"body": map[string]any{"error": map[string]any{"code": "agent_offline", "message": offlineMessage}}})
+	}
 	const api = "/api/v1"
+	for _, h := range d.Hosts {
+		if s, ok := d.HostStats[h.ID]; ok && h.Online {
+			hostStats = append(hostStats, map[string]any{"id": h.ID, "cpu_percent": s.CPUPercent, "cpu_cores": s.CPUCores,
+				"mem_used_bytes": s.MemUsedBytes, "mem_total_bytes": s.MemTotalBytes, "containers": s.Containers})
+		} else {
+			refuse(api + "/hosts/" + h.ID + "/stats")
+		}
+	}
+	for _, c := range d.Containers {
+		if s, ok := d.ContainerStats[c.ID]; ok {
+			containerStats = append(containerStats, map[string]any{"id": c.ID, "cpu_percent": s.CPUPercent,
+				"mem_used_bytes": s.MemUsedBytes, "mem_limit_bytes": s.MemLimitBytes})
+		} else {
+			refuse(api + "/containers/" + c.ID + "/stats")
+		}
+	}
+
 	device := map[string]any{
 		"id": "d-demo", "name": "iPhone", "scope": "write", "current": true,
 		"created_at": d.Now.UTC().Add(-24 * time.Hour).Format(time.RFC3339),
@@ -40,12 +65,13 @@ func (d *Dataset) MockDefinition() map[string]any {
 	}
 	// An administrator, so that the demo shows the backups.
 	user := map[string]any{"username": DemoUser, "role": "admin"}
-	return map[string]any{
+	definition := map[string]any{
 		"notFound": notFound("no such endpoint"),
 		"time":     map[string]any{"reference": d.Now.UTC().Format(time.RFC3339), "nanos": []string{"time_nano"}},
 		"data": map[string]any{
 			"hosts": d.Hosts, "stacks": d.Stacks, "containers": d.Containers,
 			"deployments": d.Deployments, "events": d.Events, "logs": logs,
+			"host_stats": hostStats, "container_stats": containerStats,
 		},
 		"routes": []map[string]any{
 			{"path": api + "/info", "body": map[string]any{"api_version": 1, "local_auth": true, "sso": map[string]any{"enabled": false}}},
@@ -75,6 +101,16 @@ func (d *Dataset) MockDefinition() map[string]any {
 			{"path": api + "/deployments", "list": "deployments", "wrap": "deployments",
 				"page": map[string]any{"limit": 20, "max": 100}},
 			{"path": api + "/backups", "body": d.Backups},
+			{"path": api + "/stats/stacks", "body": map[string]any{"stacks": d.StackStats}},
 		},
 	}
+	// The refusals come before the routes they are exceptions to.
+	routes := append(offline,
+		map[string]any{"path": api + "/hosts/{id}/stats", "item": "host_stats", "by": "id", "omit": []string{"id"},
+			"notFound": notFound("no such host")},
+		map[string]any{"path": api + "/containers/{id}/stats", "item": "container_stats", "by": "id", "omit": []string{"id"},
+			"notFound": notFound("no such container")},
+	)
+	definition["routes"] = append(routes, definition["routes"].([]map[string]any)...)
+	return definition
 }
