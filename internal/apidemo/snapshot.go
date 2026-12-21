@@ -33,6 +33,8 @@ type Snapshot struct {
 	Deployments []Deployment        `json:"deployments"`
 	Events      []Event             `json:"events"`
 	Logs        map[string][]string `json:"logs"` // by container id; every line starts with its RFC 3339 time
+
+	Backups Backups `json:"backups"`
 }
 
 // Snapshot captures the dataset, to be written to snapshot.json.
@@ -40,13 +42,15 @@ func (d *Dataset) Snapshot() Snapshot {
 	return Snapshot{
 		Reference: d.Now.UTC().Format(time.RFC3339), Hosts: d.Hosts, Stacks: d.Stacks, Containers: d.Containers,
 		Deployments: d.Deployments, Events: d.Events, Logs: d.logs,
+		Backups: d.Backups,
 	}
 }
 
 // FromSnapshot is the rule a consumer must follow: every time moves by now
 // minus the snapshot's reference. The fields that hold one are: a host's
 // last_seen_at, a deployment's created_at, an event's time and time_nano, a
-// container's created (Docker's format), and the first word of each log line.
+// container's created (Docker's format), a backup run's started_at and
+// finished_at, and the first word of each log line.
 func FromSnapshot(raw []byte, now time.Time) (*Dataset, error) {
 	var s Snapshot
 	if err := json.Unmarshal(raw, &s); err != nil {
@@ -65,7 +69,8 @@ func FromSnapshot(raw []byte, now time.Time) (*Dataset, error) {
 		return t.Add(delta).UTC().Format(layout), nil
 	}
 	d := &Dataset{Now: now.UTC(), Hosts: s.Hosts, Stacks: s.Stacks, Containers: s.Containers,
-		Deployments: s.Deployments, Events: s.Events, logs: map[string][]string{}}
+		Deployments: s.Deployments, Events: s.Events, logs: map[string][]string{},
+		Backups: s.Backups}
 	for i := range d.Hosts {
 		if d.Hosts[i].LastSeenAt != "" {
 			if d.Hosts[i].LastSeenAt, err = shift(time.RFC3339, d.Hosts[i].LastSeenAt); err != nil {
@@ -88,6 +93,27 @@ func FromSnapshot(raw []byte, now time.Time) (*Dataset, error) {
 			return nil, err
 		}
 		d.Events[i].TimeNano += delta.Nanoseconds()
+	}
+	shiftRuns := func(runs []BackupRun) error {
+		for i := range runs {
+			if runs[i].StartedAt, err = shift(time.RFC3339, runs[i].StartedAt); err != nil {
+				return err
+			}
+			if runs[i].FinishedAt != "" {
+				if runs[i].FinishedAt, err = shift(time.RFC3339, runs[i].FinishedAt); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+	if err := shiftRuns(d.Backups.Controller.Runs); err != nil {
+		return nil, err
+	}
+	for _, j := range d.Backups.Jobs {
+		if err := shiftRuns(j.Runs); err != nil {
+			return nil, err
+		}
 	}
 	for id, lines := range s.Logs {
 		for _, l := range lines {

@@ -175,6 +175,7 @@ func (a *app) apiMux(withHooks bool) http.Handler {
 	mux.HandleFunc("GET /api/v1/containers/{id}", a.apiAuth(a.apiContainerHandler))
 	mux.HandleFunc("GET /api/v1/containers/{id}/logs", a.apiAuth(a.apiContainerLogsHandler))
 	mux.HandleFunc("GET /api/v1/events", a.apiAuth(a.apiEventsHandler))
+	mux.HandleFunc("GET /api/v1/backups", a.apiAuth(a.apiBackupsHandler))
 	mux.HandleFunc("POST /api/v1/containers/{id}/restart", a.apiAuth(apiRequireWrite(a.apiContainerActionHandler("restart"))))
 	mux.HandleFunc("POST /api/v1/containers/{id}/stop", a.apiAuth(apiRequireWrite(a.apiContainerActionHandler("stop"))))
 
