@@ -1,0 +1,1316 @@
+{
+  "reference": "2026-12-20T12:00:00Z",
+  "note": "Answers of GET \u003cpath\u003e at the reference instant. Regenerate with: go test ./internal/apidemo -run 'TestSnapshotIsUpToDate|TestGolden' -update",
+  "cases": [
+    {
+      "path": "/api/v1/hosts",
+      "status": 200,
+      "body": {
+        "hosts": [
+          {
+            "id": "h-lab1",
+            "name": "lab-1",
+            "status": "connected",
+            "online": true,
+            "agent_version": "0.19.0",
+            "last_seen_at": "2026-12-20T11:59:48Z"
+          },
+          {
+            "id": "h-nas",
+            "name": "nas",
+            "status": "connected",
+            "online": true,
+            "agent_version": "0.19.0",
+            "last_seen_at": "2026-12-20T11:59:56Z"
+          },
+          {
+            "id": "h-edge",
+            "name": "edge-1",
+            "status": "connected",
+            "online": false,
+            "agent_version": "0.18.2",
+            "last_seen_at": "2026-12-20T08:50:00Z"
+          },
+          {
+            "id": "h-new",
+            "name": "new-box",
+            "status": "pending",
+            "online": false
+          }
+        ]
+      }
+    },
+    {
+      "path": "/api/v1/stacks",
+      "status": 200,
+      "body": {
+        "stacks": [
+          {
+            "id": "web",
+            "name": "web",
+            "host": "lab-1",
+            "trigger": "webhook",
+            "last_deployment_status": "succeeded",
+            "state": "ok",
+            "state_label": "running 2/2",
+            "running": 2,
+            "total": 2
+          },
+          {
+            "id": "blog",
+            "name": "blog",
+            "host": "lab-1",
+            "trigger": "polling",
+            "last_deployment_status": "succeeded",
+            "state": "ok",
+            "state_label": "running 2/2",
+            "running": 2,
+            "total": 2
+          },
+          {
+            "id": "monitoring",
+            "name": "monitoring",
+            "host": "lab-1",
+            "trigger": "manual",
+            "last_deployment_status": "succeeded",
+            "state": "warn",
+            "state_label": "partial 2/3",
+            "running": 2,
+            "total": 3
+          },
+          {
+            "id": "media",
+            "name": "media",
+            "host": "nas",
+            "trigger": "manual",
+            "last_deployment_status": "succeeded",
+            "state": "ok",
+            "state_label": "running 2/2",
+            "running": 2,
+            "total": 2
+          },
+          {
+            "id": "backups",
+            "name": "backups",
+            "host": "nas",
+            "trigger": "polling",
+            "last_deployment_status": "succeeded",
+            "state": "ok",
+            "state_label": "running 1/1",
+            "running": 1,
+            "total": 1
+          },
+          {
+            "id": "worker",
+            "name": "worker",
+            "host": "edge-1",
+            "trigger": "webhook",
+            "last_deployment_status": "failed",
+            "state": "bad",
+            "state_label": "down 0/1",
+            "running": 0,
+            "total": 1
+          }
+        ]
+      }
+    },
+    {
+      "path": "/api/v1/containers",
+      "status": 200,
+      "body": {
+        "containers": [
+          {
+            "id": "3f1a9c2b7d40",
+            "name": "web-traefik-1",
+            "image": "traefik:v3.3",
+            "state": "running",
+            "status": "Up 5 days",
+            "ports": "0.0.0.0:80-\u003e80/tcp, 0.0.0.0:443-\u003e443/tcp, [::]:80-\u003e80/tcp, [::]:443-\u003e443/tcp",
+            "created": "2026-12-14 14:00:00 +0000 UTC",
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "stack_id": "web",
+            "service": "traefik"
+          },
+          {
+            "id": "8b2e5d71a6c3",
+            "name": "web-storefront-1",
+            "image": "registry.example.com/demo/storefront:2.4.1",
+            "state": "running",
+            "status": "Up 5 hours (healthy)",
+            "ports": "3000/tcp",
+            "created": "2026-12-20 06:40:00 +0000 UTC",
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "stack_id": "web",
+            "service": "storefront"
+          },
+          {
+            "id": "c47f0e9a1b25",
+            "name": "blog-ghost-1",
+            "image": "ghost:5-alpine",
+            "state": "running",
+            "status": "Up 2 days",
+            "ports": "0.0.0.0:2368-\u003e2368/tcp",
+            "created": "2026-12-18 10:00:00 +0000 UTC",
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "stack_id": "blog",
+            "service": "ghost"
+          },
+          {
+            "id": "5d9a3c8e0f17",
+            "name": "blog-db-1",
+            "image": "mysql:8.4",
+            "state": "running",
+            "status": "Up 2 days (healthy)",
+            "ports": "3306/tcp, 33060/tcp",
+            "created": "2026-12-18 10:00:00 +0000 UTC",
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "stack_id": "blog",
+            "service": "db"
+          },
+          {
+            "id": "a1e6b04d9c82",
+            "name": "monitoring-prometheus-1",
+            "image": "prom/prometheus:v3.1.0",
+            "state": "running",
+            "status": "Up 9 hours",
+            "ports": "0.0.0.0:9090-\u003e9090/tcp",
+            "created": "2026-12-20 03:00:00 +0000 UTC",
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "stack_id": "monitoring",
+            "service": "prometheus"
+          },
+          {
+            "id": "e70c2f5b3a69",
+            "name": "monitoring-grafana-1",
+            "image": "grafana/grafana:11.5.1",
+            "state": "exited",
+            "status": "Exited (1) 3 hours ago",
+            "ports": "3000/tcp",
+            "created": "2026-12-20 03:00:00 +0000 UTC",
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "stack_id": "monitoring",
+            "service": "grafana"
+          },
+          {
+            "id": "2b8d6a14e0f9",
+            "name": "monitoring-node-exporter-1",
+            "image": "prom/node-exporter:v1.8.2",
+            "state": "running",
+            "status": "Up 9 hours",
+            "ports": "9100/tcp",
+            "created": "2026-12-20 03:00:00 +0000 UTC",
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "stack_id": "monitoring",
+            "service": "node-exporter"
+          },
+          {
+            "id": "94c3f7a02d5e",
+            "name": "dozzle",
+            "image": "amir20/dozzle:v8",
+            "state": "running",
+            "status": "Up 12 days",
+            "ports": "0.0.0.0:8888-\u003e8080/tcp",
+            "created": "2026-12-07 14:00:00 +0000 UTC",
+            "host_id": "h-lab1",
+            "host_name": "lab-1"
+          },
+          {
+            "id": "d05b81c6e3a4",
+            "name": "media-jellyfin-1",
+            "image": "jellyfin/jellyfin:10.10.3",
+            "state": "running",
+            "status": "Up 11 days (healthy)",
+            "ports": "0.0.0.0:8096-\u003e8096/tcp",
+            "created": "2026-12-09 12:00:00 +0000 UTC",
+            "host_id": "h-nas",
+            "host_name": "nas",
+            "stack_id": "media",
+            "service": "jellyfin"
+          },
+          {
+            "id": "7a4e92b0c1d8",
+            "name": "media-sonarr-1",
+            "image": "lscr.io/linuxserver/sonarr:4.0.11",
+            "state": "running",
+            "status": "Up 11 days",
+            "ports": "0.0.0.0:8989-\u003e8989/tcp",
+            "created": "2026-12-09 12:00:00 +0000 UTC",
+            "host_id": "h-nas",
+            "host_name": "nas",
+            "stack_id": "media",
+            "service": "sonarr"
+          },
+          {
+            "id": "b69d1f3e8a07",
+            "name": "backups-restic-1",
+            "image": "restic/restic:0.17.3",
+            "state": "running",
+            "status": "Up 1 day",
+            "created": "2026-12-19 06:00:00 +0000 UTC",
+            "host_id": "h-nas",
+            "host_name": "nas",
+            "stack_id": "backups",
+            "service": "restic"
+          },
+          {
+            "id": "f2c85a7d4b61",
+            "name": "worker-runner-1",
+            "image": "registry.example.com/demo/runner:1.8.0",
+            "state": "exited",
+            "status": "Exited (137) 3 hours ago",
+            "created": "2026-12-19 06:00:00 +0000 UTC",
+            "host_id": "h-edge",
+            "host_name": "edge-1",
+            "stack_id": "worker",
+            "service": "runner"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/api/v1/containers?host=h-nas",
+      "status": 200,
+      "body": {
+        "containers": [
+          {
+            "id": "d05b81c6e3a4",
+            "name": "media-jellyfin-1",
+            "image": "jellyfin/jellyfin:10.10.3",
+            "state": "running",
+            "status": "Up 11 days (healthy)",
+            "ports": "0.0.0.0:8096-\u003e8096/tcp",
+            "created": "2026-12-09 12:00:00 +0000 UTC",
+            "host_id": "h-nas",
+            "host_name": "nas",
+            "stack_id": "media",
+            "service": "jellyfin"
+          },
+          {
+            "id": "7a4e92b0c1d8",
+            "name": "media-sonarr-1",
+            "image": "lscr.io/linuxserver/sonarr:4.0.11",
+            "state": "running",
+            "status": "Up 11 days",
+            "ports": "0.0.0.0:8989-\u003e8989/tcp",
+            "created": "2026-12-09 12:00:00 +0000 UTC",
+            "host_id": "h-nas",
+            "host_name": "nas",
+            "stack_id": "media",
+            "service": "sonarr"
+          },
+          {
+            "id": "b69d1f3e8a07",
+            "name": "backups-restic-1",
+            "image": "restic/restic:0.17.3",
+            "state": "running",
+            "status": "Up 1 day",
+            "created": "2026-12-19 06:00:00 +0000 UTC",
+            "host_id": "h-nas",
+            "host_name": "nas",
+            "stack_id": "backups",
+            "service": "restic"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/api/v1/containers?stack=monitoring",
+      "status": 200,
+      "body": {
+        "containers": [
+          {
+            "id": "a1e6b04d9c82",
+            "name": "monitoring-prometheus-1",
+            "image": "prom/prometheus:v3.1.0",
+            "state": "running",
+            "status": "Up 9 hours",
+            "ports": "0.0.0.0:9090-\u003e9090/tcp",
+            "created": "2026-12-20 03:00:00 +0000 UTC",
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "stack_id": "monitoring",
+            "service": "prometheus"
+          },
+          {
+            "id": "e70c2f5b3a69",
+            "name": "monitoring-grafana-1",
+            "image": "grafana/grafana:11.5.1",
+            "state": "exited",
+            "status": "Exited (1) 3 hours ago",
+            "ports": "3000/tcp",
+            "created": "2026-12-20 03:00:00 +0000 UTC",
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "stack_id": "monitoring",
+            "service": "grafana"
+          },
+          {
+            "id": "2b8d6a14e0f9",
+            "name": "monitoring-node-exporter-1",
+            "image": "prom/node-exporter:v1.8.2",
+            "state": "running",
+            "status": "Up 9 hours",
+            "ports": "9100/tcp",
+            "created": "2026-12-20 03:00:00 +0000 UTC",
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "stack_id": "monitoring",
+            "service": "node-exporter"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/api/v1/containers?state=exited",
+      "status": 200,
+      "body": {
+        "containers": [
+          {
+            "id": "e70c2f5b3a69",
+            "name": "monitoring-grafana-1",
+            "image": "grafana/grafana:11.5.1",
+            "state": "exited",
+            "status": "Exited (1) 3 hours ago",
+            "ports": "3000/tcp",
+            "created": "2026-12-20 03:00:00 +0000 UTC",
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "stack_id": "monitoring",
+            "service": "grafana"
+          },
+          {
+            "id": "f2c85a7d4b61",
+            "name": "worker-runner-1",
+            "image": "registry.example.com/demo/runner:1.8.0",
+            "state": "exited",
+            "status": "Exited (137) 3 hours ago",
+            "created": "2026-12-19 06:00:00 +0000 UTC",
+            "host_id": "h-edge",
+            "host_name": "edge-1",
+            "stack_id": "worker",
+            "service": "runner"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/api/v1/containers?host=h-lab1\u0026stack=web\u0026state=running",
+      "status": 200,
+      "body": {
+        "containers": [
+          {
+            "id": "3f1a9c2b7d40",
+            "name": "web-traefik-1",
+            "image": "traefik:v3.3",
+            "state": "running",
+            "status": "Up 5 days",
+            "ports": "0.0.0.0:80-\u003e80/tcp, 0.0.0.0:443-\u003e443/tcp, [::]:80-\u003e80/tcp, [::]:443-\u003e443/tcp",
+            "created": "2026-12-14 14:00:00 +0000 UTC",
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "stack_id": "web",
+            "service": "traefik"
+          },
+          {
+            "id": "8b2e5d71a6c3",
+            "name": "web-storefront-1",
+            "image": "registry.example.com/demo/storefront:2.4.1",
+            "state": "running",
+            "status": "Up 5 hours (healthy)",
+            "ports": "3000/tcp",
+            "created": "2026-12-20 06:40:00 +0000 UTC",
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "stack_id": "web",
+            "service": "storefront"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/api/v1/containers?host=nobody",
+      "status": 200,
+      "body": {
+        "containers": []
+      }
+    },
+    {
+      "path": "/api/v1/containers/e70c2f5b3a69",
+      "status": 200,
+      "body": {
+        "id": "e70c2f5b3a69",
+        "name": "monitoring-grafana-1",
+        "image": "grafana/grafana:11.5.1",
+        "state": "exited",
+        "status": "Exited (1) 3 hours ago",
+        "ports": "3000/tcp",
+        "created": "2026-12-20 03:00:00 +0000 UTC",
+        "host_id": "h-lab1",
+        "host_name": "lab-1",
+        "stack_id": "monitoring",
+        "service": "grafana"
+      }
+    },
+    {
+      "path": "/api/v1/containers/nope",
+      "status": 404,
+      "body": {
+        "error": {
+          "code": "not_found",
+          "message": "no such container"
+        }
+      }
+    },
+    {
+      "path": "/api/v1/containers/8b2e5d71a6c3/logs",
+      "status": 200,
+      "body": {
+        "container": "web-storefront-1",
+        "tail": "500",
+        "lines": [
+          "2026-12-20T06:40:00Z \u001b[36mINFO\u001b[0m  storefront 2.4.1 starting",
+          "2026-12-20T06:41:00Z \u001b[33mWARN\u001b[0m  cache is cold, warming up",
+          "2026-12-20T06:42:00Z \u001b[36mINFO\u001b[0m  listening on :3000",
+          "2026-12-20T10:00:00Z \u001b[36mINFO\u001b[0m  order 10482 paid",
+          "2026-12-20T11:20:00Z \u001b[31mERROR\u001b[0m payment provider timeout, retrying (1/3)",
+          "2026-12-20T11:20:00Z \u001b[36mINFO\u001b[0m  order 10483 paid"
+        ]
+      }
+    },
+    {
+      "path": "/api/v1/containers/8b2e5d71a6c3/logs?tail=100",
+      "status": 200,
+      "body": {
+        "container": "web-storefront-1",
+        "tail": "100",
+        "lines": [
+          "2026-12-20T06:40:00Z \u001b[36mINFO\u001b[0m  storefront 2.4.1 starting",
+          "2026-12-20T06:41:00Z \u001b[33mWARN\u001b[0m  cache is cold, warming up",
+          "2026-12-20T06:42:00Z \u001b[36mINFO\u001b[0m  listening on :3000",
+          "2026-12-20T10:00:00Z \u001b[36mINFO\u001b[0m  order 10482 paid",
+          "2026-12-20T11:20:00Z \u001b[31mERROR\u001b[0m payment provider timeout, retrying (1/3)",
+          "2026-12-20T11:20:00Z \u001b[36mINFO\u001b[0m  order 10483 paid"
+        ]
+      }
+    },
+    {
+      "path": "/api/v1/containers/8b2e5d71a6c3/logs?tail=all",
+      "status": 200,
+      "body": {
+        "container": "web-storefront-1",
+        "tail": "all",
+        "lines": [
+          "2026-12-20T06:40:00Z \u001b[36mINFO\u001b[0m  storefront 2.4.1 starting",
+          "2026-12-20T06:41:00Z \u001b[33mWARN\u001b[0m  cache is cold, warming up",
+          "2026-12-20T06:42:00Z \u001b[36mINFO\u001b[0m  listening on :3000",
+          "2026-12-20T10:00:00Z \u001b[36mINFO\u001b[0m  order 10482 paid",
+          "2026-12-20T11:20:00Z \u001b[31mERROR\u001b[0m payment provider timeout, retrying (1/3)",
+          "2026-12-20T11:20:00Z \u001b[36mINFO\u001b[0m  order 10483 paid"
+        ]
+      }
+    },
+    {
+      "path": "/api/v1/containers/8b2e5d71a6c3/logs?tail=7",
+      "status": 200,
+      "body": {
+        "container": "web-storefront-1",
+        "tail": "500",
+        "lines": [
+          "2026-12-20T06:40:00Z \u001b[36mINFO\u001b[0m  storefront 2.4.1 starting",
+          "2026-12-20T06:41:00Z \u001b[33mWARN\u001b[0m  cache is cold, warming up",
+          "2026-12-20T06:42:00Z \u001b[36mINFO\u001b[0m  listening on :3000",
+          "2026-12-20T10:00:00Z \u001b[36mINFO\u001b[0m  order 10482 paid",
+          "2026-12-20T11:20:00Z \u001b[31mERROR\u001b[0m payment provider timeout, retrying (1/3)",
+          "2026-12-20T11:20:00Z \u001b[36mINFO\u001b[0m  order 10483 paid"
+        ]
+      }
+    },
+    {
+      "path": "/api/v1/containers/b69d1f3e8a07/logs",
+      "status": 200,
+      "body": {
+        "container": "backups-restic-1",
+        "tail": "500",
+        "lines": [
+          "(nothing logged recently)"
+        ]
+      }
+    },
+    {
+      "path": "/api/v1/containers/nope/logs",
+      "status": 404,
+      "body": {
+        "error": {
+          "code": "not_found",
+          "message": "no such container"
+        }
+      }
+    },
+    {
+      "path": "/api/v1/events",
+      "status": 200,
+      "body": {
+        "events": [
+          {
+            "id": 22,
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "time": "2026-12-20T09:00:00.001Z",
+            "time_nano": 1797757200001000000,
+            "kind": "crashed",
+            "container_id": "e70c2f5b3a69",
+            "name": "monitoring-grafana-1",
+            "image": "grafana/grafana:11.5.1",
+            "stack_id": "monitoring",
+            "service": "grafana",
+            "detail": "exit 1"
+          },
+          {
+            "id": 21,
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "time": "2026-12-20T09:00:00Z",
+            "time_nano": 1797757200000000000,
+            "kind": "exited",
+            "container_id": "e70c2f5b3a69",
+            "name": "monitoring-grafana-1",
+            "image": "grafana/grafana:11.5.1",
+            "stack_id": "monitoring",
+            "service": "grafana",
+            "detail": "exit 1"
+          },
+          {
+            "id": 20,
+            "host_id": "h-edge",
+            "host_name": "edge-1",
+            "time": "2026-12-20T08:40:00.001Z",
+            "time_nano": 1797756000001000000,
+            "kind": "exited",
+            "container_id": "f2c85a7d4b61",
+            "name": "worker-runner-1",
+            "image": "registry.example.com/demo/runner:1.8.0",
+            "stack_id": "worker",
+            "service": "runner",
+            "detail": "exit 137"
+          },
+          {
+            "id": 19,
+            "host_id": "h-edge",
+            "host_name": "edge-1",
+            "time": "2026-12-20T08:40:00Z",
+            "time_nano": 1797756000000000000,
+            "kind": "oom",
+            "container_id": "f2c85a7d4b61",
+            "name": "worker-runner-1",
+            "image": "registry.example.com/demo/runner:1.8.0",
+            "stack_id": "worker",
+            "service": "runner"
+          },
+          {
+            "id": 18,
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "time": "2026-12-20T06:42:00Z",
+            "time_nano": 1797748920000000000,
+            "kind": "healthy",
+            "container_id": "8b2e5d71a6c3",
+            "name": "web-storefront-1",
+            "image": "registry.example.com/demo/storefront:2.4.1",
+            "stack_id": "web",
+            "service": "storefront"
+          },
+          {
+            "id": 17,
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "time": "2026-12-20T06:41:00Z",
+            "time_nano": 1797748860000000000,
+            "kind": "unhealthy",
+            "container_id": "8b2e5d71a6c3",
+            "name": "web-storefront-1",
+            "image": "registry.example.com/demo/storefront:2.4.1",
+            "stack_id": "web",
+            "service": "storefront"
+          },
+          {
+            "id": 16,
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "time": "2026-12-20T06:40:00Z",
+            "time_nano": 1797748800000000000,
+            "kind": "started",
+            "container_id": "8b2e5d71a6c3",
+            "name": "web-storefront-1",
+            "image": "registry.example.com/demo/storefront:2.4.1",
+            "stack_id": "web",
+            "service": "storefront"
+          },
+          {
+            "id": 15,
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "time": "2026-12-20T06:39:00Z",
+            "time_nano": 1797748740000000000,
+            "kind": "stopped",
+            "container_id": "8b2e5d71a6c3",
+            "name": "web-storefront-1",
+            "image": "registry.example.com/demo/storefront:2.4.1",
+            "stack_id": "web",
+            "service": "storefront"
+          },
+          {
+            "id": 14,
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "time": "2026-12-20T03:00:00.002Z",
+            "time_nano": 1797735600002000000,
+            "kind": "started",
+            "container_id": "2b8d6a14e0f9",
+            "name": "monitoring-node-exporter-1",
+            "image": "prom/node-exporter:v1.8.2",
+            "stack_id": "monitoring",
+            "service": "node-exporter"
+          },
+          {
+            "id": 13,
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "time": "2026-12-20T03:00:00.001Z",
+            "time_nano": 1797735600001000000,
+            "kind": "started",
+            "container_id": "e70c2f5b3a69",
+            "name": "monitoring-grafana-1",
+            "image": "grafana/grafana:11.5.1",
+            "stack_id": "monitoring",
+            "service": "grafana"
+          },
+          {
+            "id": 12,
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "time": "2026-12-20T03:00:00Z",
+            "time_nano": 1797735600000000000,
+            "kind": "started",
+            "container_id": "a1e6b04d9c82",
+            "name": "monitoring-prometheus-1",
+            "image": "prom/prometheus:v3.1.0",
+            "stack_id": "monitoring",
+            "service": "prometheus"
+          },
+          {
+            "id": 11,
+            "host_id": "h-nas",
+            "host_name": "nas",
+            "time": "2026-12-20T01:00:00Z",
+            "time_nano": 1797728400000000000,
+            "kind": "started",
+            "container_id": "7a4e92b0c1d8",
+            "name": "media-sonarr-1",
+            "image": "lscr.io/linuxserver/sonarr:4.0.11",
+            "stack_id": "media",
+            "service": "sonarr"
+          },
+          {
+            "id": 10,
+            "host_id": "h-nas",
+            "host_name": "nas",
+            "time": "2026-12-19T08:10:00Z",
+            "time_nano": 1797667800000000000,
+            "kind": "healthy",
+            "container_id": "d05b81c6e3a4",
+            "name": "media-jellyfin-1",
+            "image": "jellyfin/jellyfin:10.10.3",
+            "stack_id": "media",
+            "service": "jellyfin"
+          },
+          {
+            "id": 9,
+            "host_id": "h-nas",
+            "host_name": "nas",
+            "time": "2026-12-19T08:00:00.001Z",
+            "time_nano": 1797667200001000000,
+            "kind": "healed",
+            "container_id": "d05b81c6e3a4",
+            "name": "media-jellyfin-1",
+            "image": "jellyfin/jellyfin:10.10.3",
+            "stack_id": "media",
+            "service": "jellyfin",
+            "detail": "restarted after 3 failed checks"
+          },
+          {
+            "id": 8,
+            "host_id": "h-nas",
+            "host_name": "nas",
+            "time": "2026-12-19T08:00:00Z",
+            "time_nano": 1797667200000000000,
+            "kind": "unhealthy",
+            "container_id": "d05b81c6e3a4",
+            "name": "media-jellyfin-1",
+            "image": "jellyfin/jellyfin:10.10.3",
+            "stack_id": "media",
+            "service": "jellyfin"
+          },
+          {
+            "id": 7,
+            "host_id": "h-edge",
+            "host_name": "edge-1",
+            "time": "2026-12-19T06:00:00.001Z",
+            "time_nano": 1797660000001000000,
+            "kind": "started",
+            "container_id": "f2c85a7d4b61",
+            "name": "worker-runner-1",
+            "image": "registry.example.com/demo/runner:1.8.0",
+            "stack_id": "worker",
+            "service": "runner"
+          },
+          {
+            "id": 6,
+            "host_id": "h-nas",
+            "host_name": "nas",
+            "time": "2026-12-19T06:00:00Z",
+            "time_nano": 1797660000000000000,
+            "kind": "started",
+            "container_id": "b69d1f3e8a07",
+            "name": "backups-restic-1",
+            "image": "restic/restic:0.17.3",
+            "stack_id": "backups",
+            "service": "restic"
+          },
+          {
+            "id": 5,
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "time": "2026-12-18T10:00:00.001Z",
+            "time_nano": 1797588000001000000,
+            "kind": "started",
+            "container_id": "c47f0e9a1b25",
+            "name": "blog-ghost-1",
+            "image": "ghost:5-alpine",
+            "stack_id": "blog",
+            "service": "ghost"
+          },
+          {
+            "id": 4,
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "time": "2026-12-18T10:00:00Z",
+            "time_nano": 1797588000000000000,
+            "kind": "started",
+            "container_id": "5d9a3c8e0f17",
+            "name": "blog-db-1",
+            "image": "mysql:8.4",
+            "stack_id": "blog",
+            "service": "db"
+          },
+          {
+            "id": 3,
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "time": "2026-12-17T09:00:00Z",
+            "time_nano": 1797498000000000000,
+            "kind": "healed",
+            "container_id": "94c3f7a02d5e",
+            "name": "dozzle",
+            "image": "amir20/dozzle:v8",
+            "detail": "restarted after 3 failed checks"
+          },
+          {
+            "id": 2,
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "time": "2026-12-14T14:00:00Z",
+            "time_nano": 1797256800000000000,
+            "kind": "started",
+            "container_id": "3f1a9c2b7d40",
+            "name": "web-traefik-1",
+            "image": "traefik:v3.3",
+            "stack_id": "web",
+            "service": "traefik"
+          },
+          {
+            "id": 1,
+            "host_id": "h-nas",
+            "host_name": "nas",
+            "time": "2026-12-09T12:00:00Z",
+            "time_nano": 1796817600000000000,
+            "kind": "started",
+            "container_id": "d05b81c6e3a4",
+            "name": "media-jellyfin-1",
+            "image": "jellyfin/jellyfin:10.10.3",
+            "stack_id": "media",
+            "service": "jellyfin"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/api/v1/events?limit=5",
+      "status": 200,
+      "body": {
+        "events": [
+          {
+            "id": 22,
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "time": "2026-12-20T09:00:00.001Z",
+            "time_nano": 1797757200001000000,
+            "kind": "crashed",
+            "container_id": "e70c2f5b3a69",
+            "name": "monitoring-grafana-1",
+            "image": "grafana/grafana:11.5.1",
+            "stack_id": "monitoring",
+            "service": "grafana",
+            "detail": "exit 1"
+          },
+          {
+            "id": 21,
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "time": "2026-12-20T09:00:00Z",
+            "time_nano": 1797757200000000000,
+            "kind": "exited",
+            "container_id": "e70c2f5b3a69",
+            "name": "monitoring-grafana-1",
+            "image": "grafana/grafana:11.5.1",
+            "stack_id": "monitoring",
+            "service": "grafana",
+            "detail": "exit 1"
+          },
+          {
+            "id": 20,
+            "host_id": "h-edge",
+            "host_name": "edge-1",
+            "time": "2026-12-20T08:40:00.001Z",
+            "time_nano": 1797756000001000000,
+            "kind": "exited",
+            "container_id": "f2c85a7d4b61",
+            "name": "worker-runner-1",
+            "image": "registry.example.com/demo/runner:1.8.0",
+            "stack_id": "worker",
+            "service": "runner",
+            "detail": "exit 137"
+          },
+          {
+            "id": 19,
+            "host_id": "h-edge",
+            "host_name": "edge-1",
+            "time": "2026-12-20T08:40:00Z",
+            "time_nano": 1797756000000000000,
+            "kind": "oom",
+            "container_id": "f2c85a7d4b61",
+            "name": "worker-runner-1",
+            "image": "registry.example.com/demo/runner:1.8.0",
+            "stack_id": "worker",
+            "service": "runner"
+          },
+          {
+            "id": 18,
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "time": "2026-12-20T06:42:00Z",
+            "time_nano": 1797748920000000000,
+            "kind": "healthy",
+            "container_id": "8b2e5d71a6c3",
+            "name": "web-storefront-1",
+            "image": "registry.example.com/demo/storefront:2.4.1",
+            "stack_id": "web",
+            "service": "storefront"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/api/v1/events?host=h-nas\u0026kind=started",
+      "status": 200,
+      "body": {
+        "events": [
+          {
+            "id": 11,
+            "host_id": "h-nas",
+            "host_name": "nas",
+            "time": "2026-12-20T01:00:00Z",
+            "time_nano": 1797728400000000000,
+            "kind": "started",
+            "container_id": "7a4e92b0c1d8",
+            "name": "media-sonarr-1",
+            "image": "lscr.io/linuxserver/sonarr:4.0.11",
+            "stack_id": "media",
+            "service": "sonarr"
+          },
+          {
+            "id": 6,
+            "host_id": "h-nas",
+            "host_name": "nas",
+            "time": "2026-12-19T06:00:00Z",
+            "time_nano": 1797660000000000000,
+            "kind": "started",
+            "container_id": "b69d1f3e8a07",
+            "name": "backups-restic-1",
+            "image": "restic/restic:0.17.3",
+            "stack_id": "backups",
+            "service": "restic"
+          },
+          {
+            "id": 1,
+            "host_id": "h-nas",
+            "host_name": "nas",
+            "time": "2026-12-09T12:00:00Z",
+            "time_nano": 1796817600000000000,
+            "kind": "started",
+            "container_id": "d05b81c6e3a4",
+            "name": "media-jellyfin-1",
+            "image": "jellyfin/jellyfin:10.10.3",
+            "stack_id": "media",
+            "service": "jellyfin"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/api/v1/events?stack=monitoring",
+      "status": 200,
+      "body": {
+        "events": [
+          {
+            "id": 22,
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "time": "2026-12-20T09:00:00.001Z",
+            "time_nano": 1797757200001000000,
+            "kind": "crashed",
+            "container_id": "e70c2f5b3a69",
+            "name": "monitoring-grafana-1",
+            "image": "grafana/grafana:11.5.1",
+            "stack_id": "monitoring",
+            "service": "grafana",
+            "detail": "exit 1"
+          },
+          {
+            "id": 21,
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "time": "2026-12-20T09:00:00Z",
+            "time_nano": 1797757200000000000,
+            "kind": "exited",
+            "container_id": "e70c2f5b3a69",
+            "name": "monitoring-grafana-1",
+            "image": "grafana/grafana:11.5.1",
+            "stack_id": "monitoring",
+            "service": "grafana",
+            "detail": "exit 1"
+          },
+          {
+            "id": 14,
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "time": "2026-12-20T03:00:00.002Z",
+            "time_nano": 1797735600002000000,
+            "kind": "started",
+            "container_id": "2b8d6a14e0f9",
+            "name": "monitoring-node-exporter-1",
+            "image": "prom/node-exporter:v1.8.2",
+            "stack_id": "monitoring",
+            "service": "node-exporter"
+          },
+          {
+            "id": 13,
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "time": "2026-12-20T03:00:00.001Z",
+            "time_nano": 1797735600001000000,
+            "kind": "started",
+            "container_id": "e70c2f5b3a69",
+            "name": "monitoring-grafana-1",
+            "image": "grafana/grafana:11.5.1",
+            "stack_id": "monitoring",
+            "service": "grafana"
+          },
+          {
+            "id": 12,
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "time": "2026-12-20T03:00:00Z",
+            "time_nano": 1797735600000000000,
+            "kind": "started",
+            "container_id": "a1e6b04d9c82",
+            "name": "monitoring-prometheus-1",
+            "image": "prom/prometheus:v3.1.0",
+            "stack_id": "monitoring",
+            "service": "prometheus"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/api/v1/events?limit=5\u0026before=1797748920000000000",
+      "status": 200,
+      "body": {
+        "events": [
+          {
+            "id": 17,
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "time": "2026-12-20T06:41:00Z",
+            "time_nano": 1797748860000000000,
+            "kind": "unhealthy",
+            "container_id": "8b2e5d71a6c3",
+            "name": "web-storefront-1",
+            "image": "registry.example.com/demo/storefront:2.4.1",
+            "stack_id": "web",
+            "service": "storefront"
+          },
+          {
+            "id": 16,
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "time": "2026-12-20T06:40:00Z",
+            "time_nano": 1797748800000000000,
+            "kind": "started",
+            "container_id": "8b2e5d71a6c3",
+            "name": "web-storefront-1",
+            "image": "registry.example.com/demo/storefront:2.4.1",
+            "stack_id": "web",
+            "service": "storefront"
+          },
+          {
+            "id": 15,
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "time": "2026-12-20T06:39:00Z",
+            "time_nano": 1797748740000000000,
+            "kind": "stopped",
+            "container_id": "8b2e5d71a6c3",
+            "name": "web-storefront-1",
+            "image": "registry.example.com/demo/storefront:2.4.1",
+            "stack_id": "web",
+            "service": "storefront"
+          },
+          {
+            "id": 14,
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "time": "2026-12-20T03:00:00.002Z",
+            "time_nano": 1797735600002000000,
+            "kind": "started",
+            "container_id": "2b8d6a14e0f9",
+            "name": "monitoring-node-exporter-1",
+            "image": "prom/node-exporter:v1.8.2",
+            "stack_id": "monitoring",
+            "service": "node-exporter"
+          },
+          {
+            "id": 13,
+            "host_id": "h-lab1",
+            "host_name": "lab-1",
+            "time": "2026-12-20T03:00:00.001Z",
+            "time_nano": 1797735600001000000,
+            "kind": "started",
+            "container_id": "e70c2f5b3a69",
+            "name": "monitoring-grafana-1",
+            "image": "grafana/grafana:11.5.1",
+            "stack_id": "monitoring",
+            "service": "grafana"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/api/v1/events?before=abc",
+      "status": 400,
+      "body": {
+        "error": {
+          "code": "invalid_request",
+          "message": "before must be a time_nano value"
+        }
+      }
+    },
+    {
+      "path": "/api/v1/events?limit=0",
+      "status": 400,
+      "body": {
+        "error": {
+          "code": "invalid_request",
+          "message": "limit must be a positive number"
+        }
+      }
+    },
+    {
+      "path": "/api/v1/deployments",
+      "status": 200,
+      "body": {
+        "deployments": [
+          {
+            "stack_id": "worker",
+            "stack": "worker",
+            "host": "edge-1",
+            "action": "up",
+            "trigger": "webhook",
+            "status": "failed",
+            "created_at": "2026-12-20T08:35:00Z"
+          },
+          {
+            "stack_id": "web",
+            "stack": "web",
+            "host": "lab-1",
+            "action": "up",
+            "trigger": "webhook",
+            "status": "succeeded",
+            "created_at": "2026-12-20T06:40:00Z"
+          },
+          {
+            "stack_id": "monitoring",
+            "stack": "monitoring",
+            "host": "lab-1",
+            "action": "up",
+            "trigger": "manual",
+            "status": "succeeded",
+            "created_at": "2026-12-20T03:00:00Z"
+          },
+          {
+            "stack_id": "media",
+            "stack": "media",
+            "host": "nas",
+            "action": "up",
+            "trigger": "image-update",
+            "status": "succeeded",
+            "created_at": "2026-12-20T01:00:00Z"
+          },
+          {
+            "stack_id": "blog",
+            "stack": "blog",
+            "host": "lab-1",
+            "action": "up",
+            "trigger": "polling",
+            "status": "succeeded",
+            "created_at": "2026-12-19T10:00:00Z"
+          },
+          {
+            "stack_id": "web",
+            "stack": "web",
+            "host": "lab-1",
+            "action": "up",
+            "trigger": "cert-update",
+            "status": "succeeded",
+            "created_at": "2026-12-19T06:00:00Z"
+          },
+          {
+            "stack_id": "backups",
+            "stack": "backups",
+            "host": "nas",
+            "action": "up",
+            "trigger": "polling",
+            "status": "succeeded",
+            "created_at": "2026-12-19T05:00:00Z"
+          },
+          {
+            "stack_id": "blog",
+            "stack": "blog",
+            "host": "lab-1",
+            "action": "up",
+            "trigger": "polling",
+            "status": "succeeded",
+            "created_at": "2026-12-18T08:00:00Z"
+          },
+          {
+            "stack_id": "worker",
+            "stack": "worker",
+            "host": "edge-1",
+            "action": "up",
+            "trigger": "webhook",
+            "status": "succeeded",
+            "created_at": "2026-12-18T06:00:00Z"
+          },
+          {
+            "stack_id": "media",
+            "stack": "media",
+            "host": "nas",
+            "action": "up",
+            "trigger": "manual",
+            "status": "succeeded",
+            "created_at": "2026-12-15T12:00:00Z"
+          },
+          {
+            "stack_id": "monitoring",
+            "stack": "monitoring",
+            "host": "lab-1",
+            "action": "up",
+            "trigger": "manual",
+            "status": "succeeded",
+            "created_at": "2026-12-15T02:00:00Z"
+          },
+          {
+            "stack_id": "web",
+            "stack": "web",
+            "host": "lab-1",
+            "action": "up",
+            "trigger": "webhook",
+            "status": "succeeded",
+            "created_at": "2026-12-14T10:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/api/v1/deployments?limit=3",
+      "status": 200,
+      "body": {
+        "deployments": [
+          {
+            "stack_id": "worker",
+            "stack": "worker",
+            "host": "edge-1",
+            "action": "up",
+            "trigger": "webhook",
+            "status": "failed",
+            "created_at": "2026-12-20T08:35:00Z"
+          },
+          {
+            "stack_id": "web",
+            "stack": "web",
+            "host": "lab-1",
+            "action": "up",
+            "trigger": "webhook",
+            "status": "succeeded",
+            "created_at": "2026-12-20T06:40:00Z"
+          },
+          {
+            "stack_id": "monitoring",
+            "stack": "monitoring",
+            "host": "lab-1",
+            "action": "up",
+            "trigger": "manual",
+            "status": "succeeded",
+            "created_at": "2026-12-20T03:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/api/v1/deployments?limit=0",
+      "status": 400,
+      "body": {
+        "error": {
+          "code": "invalid_request",
+          "message": "limit must be a positive number"
+        }
+      }
+    },
+    {
+      "path": "/api/v1/nothing",
+      "status": 404,
+      "body": {
+        "error": {
+          "code": "not_found",
+          "message": "no such endpoint"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+[
+  {"stack": "web", "action": "up", "trigger": "webhook", "status": "succeeded", "ago": "5h20m"},
+  {"stack": "monitoring", "action": "up", "trigger": "manual", "status": "succeeded", "ago": "9h"},
+  {"stack": "worker", "action": "up", "trigger": "webhook", "status": "failed", "ago": "3h25m"},
+  {"stack": "media", "action": "up", "trigger": "image-update", "status": "succeeded", "ago": "11h"},
+  {"stack": "blog", "action": "up", "trigger": "polling", "status": "succeeded", "ago": "26h"},
+  {"stack": "web", "action": "up", "trigger": "cert-update", "status": "succeeded", "ago": "30h"},
+  {"stack": "backups", "action": "up", "trigger": "polling", "status": "succeeded", "ago": "31h"},
+  {"stack": "worker", "action": "up", "trigger": "webhook", "status": "succeeded", "ago": "54h"},
+  {"stack": "blog", "action": "up", "trigger": "polling", "status": "succeeded", "ago": "52h"},
+  {"stack": "media", "action": "up", "trigger": "manual", "status": "succeeded", "ago": "120h"},
+  {"stack": "monitoring", "action": "up", "trigger": "manual", "status": "succeeded", "ago": "130h"},
+  {"stack": "web", "action": "up", "trigger": "webhook", "status": "succeeded", "ago": "146h"}
+]

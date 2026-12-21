@@ -1,0 +1,6 @@
+[
+  {"id": "h-lab1", "name": "lab-1", "status": "connected", "online": true, "agent_version": "0.19.0", "seen_ago": "12s"},
+  {"id": "h-nas", "name": "nas", "status": "connected", "online": true, "agent_version": "0.19.0", "seen_ago": "4s"},
+  {"id": "h-edge", "name": "edge-1", "status": "connected", "online": false, "agent_version": "0.18.2", "seen_ago": "3h10m"},
+  {"id": "h-new", "name": "new-box", "status": "pending", "online": false}
+]

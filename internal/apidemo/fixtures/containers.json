@@ -1,0 +1,14 @@
+[
+  {"id": "3f1a9c2b7d40", "name": "web-traefik-1", "image": "traefik:v3.3", "host": "h-lab1", "stack": "web", "service": "traefik", "ports": "0.0.0.0:80->80/tcp, 0.0.0.0:443->443/tcp, [::]:80->80/tcp, [::]:443->443/tcp", "state": "running", "for": "142h"},
+  {"id": "8b2e5d71a6c3", "name": "web-storefront-1", "image": "registry.example.com/demo/storefront:2.4.1", "host": "h-lab1", "stack": "web", "service": "storefront", "ports": "3000/tcp", "state": "running", "for": "5h20m", "health": "healthy"},
+  {"id": "c47f0e9a1b25", "name": "blog-ghost-1", "image": "ghost:5-alpine", "host": "h-lab1", "stack": "blog", "service": "ghost", "ports": "0.0.0.0:2368->2368/tcp", "state": "running", "for": "50h"},
+  {"id": "5d9a3c8e0f17", "name": "blog-db-1", "image": "mysql:8.4", "host": "h-lab1", "stack": "blog", "service": "db", "ports": "3306/tcp, 33060/tcp", "state": "running", "for": "50h", "health": "healthy"},
+  {"id": "a1e6b04d9c82", "name": "monitoring-prometheus-1", "image": "prom/prometheus:v3.1.0", "host": "h-lab1", "stack": "monitoring", "service": "prometheus", "ports": "0.0.0.0:9090->9090/tcp", "state": "running", "for": "9h"},
+  {"id": "e70c2f5b3a69", "name": "monitoring-grafana-1", "image": "grafana/grafana:11.5.1", "host": "h-lab1", "stack": "monitoring", "service": "grafana", "ports": "3000/tcp", "state": "exited", "for": "9h", "exited_ago": "3h", "exit_code": 1},
+  {"id": "2b8d6a14e0f9", "name": "monitoring-node-exporter-1", "image": "prom/node-exporter:v1.8.2", "host": "h-lab1", "stack": "monitoring", "service": "node-exporter", "ports": "9100/tcp", "state": "running", "for": "9h"},
+  {"id": "94c3f7a02d5e", "name": "dozzle", "image": "amir20/dozzle:v8", "host": "h-lab1", "ports": "0.0.0.0:8888->8080/tcp", "state": "running", "for": "310h"},
+  {"id": "d05b81c6e3a4", "name": "media-jellyfin-1", "image": "jellyfin/jellyfin:10.10.3", "host": "h-nas", "stack": "media", "service": "jellyfin", "ports": "0.0.0.0:8096->8096/tcp", "state": "running", "for": "264h", "health": "healthy"},
+  {"id": "7a4e92b0c1d8", "name": "media-sonarr-1", "image": "lscr.io/linuxserver/sonarr:4.0.11", "host": "h-nas", "stack": "media", "service": "sonarr", "ports": "0.0.0.0:8989->8989/tcp", "state": "running", "for": "264h"},
+  {"id": "b69d1f3e8a07", "name": "backups-restic-1", "image": "restic/restic:0.17.3", "host": "h-nas", "stack": "backups", "service": "restic", "state": "running", "for": "30h"},
+  {"id": "f2c85a7d4b61", "name": "worker-runner-1", "image": "registry.example.com/demo/runner:1.8.0", "host": "h-edge", "stack": "worker", "service": "runner", "state": "exited", "for": "30h", "exited_ago": "3h20m", "exit_code": 137}
+]
