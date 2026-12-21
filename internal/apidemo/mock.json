@@ -1,0 +1,952 @@
+{
+  "data": {
+    "containers": [
+      {
+        "id": "3f1a9c2b7d40",
+        "name": "web-traefik-1",
+        "image": "traefik:v3.3",
+        "state": "running",
+        "status": "Up 5 days",
+        "ports": "0.0.0.0:80-\u003e80/tcp, 0.0.0.0:443-\u003e443/tcp, [::]:80-\u003e80/tcp, [::]:443-\u003e443/tcp",
+        "created": "2026-12-14 14:00:00 +0000 UTC",
+        "host_id": "h-lab1",
+        "host_name": "lab-1",
+        "stack_id": "web",
+        "service": "traefik"
+      },
+      {
+        "id": "8b2e5d71a6c3",
+        "name": "web-storefront-1",
+        "image": "registry.example.com/demo/storefront:2.4.1",
+        "state": "running",
+        "status": "Up 5 hours (healthy)",
+        "ports": "3000/tcp",
+        "created": "2026-12-20 06:40:00 +0000 UTC",
+        "host_id": "h-lab1",
+        "host_name": "lab-1",
+        "stack_id": "web",
+        "service": "storefront"
+      },
+      {
+        "id": "c47f0e9a1b25",
+        "name": "blog-ghost-1",
+        "image": "ghost:5-alpine",
+        "state": "running",
+        "status": "Up 2 days",
+        "ports": "0.0.0.0:2368-\u003e2368/tcp",
+        "created": "2026-12-18 10:00:00 +0000 UTC",
+        "host_id": "h-lab1",
+        "host_name": "lab-1",
+        "stack_id": "blog",
+        "service": "ghost"
+      },
+      {
+        "id": "5d9a3c8e0f17",
+        "name": "blog-db-1",
+        "image": "mysql:8.4",
+        "state": "running",
+        "status": "Up 2 days (healthy)",
+        "ports": "3306/tcp, 33060/tcp",
+        "created": "2026-12-18 10:00:00 +0000 UTC",
+        "host_id": "h-lab1",
+        "host_name": "lab-1",
+        "stack_id": "blog",
+        "service": "db"
+      },
+      {
+        "id": "a1e6b04d9c82",
+        "name": "monitoring-prometheus-1",
+        "image": "prom/prometheus:v3.1.0",
+        "state": "running",
+        "status": "Up 9 hours",
+        "ports": "0.0.0.0:9090-\u003e9090/tcp",
+        "created": "2026-12-20 03:00:00 +0000 UTC",
+        "host_id": "h-lab1",
+        "host_name": "lab-1",
+        "stack_id": "monitoring",
+        "service": "prometheus"
+      },
+      {
+        "id": "e70c2f5b3a69",
+        "name": "monitoring-grafana-1",
+        "image": "grafana/grafana:11.5.1",
+        "state": "exited",
+        "status": "Exited (1) 3 hours ago",
+        "ports": "3000/tcp",
+        "created": "2026-12-20 03:00:00 +0000 UTC",
+        "host_id": "h-lab1",
+        "host_name": "lab-1",
+        "stack_id": "monitoring",
+        "service": "grafana"
+      },
+      {
+        "id": "2b8d6a14e0f9",
+        "name": "monitoring-node-exporter-1",
+        "image": "prom/node-exporter:v1.8.2",
+        "state": "running",
+        "status": "Up 9 hours",
+        "ports": "9100/tcp",
+        "created": "2026-12-20 03:00:00 +0000 UTC",
+        "host_id": "h-lab1",
+        "host_name": "lab-1",
+        "stack_id": "monitoring",
+        "service": "node-exporter"
+      },
+      {
+        "id": "94c3f7a02d5e",
+        "name": "dozzle",
+        "image": "amir20/dozzle:v8",
+        "state": "running",
+        "status": "Up 12 days",
+        "ports": "0.0.0.0:8888-\u003e8080/tcp",
+        "created": "2026-12-07 14:00:00 +0000 UTC",
+        "host_id": "h-lab1",
+        "host_name": "lab-1"
+      },
+      {
+        "id": "d05b81c6e3a4",
+        "name": "media-jellyfin-1",
+        "image": "jellyfin/jellyfin:10.10.3",
+        "state": "running",
+        "status": "Up 11 days (healthy)",
+        "ports": "0.0.0.0:8096-\u003e8096/tcp",
+        "created": "2026-12-09 12:00:00 +0000 UTC",
+        "host_id": "h-nas",
+        "host_name": "nas",
+        "stack_id": "media",
+        "service": "jellyfin"
+      },
+      {
+        "id": "7a4e92b0c1d8",
+        "name": "media-sonarr-1",
+        "image": "lscr.io/linuxserver/sonarr:4.0.11",
+        "state": "running",
+        "status": "Up 11 days",
+        "ports": "0.0.0.0:8989-\u003e8989/tcp",
+        "created": "2026-12-09 12:00:00 +0000 UTC",
+        "host_id": "h-nas",
+        "host_name": "nas",
+        "stack_id": "media",
+        "service": "sonarr"
+      },
+      {
+        "id": "b69d1f3e8a07",
+        "name": "backups-restic-1",
+        "image": "restic/restic:0.17.3",
+        "state": "running",
+        "status": "Up 1 day",
+        "created": "2026-12-19 06:00:00 +0000 UTC",
+        "host_id": "h-nas",
+        "host_name": "nas",
+        "stack_id": "backups",
+        "service": "restic"
+      },
+      {
+        "id": "f2c85a7d4b61",
+        "name": "worker-runner-1",
+        "image": "registry.example.com/demo/runner:1.8.0",
+        "state": "exited",
+        "status": "Exited (137) 3 hours ago",
+        "created": "2026-12-19 06:00:00 +0000 UTC",
+        "host_id": "h-edge",
+        "host_name": "edge-1",
+        "stack_id": "worker",
+        "service": "runner"
+      }
+    ],
+    "deployments": [
+      {
+        "stack_id": "worker",
+        "stack": "worker",
+        "host": "edge-1",
+        "action": "up",
+        "trigger": "webhook",
+        "status": "failed",
+        "created_at": "2026-12-20T08:35:00Z"
+      },
+      {
+        "stack_id": "web",
+        "stack": "web",
+        "host": "lab-1",
+        "action": "up",
+        "trigger": "webhook",
+        "status": "succeeded",
+        "created_at": "2026-12-20T06:40:00Z"
+      },
+      {
+        "stack_id": "monitoring",
+        "stack": "monitoring",
+        "host": "lab-1",
+        "action": "up",
+        "trigger": "manual",
+        "status": "succeeded",
+        "created_at": "2026-12-20T03:00:00Z"
+      },
+      {
+        "stack_id": "media",
+        "stack": "media",
+        "host": "nas",
+        "action": "up",
+        "trigger": "image-update",
+        "status": "succeeded",
+        "created_at": "2026-12-20T01:00:00Z"
+      },
+      {
+        "stack_id": "blog",
+        "stack": "blog",
+        "host": "lab-1",
+        "action": "up",
+        "trigger": "polling",
+        "status": "succeeded",
+        "created_at": "2026-12-19T10:00:00Z"
+      },
+      {
+        "stack_id": "web",
+        "stack": "web",
+        "host": "lab-1",
+        "action": "up",
+        "trigger": "cert-update",
+        "status": "succeeded",
+        "created_at": "2026-12-19T06:00:00Z"
+      },
+      {
+        "stack_id": "backups",
+        "stack": "backups",
+        "host": "nas",
+        "action": "up",
+        "trigger": "polling",
+        "status": "succeeded",
+        "created_at": "2026-12-19T05:00:00Z"
+      },
+      {
+        "stack_id": "blog",
+        "stack": "blog",
+        "host": "lab-1",
+        "action": "up",
+        "trigger": "polling",
+        "status": "succeeded",
+        "created_at": "2026-12-18T08:00:00Z"
+      },
+      {
+        "stack_id": "worker",
+        "stack": "worker",
+        "host": "edge-1",
+        "action": "up",
+        "trigger": "webhook",
+        "status": "succeeded",
+        "created_at": "2026-12-18T06:00:00Z"
+      },
+      {
+        "stack_id": "media",
+        "stack": "media",
+        "host": "nas",
+        "action": "up",
+        "trigger": "manual",
+        "status": "succeeded",
+        "created_at": "2026-12-15T12:00:00Z"
+      },
+      {
+        "stack_id": "monitoring",
+        "stack": "monitoring",
+        "host": "lab-1",
+        "action": "up",
+        "trigger": "manual",
+        "status": "succeeded",
+        "created_at": "2026-12-15T02:00:00Z"
+      },
+      {
+        "stack_id": "web",
+        "stack": "web",
+        "host": "lab-1",
+        "action": "up",
+        "trigger": "webhook",
+        "status": "succeeded",
+        "created_at": "2026-12-14T10:00:00Z"
+      }
+    ],
+    "events": [
+      {
+        "id": 22,
+        "host_id": "h-lab1",
+        "host_name": "lab-1",
+        "time": "2026-12-20T09:00:00.001Z",
+        "time_nano": 1797757200001000000,
+        "kind": "crashed",
+        "container_id": "e70c2f5b3a69",
+        "name": "monitoring-grafana-1",
+        "image": "grafana/grafana:11.5.1",
+        "stack_id": "monitoring",
+        "service": "grafana",
+        "detail": "exit 1"
+      },
+      {
+        "id": 21,
+        "host_id": "h-lab1",
+        "host_name": "lab-1",
+        "time": "2026-12-20T09:00:00Z",
+        "time_nano": 1797757200000000000,
+        "kind": "exited",
+        "container_id": "e70c2f5b3a69",
+        "name": "monitoring-grafana-1",
+        "image": "grafana/grafana:11.5.1",
+        "stack_id": "monitoring",
+        "service": "grafana",
+        "detail": "exit 1"
+      },
+      {
+        "id": 20,
+        "host_id": "h-edge",
+        "host_name": "edge-1",
+        "time": "2026-12-20T08:40:00.001Z",
+        "time_nano": 1797756000001000000,
+        "kind": "exited",
+        "container_id": "f2c85a7d4b61",
+        "name": "worker-runner-1",
+        "image": "registry.example.com/demo/runner:1.8.0",
+        "stack_id": "worker",
+        "service": "runner",
+        "detail": "exit 137"
+      },
+      {
+        "id": 19,
+        "host_id": "h-edge",
+        "host_name": "edge-1",
+        "time": "2026-12-20T08:40:00Z",
+        "time_nano": 1797756000000000000,
+        "kind": "oom",
+        "container_id": "f2c85a7d4b61",
+        "name": "worker-runner-1",
+        "image": "registry.example.com/demo/runner:1.8.0",
+        "stack_id": "worker",
+        "service": "runner"
+      },
+      {
+        "id": 18,
+        "host_id": "h-lab1",
+        "host_name": "lab-1",
+        "time": "2026-12-20T06:42:00Z",
+        "time_nano": 1797748920000000000,
+        "kind": "healthy",
+        "container_id": "8b2e5d71a6c3",
+        "name": "web-storefront-1",
+        "image": "registry.example.com/demo/storefront:2.4.1",
+        "stack_id": "web",
+        "service": "storefront"
+      },
+      {
+        "id": 17,
+        "host_id": "h-lab1",
+        "host_name": "lab-1",
+        "time": "2026-12-20T06:41:00Z",
+        "time_nano": 1797748860000000000,
+        "kind": "unhealthy",
+        "container_id": "8b2e5d71a6c3",
+        "name": "web-storefront-1",
+        "image": "registry.example.com/demo/storefront:2.4.1",
+        "stack_id": "web",
+        "service": "storefront"
+      },
+      {
+        "id": 16,
+        "host_id": "h-lab1",
+        "host_name": "lab-1",
+        "time": "2026-12-20T06:40:00Z",
+        "time_nano": 1797748800000000000,
+        "kind": "started",
+        "container_id": "8b2e5d71a6c3",
+        "name": "web-storefront-1",
+        "image": "registry.example.com/demo/storefront:2.4.1",
+        "stack_id": "web",
+        "service": "storefront"
+      },
+      {
+        "id": 15,
+        "host_id": "h-lab1",
+        "host_name": "lab-1",
+        "time": "2026-12-20T06:39:00Z",
+        "time_nano": 1797748740000000000,
+        "kind": "stopped",
+        "container_id": "8b2e5d71a6c3",
+        "name": "web-storefront-1",
+        "image": "registry.example.com/demo/storefront:2.4.1",
+        "stack_id": "web",
+        "service": "storefront"
+      },
+      {
+        "id": 14,
+        "host_id": "h-lab1",
+        "host_name": "lab-1",
+        "time": "2026-12-20T03:00:00.002Z",
+        "time_nano": 1797735600002000000,
+        "kind": "started",
+        "container_id": "2b8d6a14e0f9",
+        "name": "monitoring-node-exporter-1",
+        "image": "prom/node-exporter:v1.8.2",
+        "stack_id": "monitoring",
+        "service": "node-exporter"
+      },
+      {
+        "id": 13,
+        "host_id": "h-lab1",
+        "host_name": "lab-1",
+        "time": "2026-12-20T03:00:00.001Z",
+        "time_nano": 1797735600001000000,
+        "kind": "started",
+        "container_id": "e70c2f5b3a69",
+        "name": "monitoring-grafana-1",
+        "image": "grafana/grafana:11.5.1",
+        "stack_id": "monitoring",
+        "service": "grafana"
+      },
+      {
+        "id": 12,
+        "host_id": "h-lab1",
+        "host_name": "lab-1",
+        "time": "2026-12-20T03:00:00Z",
+        "time_nano": 1797735600000000000,
+        "kind": "started",
+        "container_id": "a1e6b04d9c82",
+        "name": "monitoring-prometheus-1",
+        "image": "prom/prometheus:v3.1.0",
+        "stack_id": "monitoring",
+        "service": "prometheus"
+      },
+      {
+        "id": 11,
+        "host_id": "h-nas",
+        "host_name": "nas",
+        "time": "2026-12-20T01:00:00Z",
+        "time_nano": 1797728400000000000,
+        "kind": "started",
+        "container_id": "7a4e92b0c1d8",
+        "name": "media-sonarr-1",
+        "image": "lscr.io/linuxserver/sonarr:4.0.11",
+        "stack_id": "media",
+        "service": "sonarr"
+      },
+      {
+        "id": 10,
+        "host_id": "h-nas",
+        "host_name": "nas",
+        "time": "2026-12-19T08:10:00Z",
+        "time_nano": 1797667800000000000,
+        "kind": "healthy",
+        "container_id": "d05b81c6e3a4",
+        "name": "media-jellyfin-1",
+        "image": "jellyfin/jellyfin:10.10.3",
+        "stack_id": "media",
+        "service": "jellyfin"
+      },
+      {
+        "id": 9,
+        "host_id": "h-nas",
+        "host_name": "nas",
+        "time": "2026-12-19T08:00:00.001Z",
+        "time_nano": 1797667200001000000,
+        "kind": "healed",
+        "container_id": "d05b81c6e3a4",
+        "name": "media-jellyfin-1",
+        "image": "jellyfin/jellyfin:10.10.3",
+        "stack_id": "media",
+        "service": "jellyfin",
+        "detail": "restarted after 3 failed checks"
+      },
+      {
+        "id": 8,
+        "host_id": "h-nas",
+        "host_name": "nas",
+        "time": "2026-12-19T08:00:00Z",
+        "time_nano": 1797667200000000000,
+        "kind": "unhealthy",
+        "container_id": "d05b81c6e3a4",
+        "name": "media-jellyfin-1",
+        "image": "jellyfin/jellyfin:10.10.3",
+        "stack_id": "media",
+        "service": "jellyfin"
+      },
+      {
+        "id": 7,
+        "host_id": "h-edge",
+        "host_name": "edge-1",
+        "time": "2026-12-19T06:00:00.001Z",
+        "time_nano": 1797660000001000000,
+        "kind": "started",
+        "container_id": "f2c85a7d4b61",
+        "name": "worker-runner-1",
+        "image": "registry.example.com/demo/runner:1.8.0",
+        "stack_id": "worker",
+        "service": "runner"
+      },
+      {
+        "id": 6,
+        "host_id": "h-nas",
+        "host_name": "nas",
+        "time": "2026-12-19T06:00:00Z",
+        "time_nano": 1797660000000000000,
+        "kind": "started",
+        "container_id": "b69d1f3e8a07",
+        "name": "backups-restic-1",
+        "image": "restic/restic:0.17.3",
+        "stack_id": "backups",
+        "service": "restic"
+      },
+      {
+        "id": 5,
+        "host_id": "h-lab1",
+        "host_name": "lab-1",
+        "time": "2026-12-18T10:00:00.001Z",
+        "time_nano": 1797588000001000000,
+        "kind": "started",
+        "container_id": "c47f0e9a1b25",
+        "name": "blog-ghost-1",
+        "image": "ghost:5-alpine",
+        "stack_id": "blog",
+        "service": "ghost"
+      },
+      {
+        "id": 4,
+        "host_id": "h-lab1",
+        "host_name": "lab-1",
+        "time": "2026-12-18T10:00:00Z",
+        "time_nano": 1797588000000000000,
+        "kind": "started",
+        "container_id": "5d9a3c8e0f17",
+        "name": "blog-db-1",
+        "image": "mysql:8.4",
+        "stack_id": "blog",
+        "service": "db"
+      },
+      {
+        "id": 3,
+        "host_id": "h-lab1",
+        "host_name": "lab-1",
+        "time": "2026-12-17T09:00:00Z",
+        "time_nano": 1797498000000000000,
+        "kind": "healed",
+        "container_id": "94c3f7a02d5e",
+        "name": "dozzle",
+        "image": "amir20/dozzle:v8",
+        "detail": "restarted after 3 failed checks"
+      },
+      {
+        "id": 2,
+        "host_id": "h-lab1",
+        "host_name": "lab-1",
+        "time": "2026-12-14T14:00:00Z",
+        "time_nano": 1797256800000000000,
+        "kind": "started",
+        "container_id": "3f1a9c2b7d40",
+        "name": "web-traefik-1",
+        "image": "traefik:v3.3",
+        "stack_id": "web",
+        "service": "traefik"
+      },
+      {
+        "id": 1,
+        "host_id": "h-nas",
+        "host_name": "nas",
+        "time": "2026-12-09T12:00:00Z",
+        "time_nano": 1796817600000000000,
+        "kind": "started",
+        "container_id": "d05b81c6e3a4",
+        "name": "media-jellyfin-1",
+        "image": "jellyfin/jellyfin:10.10.3",
+        "stack_id": "media",
+        "service": "jellyfin"
+      }
+    ],
+    "hosts": [
+      {
+        "id": "h-lab1",
+        "name": "lab-1",
+        "status": "connected",
+        "online": true,
+        "agent_version": "0.19.0",
+        "last_seen_at": "2026-12-20T11:59:48Z"
+      },
+      {
+        "id": "h-nas",
+        "name": "nas",
+        "status": "connected",
+        "online": true,
+        "agent_version": "0.19.0",
+        "last_seen_at": "2026-12-20T11:59:56Z"
+      },
+      {
+        "id": "h-edge",
+        "name": "edge-1",
+        "status": "connected",
+        "online": false,
+        "agent_version": "0.18.2",
+        "last_seen_at": "2026-12-20T08:50:00Z"
+      },
+      {
+        "id": "h-new",
+        "name": "new-box",
+        "status": "pending",
+        "online": false
+      }
+    ],
+    "logs": [
+      {
+        "container": "web-traefik-1",
+        "id": "3f1a9c2b7d40",
+        "lines": [
+          "2026-12-20T11:51:00Z time=\"2026-12-20T10:01:12Z\" level=info msg=\"Configuration loaded from file: /etc/traefik/traefik.yml\"",
+          "2026-12-20T11:52:00Z 203.0.113.24 - - \"GET /healthz HTTP/2.0\" 200 2 \"-\" \"-\" 41ms",
+          "2026-12-20T11:54:00Z 198.51.100.7 - - \"GET / HTTP/2.0\" 200 18432 \"-\" \"Mozilla/5.0\" 12ms",
+          "2026-12-20T11:56:00Z 198.51.100.7 - - \"GET /static/app.css HTTP/2.0\" 200 4210 \"-\" \"Mozilla/5.0\" 3ms",
+          "2026-12-20T11:59:00Z 203.0.113.24 - - \"GET /healthz HTTP/2.0\" 200 2 \"-\" \"-\" 38ms"
+        ]
+      },
+      {
+        "container": "web-storefront-1",
+        "id": "8b2e5d71a6c3",
+        "lines": [
+          "2026-12-20T06:40:00Z \u001b[36mINFO\u001b[0m  storefront 2.4.1 starting",
+          "2026-12-20T06:41:00Z \u001b[33mWARN\u001b[0m  cache is cold, warming up",
+          "2026-12-20T06:42:00Z \u001b[36mINFO\u001b[0m  listening on :3000",
+          "2026-12-20T10:00:00Z \u001b[36mINFO\u001b[0m  order 10482 paid",
+          "2026-12-20T11:20:00Z \u001b[31mERROR\u001b[0m payment provider timeout, retrying (1/3)",
+          "2026-12-20T11:20:00Z \u001b[36mINFO\u001b[0m  order 10483 paid"
+        ]
+      },
+      {
+        "container": "blog-ghost-1",
+        "id": "c47f0e9a1b25",
+        "lines": [
+          "(nothing logged recently)"
+        ]
+      },
+      {
+        "container": "blog-db-1",
+        "id": "5d9a3c8e0f17",
+        "lines": [
+          "(nothing logged recently)"
+        ]
+      },
+      {
+        "container": "monitoring-prometheus-1",
+        "id": "a1e6b04d9c82",
+        "lines": [
+          "(nothing logged recently)"
+        ]
+      },
+      {
+        "container": "monitoring-grafana-1",
+        "id": "e70c2f5b3a69",
+        "lines": [
+          "2026-12-20T03:00:00Z logger=settings t=2026-12-20T01:00:03Z level=info msg=\"Starting Grafana\" version=11.5.1",
+          "2026-12-20T09:00:00Z logger=sqlite t=2026-12-20T07:00:02Z level=error msg=\"Failed to open database\" error=\"unable to open database file: permission denied\"",
+          "2026-12-20T09:00:00Z Error: ✗ failed to open database: permission denied"
+        ]
+      },
+      {
+        "container": "monitoring-node-exporter-1",
+        "id": "2b8d6a14e0f9",
+        "lines": [
+          "(nothing logged recently)"
+        ]
+      },
+      {
+        "container": "dozzle",
+        "id": "94c3f7a02d5e",
+        "lines": [
+          "(nothing logged recently)"
+        ]
+      },
+      {
+        "container": "media-jellyfin-1",
+        "id": "d05b81c6e3a4",
+        "lines": [
+          "(nothing logged recently)"
+        ]
+      },
+      {
+        "container": "media-sonarr-1",
+        "id": "7a4e92b0c1d8",
+        "lines": [
+          "(nothing logged recently)"
+        ]
+      },
+      {
+        "container": "backups-restic-1",
+        "id": "b69d1f3e8a07",
+        "lines": [
+          "(nothing logged recently)"
+        ]
+      },
+      {
+        "container": "worker-runner-1",
+        "id": "f2c85a7d4b61",
+        "lines": [
+          "2026-12-19T06:00:00Z runner 1.8.0 ready, waiting for jobs",
+          "2026-12-20T08:38:00Z job 8841 started: resize-images (batch of 5000)",
+          "2026-12-20T08:40:00Z fatal: out of memory"
+        ]
+      }
+    ],
+    "stacks": [
+      {
+        "id": "web",
+        "name": "web",
+        "host": "lab-1",
+        "trigger": "webhook",
+        "last_deployment_status": "succeeded",
+        "state": "ok",
+        "state_label": "running 2/2",
+        "running": 2,
+        "total": 2
+      },
+      {
+        "id": "blog",
+        "name": "blog",
+        "host": "lab-1",
+        "trigger": "polling",
+        "last_deployment_status": "succeeded",
+        "state": "ok",
+        "state_label": "running 2/2",
+        "running": 2,
+        "total": 2
+      },
+      {
+        "id": "monitoring",
+        "name": "monitoring",
+        "host": "lab-1",
+        "trigger": "manual",
+        "last_deployment_status": "succeeded",
+        "state": "warn",
+        "state_label": "partial 2/3",
+        "running": 2,
+        "total": 3
+      },
+      {
+        "id": "media",
+        "name": "media",
+        "host": "nas",
+        "trigger": "manual",
+        "last_deployment_status": "succeeded",
+        "state": "ok",
+        "state_label": "running 2/2",
+        "running": 2,
+        "total": 2
+      },
+      {
+        "id": "backups",
+        "name": "backups",
+        "host": "nas",
+        "trigger": "polling",
+        "last_deployment_status": "succeeded",
+        "state": "ok",
+        "state_label": "running 1/1",
+        "running": 1,
+        "total": 1
+      },
+      {
+        "id": "worker",
+        "name": "worker",
+        "host": "edge-1",
+        "trigger": "webhook",
+        "last_deployment_status": "failed",
+        "state": "bad",
+        "state_label": "down 0/1",
+        "running": 0,
+        "total": 1
+      }
+    ]
+  },
+  "notFound": {
+    "error": {
+      "code": "not_found",
+      "message": "no such endpoint"
+    }
+  },
+  "routes": [
+    {
+      "body": {
+        "api_version": 1,
+        "local_auth": true,
+        "sso": {
+          "enabled": false
+        }
+      },
+      "path": "/api/v1/info"
+    },
+    {
+      "body": {
+        "device": {
+          "created_at": "2026-12-19T12:00:00Z",
+          "current": true,
+          "expires_at": "2027-03-19T12:00:00Z",
+          "id": "d-demo",
+          "name": "iPhone",
+          "scope": "write"
+        },
+        "token": "wdt_demo0000000000000000000000000000000000000000",
+        "user": {
+          "role": "operator",
+          "username": "demo"
+        }
+      },
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "status": 201,
+      "when": {
+        "password": "wharf-demo",
+        "username": "demo"
+      }
+    },
+    {
+      "body": {
+        "error": {
+          "code": "invalid_credentials",
+          "message": "invalid username or password"
+        }
+      },
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "status": 401
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/logout",
+      "status": 204
+    },
+    {
+      "body": {
+        "can_write": true,
+        "device": {
+          "created_at": "2026-12-19T12:00:00Z",
+          "current": true,
+          "expires_at": "2027-03-19T12:00:00Z",
+          "id": "d-demo",
+          "name": "iPhone",
+          "scope": "write"
+        },
+        "user": {
+          "role": "operator",
+          "username": "demo"
+        }
+      },
+      "path": "/api/v1/me"
+    },
+    {
+      "body": {
+        "devices": [
+          {
+            "created_at": "2026-12-19T12:00:00Z",
+            "current": true,
+            "expires_at": "2027-03-19T12:00:00Z",
+            "id": "d-demo",
+            "name": "iPhone",
+            "scope": "write"
+          }
+        ]
+      },
+      "path": "/api/v1/devices"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/devices/{id}",
+      "status": 204
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/containers/{id}/restart",
+      "status": 204
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/containers/{id}/stop",
+      "status": 204
+    },
+    {
+      "list": "hosts",
+      "path": "/api/v1/hosts",
+      "wrap": "hosts"
+    },
+    {
+      "list": "stacks",
+      "path": "/api/v1/stacks",
+      "wrap": "stacks"
+    },
+    {
+      "filters": {
+        "host": "host_id",
+        "stack": "stack_id",
+        "state": "state"
+      },
+      "list": "containers",
+      "path": "/api/v1/containers",
+      "wrap": "containers"
+    },
+    {
+      "by": "id",
+      "item": "containers",
+      "notFound": {
+        "error": {
+          "code": "not_found",
+          "message": "no such container"
+        }
+      },
+      "path": "/api/v1/containers/{id}"
+    },
+    {
+      "by": "id",
+      "item": "logs",
+      "notFound": {
+        "error": {
+          "code": "not_found",
+          "message": "no such container"
+        }
+      },
+      "omit": [
+        "id"
+      ],
+      "path": "/api/v1/containers/{id}/logs",
+      "tail": {
+        "default": "500",
+        "field": "lines",
+        "param": "tail",
+        "values": [
+          "100",
+          "200",
+          "500",
+          "1000",
+          "2000",
+          "all"
+        ]
+      }
+    },
+    {
+      "filters": {
+        "host": "host_id",
+        "kind": "kind",
+        "stack": "stack_id"
+      },
+      "list": "events",
+      "page": {
+        "before": "time_nano",
+        "limit": 100,
+        "max": 200
+      },
+      "path": "/api/v1/events",
+      "wrap": "events"
+    },
+    {
+      "list": "deployments",
+      "page": {
+        "limit": 20,
+        "max": 100
+      },
+      "path": "/api/v1/deployments",
+      "wrap": "deployments"
+    }
+  ],
+  "time": {
+    "nanos": [
+      "time_nano"
+    ],
+    "reference": "2026-12-20T12:00:00Z"
+  }
+}

@@ -280,3 +280,49 @@ func TestTheRealAnswersMatchTheContract(t *testing.T) {
 	}
 	s.conforms(t, "login", login)
 }
+
+// The demo's sign-in and account answers are made of fixed bodies: they must say what the contract says.
+func TestTheDemoSignInMatchesTheContract(t *testing.T) {
+	s := contract(t)
+	d, err := apidemo.Load(time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	routes := d.MockDefinition()["routes"].([]map[string]any)
+	body := func(method, path string, status int) []byte {
+		t.Helper()
+		for _, r := range routes {
+			m, _ := r["method"].(string)
+			if m == "" {
+				m = "GET"
+			}
+			st, _ := r["status"].(int)
+			if st == 0 {
+				st = 200
+			}
+			if m == method && r["path"] == path && st == status {
+				raw, err := json.Marshal(r["body"])
+				if err != nil {
+					t.Fatal(err)
+				}
+				return raw
+			}
+		}
+		t.Fatalf("no %s %s answering %d", method, path, status)
+		return nil
+	}
+	s.conforms(t, "getInfo", body("GET", "/api/v1/info", 200))
+	s.conforms(t, "login", body("POST", "/api/v1/auth/login", 201))
+	s.conforms(t, "getMe", body("GET", "/api/v1/me", 200))
+	s.conforms(t, "listDevices", body("GET", "/api/v1/devices", 200))
+
+	var failure any
+	if err := json.Unmarshal(body("POST", "/api/v1/auth/login", 401), &failure); err != nil {
+		t.Fatal(err)
+	}
+	var errs []string
+	s.check(s.schema("Error"), failure, "login 401", &errs)
+	if len(errs) > 0 {
+		t.Fatalf("the failed sign-in does not match the contract: %v", errs)
+	}
+}

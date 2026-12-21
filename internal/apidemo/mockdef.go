@@ -1,0 +1,78 @@
+package apidemo
+
+import "time"
+
+// The account of the demo. It is public, and it protects nothing: the data is made up.
+const (
+	DemoUser     = "demo"
+	DemoPassword = "wharf-demo"
+	demoToken    = "demo0000000000000000000000000000000000000000"
+)
+
+// MockDefinition is the dataset written for DynamicMock, an API mock for the Sentinet gateway
+// (github.com/forgelab-me/sentinet-extensions): the data, and the routes that serve it with
+// the controller's own filters, limits and errors. It is written to mock.json.
+//
+// What it leaves out, on purpose, is what a demo never sends: a malformed ?before= or ?limit=.
+// Nothing changes between two calls: a restart answers 204 and the container stays as it was.
+//
+// The demo account is public, and is the only one that signs in.
+func (d *Dataset) MockDefinition() map[string]any {
+	notFound := func(message string) map[string]any {
+		return map[string]any{"error": map[string]any{"code": "not_found", "message": message}}
+	}
+
+	// A container's logs, as the logs route serves them
+	var logs []map[string]any
+	for _, c := range d.Containers {
+		lines := d.logs[c.ID]
+		if len(lines) == 0 {
+			lines = []string{"(nothing logged recently)"}
+		}
+		logs = append(logs, map[string]any{"id": c.ID, "container": c.Name, "lines": lines})
+	}
+
+	const api = "/api/v1"
+	device := map[string]any{
+		"id": "d-demo", "name": "iPhone", "scope": "write", "current": true,
+		"created_at": d.Now.UTC().Add(-24 * time.Hour).Format(time.RFC3339),
+		"expires_at": d.Now.UTC().Add(89 * 24 * time.Hour).Format(time.RFC3339),
+	}
+	user := map[string]any{"username": DemoUser, "role": "operator"}
+	return map[string]any{
+		"notFound": notFound("no such endpoint"),
+		"time":     map[string]any{"reference": d.Now.UTC().Format(time.RFC3339), "nanos": []string{"time_nano"}},
+		"data": map[string]any{
+			"hosts": d.Hosts, "stacks": d.Stacks, "containers": d.Containers,
+			"deployments": d.Deployments, "events": d.Events, "logs": logs,
+		},
+		"routes": []map[string]any{
+			{"path": api + "/info", "body": map[string]any{"api_version": 1, "local_auth": true, "sso": map[string]any{"enabled": false}}},
+			{"method": "POST", "path": api + "/auth/login", "status": 201,
+				"when": map[string]any{"username": DemoUser, "password": DemoPassword},
+				"body": map[string]any{"token": "wdt_" + demoToken, "device": device, "user": user}},
+			{"method": "POST", "path": api + "/auth/login", "status": 401,
+				"body": map[string]any{"error": map[string]any{"code": "invalid_credentials", "message": "invalid username or password"}}},
+			{"method": "POST", "path": api + "/auth/logout", "status": 204},
+			{"path": api + "/me", "body": map[string]any{"user": user, "device": device, "can_write": true}},
+			{"path": api + "/devices", "body": map[string]any{"devices": []any{device}}},
+			{"method": "DELETE", "path": api + "/devices/{id}", "status": 204},
+			{"method": "POST", "path": api + "/containers/{id}/restart", "status": 204},
+			{"method": "POST", "path": api + "/containers/{id}/stop", "status": 204},
+			{"path": api + "/hosts", "list": "hosts", "wrap": "hosts"},
+			{"path": api + "/stacks", "list": "stacks", "wrap": "stacks"},
+			{"path": api + "/containers", "list": "containers", "wrap": "containers",
+				"filters": map[string]string{"host": "host_id", "stack": "stack_id", "state": "state"}},
+			{"path": api + "/containers/{id}", "item": "containers", "by": "id",
+				"notFound": notFound("no such container")},
+			{"path": api + "/containers/{id}/logs", "item": "logs", "by": "id", "omit": []string{"id"},
+				"tail":     map[string]any{"param": "tail", "field": "lines", "values": []string{"100", "200", "500", "1000", "2000", "all"}, "default": "500"},
+				"notFound": notFound("no such container")},
+			{"path": api + "/events", "list": "events", "wrap": "events",
+				"filters": map[string]string{"host": "host_id", "kind": "kind", "stack": "stack_id"},
+				"page":    map[string]any{"before": "time_nano", "limit": 100, "max": 200}},
+			{"path": api + "/deployments", "list": "deployments", "wrap": "deployments",
+				"page": map[string]any{"limit": 20, "max": 100}},
+		},
+	}
+}

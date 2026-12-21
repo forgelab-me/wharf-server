@@ -27,19 +27,21 @@ func TestSnapshotIsUpToDate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := pretty(t, d.Snapshot())
-	if *update {
-		if err := os.WriteFile("snapshot.json", want, 0o644); err != nil {
+	for file, value := range map[string]any{"snapshot.json": d.Snapshot(), "mock.json": d.MockDefinition()} {
+		want := pretty(t, value)
+		if *update {
+			if err := os.WriteFile(file, want, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		got, err := os.ReadFile(file)
+		if err != nil {
 			t.Fatal(err)
 		}
-		return
-	}
-	got, err := os.ReadFile("snapshot.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(bytes.ReplaceAll(got, []byte("\r\n"), []byte("\n")), want) {
-		t.Fatal("snapshot.json is out of date: the fixtures changed. Run: go test ./internal/apidemo -run 'TestSnapshotIsUpToDate|TestGolden' -update")
+		if !bytes.Equal(bytes.ReplaceAll(got, []byte("\r\n"), []byte("\n")), want) {
+			t.Fatalf("%s is out of date: the fixtures changed. Run: go test ./internal/apidemo -run 'TestSnapshotIsUpToDate|TestGolden' -update", file)
+		}
 	}
 }
 
