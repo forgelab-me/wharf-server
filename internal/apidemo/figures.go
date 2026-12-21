@@ -2,10 +2,35 @@ package apidemo
 
 import (
 	"fmt"
+	"math"
+	"sort"
 	"time"
 )
 
-// What the backups did.
+// Backups and CPU/memory figures. The figures are written per container; a
+// host's and a stack's are their sums, so the three cannot disagree.
+
+type ContainerStats struct {
+	CPUPercent    float64 `json:"cpu_percent"`
+	MemUsedBytes  int64   `json:"mem_used_bytes"`
+	MemLimitBytes int64   `json:"mem_limit_bytes"`
+}
+
+type HostStats struct {
+	CPUPercent    float64 `json:"cpu_percent"`
+	CPUCores      int     `json:"cpu_cores"`
+	MemUsedBytes  int64   `json:"mem_used_bytes"`
+	MemTotalBytes int64   `json:"mem_total_bytes"`
+	Containers    int     `json:"containers"`
+}
+
+type StackStats struct {
+	StackID      string  `json:"stack_id"`
+	State        string  `json:"state"`
+	Message      string  `json:"message,omitempty"`
+	CPUPercent   float64 `json:"cpu_percent"`
+	MemUsedBytes int64   `json:"mem_used_bytes"`
+}
 
 type BackupRun struct {
 	Status     string `json:"status"`
@@ -58,6 +83,17 @@ type rawBackups struct {
 	} `json:"jobs"`
 }
 
+type rawStats struct {
+	Hosts map[string]struct {
+		Cores  int `json:"cores"`
+		MemGiB int `json:"mem_gib"`
+	} `json:"hosts"`
+	Containers map[string]struct { // by container name
+		CPU    float64 `json:"cpu"`
+		MemMiB int     `json:"mem_mib"`
+	} `json:"containers"`
+}
+
 func datedRuns(now time.Time, raw []rawRun) ([]BackupRun, error) {
 	out := []BackupRun{}
 	for _, r := range raw {
@@ -85,6 +121,10 @@ func (d *Dataset) loadFigures() error {
 	if err != nil {
 		return err
 	}
+	stats, err := read[rawStats]("stats.json")
+	if err != nil {
+		return err
+	}
 
 	d.Backups = Backups{
 		Controller: ControllerBackup{Enabled: raw.Controller.Enabled, Schedule: raw.Controller.Schedule},
@@ -105,8 +145,69 @@ func (d *Dataset) loadFigures() error {
 		d.Backups.Jobs = append(d.Backups.Jobs, BackupJob{ID: j.ID, Name: j.Name, Host: host.Name, Enabled: j.Enabled, Schedule: j.Schedule, Runs: runs})
 	}
 
+	// Only a connected host answers: an offline one has no figures at all.
+	d.HostStats, d.ContainerStats = map[string]HostStats{}, map[string]ContainerStats{}
+	for id, h := range stats.Hosts {
+		if _, ok := d.host(id); !ok {
+			return fmt.Errorf("stats: unknown host %q", id)
+		}
+		d.HostStats[id] = HostStats{CPUCores: h.Cores, MemTotalBytes: int64(h.MemGiB) << 30}
+	}
+	measured := 0
+	for _, c := range d.Containers {
+		if host, _ := d.host(c.HostID); !host.Online {
+			continue
+		}
+		if c.State != "running" {
+			d.ContainerStats[c.ID] = ContainerStats{} // docker answers zeros
+			continue
+		}
+		f, ok := stats.Containers[c.Name]
+		if !ok {
+			return fmt.Errorf("stats: no figures for the running container %q", c.Name)
+		}
+		h, ok := d.HostStats[c.HostID]
+		if !ok {
+			return fmt.Errorf("stats: no figures for the host %q", c.HostID)
+		}
+		cs := ContainerStats{CPUPercent: f.CPU, MemUsedBytes: int64(f.MemMiB) << 20, MemLimitBytes: h.MemTotalBytes}
+		d.ContainerStats[c.ID] = cs
+		h.CPUPercent = round2(h.CPUPercent + cs.CPUPercent)
+		h.MemUsedBytes += cs.MemUsedBytes
+		h.Containers++
+		d.HostStats[c.HostID] = h
+		measured++
+	}
+	if measured != len(stats.Containers) {
+		return fmt.Errorf("stats: %d containers have figures, %d of them are running", len(stats.Containers), measured)
+	}
+
+	d.StackStats = []StackStats{}
+	for _, s := range d.Stacks {
+		if s.Total == 0 {
+			continue
+		}
+		st := StackStats{StackID: s.ID, State: "ok"}
+		for _, c := range d.Containers {
+			if c.StackID != s.ID {
+				continue
+			}
+			if host, _ := d.host(c.HostID); !host.Online {
+				st.State, st.Message = "disconnected", "this host is not connected"
+				continue
+			}
+			cs := d.ContainerStats[c.ID]
+			st.CPUPercent = round2(st.CPUPercent + cs.CPUPercent)
+			st.MemUsedBytes += cs.MemUsedBytes
+		}
+		d.StackStats = append(d.StackStats, st)
+	}
+	sort.Slice(d.StackStats, func(i, j int) bool { return d.StackStats[i].StackID < d.StackStats[j].StackID })
 	return nil
 }
+
+// round2 keeps sums of percentages free of floating-point noise.
+func round2(v float64) float64 { return math.Round(v*100) / 100 }
 
 func (d *Dataset) host(id string) (Host, bool) {
 	for _, h := range d.Hosts {

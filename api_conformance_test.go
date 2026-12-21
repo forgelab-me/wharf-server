@@ -151,6 +151,10 @@ func (s specDoc) check(schema, value any, path string, errs *[]string) {
 		if !ok || n != float64(int64(n)) {
 			*errs = append(*errs, fmt.Sprintf("%s: want an integer, got %v", path, value))
 		}
+	case "number":
+		if _, ok := value.(float64); !ok {
+			*errs = append(*errs, fmt.Sprintf("%s: want a number, got %T", path, value))
+		}
 	case "boolean":
 		if _, ok := value.(bool); !ok {
 			*errs = append(*errs, fmt.Sprintf("%s: want a boolean, got %T", path, value))
@@ -234,6 +238,13 @@ func TestTheDemoDatasetMatchesTheContract(t *testing.T) {
 		}
 	}
 	conform("getBackups", d.Backups)
+	conform("listStackStats", map[string]any{"stacks": d.StackStats})
+	for _, s := range d.HostStats {
+		conform("getHostStats", s)
+	}
+	for _, s := range d.ContainerStats {
+		conform("getContainerStats", s)
+	}
 	// Empty answers are [] and not null: an app's list view relies on it.
 	conform("listEvents", map[string]any{"events": d.ListEvents(apidemo.EventFilter{Kind: "nothing-of-this-kind"})})
 	conform("listContainers", map[string]any{"containers": d.ListContainers("nobody", "", "")})
@@ -317,6 +328,7 @@ func TestTheDemoSignInMatchesTheContract(t *testing.T) {
 	s.conforms(t, "getMe", body("GET", "/api/v1/me", 200))
 	s.conforms(t, "listDevices", body("GET", "/api/v1/devices", 200))
 	s.conforms(t, "getBackups", body("GET", "/api/v1/backups", 200))
+	s.conforms(t, "listStackStats", body("GET", "/api/v1/stats/stacks", 200))
 
 	var failure any
 	if err := json.Unmarshal(body("POST", "/api/v1/auth/login", 401), &failure); err != nil {

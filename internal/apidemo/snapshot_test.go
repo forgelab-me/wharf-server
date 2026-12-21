@@ -124,6 +124,14 @@ func goldenPaths(d *Dataset) []string {
 		"/api/v1/deployments?limit=3",
 		"/api/v1/deployments?limit=0",
 		"/api/v1/backups",
+		"/api/v1/stats/stacks",
+		"/api/v1/hosts/h-lab1/stats",
+		"/api/v1/hosts/h-edge/stats",
+		"/api/v1/hosts/nope/stats",
+		"/api/v1/containers/" + byName("media-jellyfin-1") + "/stats",
+		"/api/v1/containers/" + byName("monitoring-grafana-1") + "/stats",
+		"/api/v1/containers/" + byName("worker-runner-1") + "/stats",
+		"/api/v1/containers/nope/stats",
 		"/api/v1/nothing",
 	}
 }

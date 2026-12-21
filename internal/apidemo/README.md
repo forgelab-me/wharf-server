@@ -1,6 +1,6 @@
 # apidemo: a fictional Wharf installation
 
-Three hosts, six stacks, their containers, events, deployments, logs and backups,
+Three hosts, six stacks, their containers, events, deployments, logs, backups and CPU/memory figures,
 in the exact shape of the JSON API (`docs/openapi.yaml`). Nothing in it is real. The API's tests hold it to the contract
 (`api_conformance_test.go`), so a demo cannot show what the controller would never send.
 

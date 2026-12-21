@@ -158,6 +158,28 @@ func parsePairSum(lines []dockerStatsLine, field func(dockerStatsLine) string) (
 	return left, right
 }
 
+// hostFigures is what one "host_stats" answer says.
+type hostFigures struct {
+	Containers   []dockerStatsLine
+	CPUPercent   float64 // every container added up
+	MemUsedBytes float64
+	DF           string // `docker system df` lines
+	Info         dockerInfoLine
+}
+
+// parseHostStats reads the three parts of the answer: stats, df and info.
+func parseHostStats(output string) hostFigures {
+	statsPart, rest, _ := strings.Cut(output, "\n---df---\n")
+	dfPart, infoPart, _ := strings.Cut(rest, "\n---info---\n")
+	h := hostFigures{Containers: parseDockerStatsLines(statsPart), DF: dfPart, Info: parseDockerInfo(infoPart)}
+	for _, c := range h.Containers {
+		h.CPUPercent += parsePercent(c.CPUPerc)
+		used, _, _ := strings.Cut(c.MemUsage, " / ")
+		h.MemUsedBytes += parseHumanBytes(used)
+	}
+	return h
+}
+
 // writeStatsJSON is the shared response path for both stats endpoints --
 // plain JSON, not rendered through a template, since it's polled every
 // few seconds by client-side JS and never navigated to directly.
@@ -234,27 +256,18 @@ func (a *app) hostStatsHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, result.Output, http.StatusInternalServerError)
 		return
 	}
-	statsPart, rest, _ := strings.Cut(result.Output, "\n---df---\n")
-	dfPart, infoPart, _ := strings.Cut(rest, "\n---info---\n")
-
-	containers := parseDockerStatsLines(statsPart)
-	var cpuSum, memUsedSum float64
-	for _, c := range containers {
-		cpuSum += parsePercent(c.CPUPerc)
-		used, _, _ := strings.Cut(c.MemUsage, " / ")
-		memUsedSum += parseHumanBytes(used)
-	}
+	h := parseHostStats(result.Output)
+	containers, cpuSum, memUsedSum, info := h.Containers, h.CPUPercent, h.MemUsedBytes, h.Info
 	netRx, netTx := parsePairSum(containers, func(l dockerStatsLine) string { return l.NetIO })
 	blockRead, blockWrite := parsePairSum(containers, func(l dockerStatsLine) string { return l.BlockIO })
 
 	var disk []map[string]string
-	for _, d := range parseDockerDFLines(dfPart) {
+	for _, d := range parseDockerDFLines(h.DF) {
 		disk = append(disk, map[string]string{
 			"type": d.Type, "size": d.Size, "reclaimable": d.Reclaimable, "count": d.TotalCount,
 		})
 	}
 
-	info := parseDockerInfo(infoPart)
 	memUsedMiB := memUsedSum / 1024 / 1024
 	memTotalMiB := float64(info.MemTotal) / 1024 / 1024
 	var memPercentOfHost float64
