@@ -1,0 +1,8 @@
+[
+  {"id": "web", "name": "web", "host": "h-lab1", "trigger": "webhook", "last_deployment_status": "succeeded"},
+  {"id": "blog", "name": "blog", "host": "h-lab1", "trigger": "polling", "last_deployment_status": "succeeded"},
+  {"id": "monitoring", "name": "monitoring", "host": "h-lab1", "trigger": "manual", "last_deployment_status": "succeeded"},
+  {"id": "media", "name": "media", "host": "h-nas", "trigger": "manual", "last_deployment_status": "succeeded"},
+  {"id": "backups", "name": "backups", "host": "h-nas", "trigger": "polling", "last_deployment_status": "succeeded"},
+  {"id": "worker", "name": "worker", "host": "h-edge", "trigger": "webhook", "last_deployment_status": "failed"}
+]
