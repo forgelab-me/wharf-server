@@ -24,7 +24,7 @@ func fail(status int, code, message string) (int, any) {
 // offlineMessage is what the controller says of a host whose agent is away.
 const offlineMessage = "agent for this host is not currently connected"
 
-var validTails = map[string]bool{"100": true, "200": true, "500": true, "1000": true, "2000": true, "all": true}
+var validTails = map[string]bool{"100": true, "200": true, "500": true, "1000": true, "2000": true}
 
 // Respond answers a read of the API the way the controller does: the same
 // paths, filters, limits and errors. rawURL is the path and query of the

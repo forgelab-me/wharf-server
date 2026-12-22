@@ -270,6 +270,17 @@ func TestAPITokenFollowsTheAccount(t *testing.T) {
 	}
 }
 
+// --- logs ---------------------------------------------------------------
+
+func TestAPILogTailHasNoAll(t *testing.T) {
+	for asked, want := range map[string]string{"": "500", "100": "100", "2000": "2000", "all": "500", "7": "500"} {
+		r := httptest.NewRequest("GET", "/api/v1/containers/x/logs?tail="+asked, nil)
+		if got := apiLogTail(r); got != want {
+			t.Errorf("tail=%q is taken as %q, want %q", asked, got, want)
+		}
+	}
+}
+
 // --- devices -----------------------------------------------------------
 
 func TestAPIDevices(t *testing.T) {

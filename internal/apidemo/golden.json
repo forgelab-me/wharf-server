@@ -505,7 +505,7 @@
       "status": 200,
       "body": {
         "container": "web-storefront-1",
-        "tail": "all",
+        "tail": "500",
         "lines": [
           "2026-12-20T06:40:00Z \u001b[36mINFO\u001b[0m  storefront 2.4.1 starting",
           "2026-12-20T06:41:00Z \u001b[33mWARN\u001b[0m  cache is cold, warming up",

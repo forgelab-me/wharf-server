@@ -93,7 +93,7 @@ func (d *Dataset) MockDefinition() map[string]any {
 			{"path": api + "/containers/{id}", "item": "containers", "by": "id",
 				"notFound": notFound("no such container")},
 			{"path": api + "/containers/{id}/logs", "item": "logs", "by": "id", "omit": []string{"id"},
-				"tail":     map[string]any{"param": "tail", "field": "lines", "values": []string{"100", "200", "500", "1000", "2000", "all"}, "default": "500"},
+				"tail":     map[string]any{"param": "tail", "field": "lines", "values": []string{"100", "200", "500", "1000", "2000"}, "default": "500"},
 				"notFound": notFound("no such container")},
 			{"path": api + "/events", "list": "events", "wrap": "events",
 				"filters": map[string]string{"host": "host_id", "kind": "kind", "stack": "stack_id"},
