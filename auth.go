@@ -256,11 +256,10 @@ func (l *loginLimiter) recordFailure(username string) {
 	a.failures++
 	a.lastSeen = now
 	if a.failures > loginFreeAttempts {
-		backoff := loginLockoutBase * time.Duration(1<<uint(a.failures-loginFreeAttempts-1))
-		if backoff > loginLockoutCap {
-			backoff = loginLockoutCap
-		}
-		a.lockedUntil = now.Add(backoff)
+		// The doubling is bounded before it is computed: left to run, the shift
+		// overflows after a few dozen failures and lifts the lock for good.
+		doublings := min(a.failures-loginFreeAttempts-1, 10)
+		a.lockedUntil = now.Add(min(loginLockoutBase<<doublings, loginLockoutCap))
 	}
 }
 

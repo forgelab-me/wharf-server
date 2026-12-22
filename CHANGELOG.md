@@ -4,6 +4,9 @@ All notable changes to `wharf-server` are documented here. Format loosely follow
 
 ## [Unreleased]
 
+### Security
+- **The sign-in lock no longer lifts after many failures.** After a few dozen wrong passwords in a row, the delay between tries was computed wrong and no longer applied, so guessing could go on at full speed. It now stays at five minutes.
+
 ## [0.36.0] - 2026-12-19
 
 ### Changed
