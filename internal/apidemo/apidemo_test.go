@@ -120,7 +120,7 @@ func TestLogs(t *testing.T) {
 			id = c.ID
 		}
 	}
-	all, ok := d.ContainerLogs(id, "all")
+	all, ok := d.ContainerLogs(id, "2000")
 	if !ok || len(all.Lines) != 6 || all.Container != "web-storefront-1" {
 		t.Fatalf("logs = %+v ok=%v", all, ok)
 	}

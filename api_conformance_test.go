@@ -232,7 +232,7 @@ func TestTheDemoDatasetMatchesTheContract(t *testing.T) {
 	conform("listEvents", map[string]any{"events": d.ListEvents(apidemo.EventFilter{Limit: 200})})
 	for _, c := range d.Containers {
 		conform("getContainer", c)
-		for _, tail := range []string{"100", "all"} {
+		for _, tail := range []string{"100", "2000"} {
 			l, _ := d.ContainerLogs(c.ID, tail)
 			conform("getContainerLogs", l)
 		}

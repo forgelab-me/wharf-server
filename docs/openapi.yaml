@@ -365,7 +365,7 @@ paths:
         - name: tail
           in: query
           description: How many lines back. Any other value is taken as `500`.
-          schema: {type: string, enum: ["100", "200", "500", "1000", "2000", "all"], default: "500"}
+          schema: {type: string, enum: ["100", "200", "500", "1000", "2000"], default: "500"}
       responses:
         "200":
           description: The lines, oldest first.

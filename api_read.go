@@ -154,7 +154,9 @@ func (a *app) apiContainerHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 // apiContainerLogsHandler serves GET /api/v1/containers/{id}/logs?tail=N, with
-// the same allowed values of tail as the UI's page (cf. logTailFromQuery).
+// the UI page's values of tail (cf. logTailFromQuery) except "all": a log past
+// the tunnel's read limit closes the agent's connection, and a device that can
+// only read must not be able to do that.
 func (a *app) apiContainerLogsHandler(w http.ResponseWriter, r *http.Request) {
 	c, err := a.store.GetHostContainerByID(r.PathValue("id"))
 	if err != nil {
@@ -166,7 +168,7 @@ func (a *app) apiContainerLogsHandler(w http.ResponseWriter, r *http.Request) {
 		apiFail(w, http.StatusServiceUnavailable, "agent_offline", errAgentOffline.Error())
 		return
 	}
-	tail := logTailFromQuery(r)
+	tail := apiLogTail(r)
 	result, err := tc.sendLogsCommand(r.Context(), c.ContainerID, tail)
 	if err != nil {
 		apiFail(w, http.StatusGatewayTimeout, "agent_error", err.Error())
@@ -181,6 +183,15 @@ func (a *app) apiContainerLogsHandler(w http.ResponseWriter, r *http.Request) {
 		lines = []string{}
 	}
 	apiWriteJSON(w, http.StatusOK, map[string]any{"container": c.Name, "tail": tail, "lines": lines})
+}
+
+// apiLogTail is logTailFromQuery without "all", taken as the default like any
+// other value the API does not offer.
+func apiLogTail(r *http.Request) string {
+	if tail := logTailFromQuery(r); tail != "all" {
+		return tail
+	}
+	return "500"
 }
 
 type apiEvent struct {

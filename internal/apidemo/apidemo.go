@@ -445,7 +445,7 @@ func (d *Dataset) ListEvents(f EventFilter) []Event {
 }
 
 // ContainerLogs is GET /api/v1/containers/{id}/logs. tail is a number of
-// lines or "all"; a container the files say nothing about gets a quiet log.
+// lines; a container the files say nothing about gets a quiet log.
 func (d *Dataset) ContainerLogs(id, tail string) (Logs, bool) {
 	c, ok := d.Container(id)
 	if !ok {

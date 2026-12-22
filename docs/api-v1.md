@@ -86,7 +86,7 @@ All need a token.
 | `GET /api/v1/stacks` | `{stacks: [{id, name, host, trigger, last_deployment_status, state, state_label, running, total}]}` — `state`: `ok` `warn` `bad` `muted` |
 | `GET /api/v1/containers` | `{containers: […]}`, filters `host`, `stack`, `state` |
 | `GET /api/v1/containers/{id}` | one container (`id` is the Docker container id) |
-| `GET /api/v1/containers/{id}/logs?tail=N` | `{container, tail, lines: […]}`; `tail` takes the same values as the web page, default `500` |
+| `GET /api/v1/containers/{id}/logs?tail=N` | `{container, tail, lines: […]}`; `tail` is `100`, `200`, `500` (default), `1000` or `2000`; unlike the web page there is no `all` |
 | `GET /api/v1/deployments` | the latest deployments across every stack, newest first (the dashboard's feed). `limit` (≤ 100, default 20) |
 | `GET /api/v1/events` | the events journal, newest first. Filters `host`, `kind`, `stack`; `limit` (≤ 200, default 100); page with `before=<time_nano of the last item>` |
 | `GET /api/v1/hosts/{id}/stats` | `{cpu_percent, cpu_cores, mem_used_bytes, mem_total_bytes, containers}`: every container added up |
