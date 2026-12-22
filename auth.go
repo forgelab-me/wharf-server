@@ -218,12 +218,19 @@ const (
 
 var globalLoginLimiter = &loginLimiter{byKey: map[string]*loginAttempts{}}
 
+// limiterKey is what the limiter keeps of a username: a digest, so that what an
+// unauthenticated caller types costs the same little memory whatever its length.
+func limiterKey(username string) string {
+	sum := sha256.Sum256([]byte(username))
+	return string(sum[:])
+}
+
 // check reports whether username is currently locked out, and if so for
 // how much longer.
 func (l *loginLimiter) check(username string) (locked bool, retryAfter time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	a, ok := l.byKey[username]
+	a, ok := l.byKey[limiterKey(username)]
 	if !ok {
 		return false, 0
 	}
@@ -248,19 +255,19 @@ func (l *loginLimiter) recordFailure(username string) {
 			delete(l.byKey, k)
 		}
 	}
-	a, ok := l.byKey[username]
+	key := limiterKey(username)
+	a, ok := l.byKey[key]
 	if !ok {
 		a = &loginAttempts{}
-		l.byKey[username] = a
+		l.byKey[key] = a
 	}
 	a.failures++
 	a.lastSeen = now
 	if a.failures > loginFreeAttempts {
-		backoff := loginLockoutBase * time.Duration(1<<uint(a.failures-loginFreeAttempts-1))
-		if backoff > loginLockoutCap {
-			backoff = loginLockoutCap
-		}
-		a.lockedUntil = now.Add(backoff)
+		// The doubling is bounded before it is computed: left to run, the shift
+		// overflows after a few dozen failures and lifts the lock for good.
+		doublings := min(a.failures-loginFreeAttempts-1, 10)
+		a.lockedUntil = now.Add(min(loginLockoutBase<<doublings, loginLockoutCap))
 	}
 }
 
@@ -268,7 +275,7 @@ func (l *loginLimiter) recordFailure(username string) {
 func (l *loginLimiter) clear(username string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	delete(l.byKey, username)
+	delete(l.byKey, limiterKey(username))
 }
 
 // setSessionCookie/clearSessionCookie share the Secure decision: Secure
