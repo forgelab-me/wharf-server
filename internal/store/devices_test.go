@@ -77,6 +77,57 @@ func TestDeviceExpiresAndSlides(t *testing.T) {
 	}
 }
 
+func TestSSODeviceEndsAfterItsSignIn(t *testing.T) {
+	s := openEnrollTest(t)
+	if err := s.CreateOIDCUser("sam", "https://idp.example", "sub-sam", "operator"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateUser("lou", "a-long-enough-password", "operator"); err != nil {
+		t.Fatal(err)
+	}
+	daysLeft := func(id string) (days float64) {
+		t.Helper()
+		if err := s.db.QueryRow(`SELECT julianday(expires_at) - julianday('now') FROM devices WHERE id = ?`, id).Scan(&days); err != nil {
+			t.Fatal(err)
+		}
+		return days
+	}
+	// Moves every date of a device back, as if that much time had gone by.
+	elapse := func(id, by string) {
+		t.Helper()
+		if _, err := s.db.Exec(`UPDATE devices SET created_at = datetime(created_at, ?1),
+			last_used_at = datetime(last_used_at, ?1), expires_at = datetime(expires_at, ?1) WHERE id = ?2`, by, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	sso, ssoToken, _ := s.CreateDevice("sam", "phone", ScopeWrite)
+	local, localToken, _ := s.CreateDevice("lou", "phone", ScopeWrite)
+	if d := daysLeft(sso.ID); d < 29 || d > 30.1 {
+		t.Fatalf("SSO device starts with %.1f days, want 30", d)
+	}
+
+	// Used on day 29: the SSO token is not pushed further, the local one is.
+	elapse(sso.ID, "-29 days")
+	elapse(local.ID, "-29 days")
+	for _, tok := range []string{ssoToken, localToken} {
+		if _, err := s.AuthenticateDevice(tok); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if d := daysLeft(sso.ID); d > 1.1 {
+		t.Errorf("SSO device has %.1f days left after a use on day 29, want 1", d)
+	}
+	if d := daysLeft(local.ID); d < 80 {
+		t.Errorf("local device has %.1f days left after a use, want about 90", d)
+	}
+
+	elapse(sso.ID, "-2 days")
+	if _, err := s.AuthenticateDevice(ssoToken); !errors.Is(err, ErrInvalidDeviceToken) {
+		t.Errorf("SSO token on day 31 = %v, want ErrInvalidDeviceToken", err)
+	}
+}
+
 func TestDeviceCapAndUserDeletion(t *testing.T) {
 	s := openEnrollTest(t)
 	if err := s.CreateUser("alice", "a-long-enough-password", "operator"); err != nil {

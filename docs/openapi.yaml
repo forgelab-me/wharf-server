@@ -540,8 +540,9 @@ components:
       scheme: bearer
       bearerFormat: "wdt_… device token"
       description: |
-        Obtained by `login` or `exchangeToken`. Valid 90 days after its last use. The account's role is read on every
-        request, so deleting the account or resetting its password stops the device at once.
+        Obtained by `login` or `exchangeToken`. Valid 90 days after its last use; for an SSO account, 30 days after
+        the sign-in. The account's role is read on every request, and deleting the account or changing or resetting
+        its password removes its devices.
 
   parameters:
     DeviceId:
@@ -682,7 +683,7 @@ components:
         username: {type: string, description: Only in an admin's list of everyone's devices.}
         created_at: {type: string, format: date-time}
         last_used_at: {type: string, format: date-time}
-        expires_at: {type: string, format: date-time, description: Moves forward at each use; 90 days after the last one.}
+        expires_at: {type: string, format: date-time, description: "Moves forward at each use, 90 days after the last one. For an SSO account it stays 30 days after the sign-in."}
         current: {type: boolean, description: This is the device the call came from. Only present when true.}
 
     Session:

@@ -236,12 +236,28 @@ func TestAPITokenFollowsTheAccount(t *testing.T) {
 		t.Fatalf("hosts = %d", resp.StatusCode)
 	}
 
-	// An admin forces a password change: the phone stops at once.
+	// An admin resets the password: the phone is signed out, and stays out once
+	// the owner has picked a new one.
 	if err := f.a.store.AdminResetUserPassword("alice", "another-initial-pass"); err != nil {
 		t.Fatal(err)
 	}
-	if st, code := errCode(t, f, "GET", "/api/v1/hosts", s.Token, nil); st != 403 || code != "password_change_required" {
-		t.Errorf("after a reset = %d %s", st, code)
+	if st, _ := errCode(t, f, "GET", "/api/v1/hosts", s.Token, nil); st != 401 {
+		t.Errorf("after a reset = %d", st)
+	}
+	if err := f.a.store.SetUserPassword("alice", testPassword); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := errCode(t, f, "GET", "/api/v1/hosts", s.Token, nil); st != 401 {
+		t.Errorf("after the owner's new password = %d", st)
+	}
+
+	// The owner changing it does the same.
+	again := f.login(t, "alice", "write")
+	if err := f.a.store.SetUserPassword("alice", testPassword); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := errCode(t, f, "GET", "/api/v1/hosts", again.Token, nil); st != 401 {
+		t.Errorf("after a change = %d", st)
 	}
 
 	// Deleting the account kills its tokens.
