@@ -12,6 +12,10 @@ package store
 //     every request, so demoting or deleting the user takes effect at once.
 //   - It expires DeviceTTL after its last use (sliding), so a phone nobody
 //     uses any more stops working by itself.
+//   - An SSO account's token also ends SSODeviceTTL after the sign-in, used or
+//     not: the identity provider is only asked at a sign-in, so that is how long
+//     somebody removed from it can keep a phone working.
+//   - Changing or resetting an account's password removes its devices.
 //
 // The one-time code that ends an in-app SSO sign-in is not stored here: it
 // lives two minutes, in memory (cf. server/api_auth.go).
@@ -28,6 +32,9 @@ import (
 
 // DeviceTTL is how long a device token stays valid after its last use.
 const DeviceTTL = 90 * 24 * time.Hour
+
+// SSODeviceTTL is how long after its sign-in an SSO account's token ends.
+const SSODeviceTTL = 30 * 24 * time.Hour
 
 // MaxDevicesPerUser bounds the rows one account can hold, so a script that
 // signs in over and over cannot grow the table without limit.
@@ -115,11 +122,19 @@ func (s *Store) CreateDevice(username, name, scope string) (Device, string, erro
 	if err != nil {
 		return Device{}, "", err
 	}
+	sso, err := s.isSSOAccount(username)
+	if err != nil {
+		return Device{}, "", err
+	}
+	ttl := DeviceTTL
+	if sso {
+		ttl = SSODeviceTTL
+	}
 	id := randSuffix() + randSuffix()
 	_, err = s.db.Exec(
 		`INSERT INTO devices (id, username, name, scope, token_hash, last_used_at, expires_at)
 		 VALUES (?, ?, ?, ?, ?, datetime('now'), datetime('now', ?))`,
-		id, username, name, scope, hashToken(token), seconds(DeviceTTL),
+		id, username, name, scope, hashToken(token), seconds(ttl),
 	)
 	if err != nil {
 		return Device{}, "", fmt.Errorf("create device: %w", err)
@@ -167,13 +182,33 @@ func (s *Store) AuthenticateDevice(token string) (Device, error) {
 	if err != nil {
 		return Device{}, fmt.Errorf("authenticate device: %w", err)
 	}
+	sso, err := s.isSSOAccount(d.Username)
+	if err != nil {
+		return Device{}, err
+	}
+	// An SSO account's expiry counts from the sign-in, so a use never moves it.
+	ttl := DeviceTTL
+	if sso {
+		ttl = SSODeviceTTL
+	}
 	// Best effort: a failed touch must not fail the request it rides on.
 	_, _ = s.db.Exec(
-		`UPDATE devices SET last_used_at = datetime('now'), expires_at = datetime('now', ?)
+		`UPDATE devices SET last_used_at = datetime('now'),
+		        expires_at = datetime(CASE WHEN ? THEN created_at ELSE 'now' END, ?)
 		 WHERE id = ? AND (last_used_at IS NULL OR last_used_at < datetime('now', ?))`,
-		seconds(DeviceTTL), d.ID, seconds(-deviceTouchEvery),
+		sso, seconds(ttl), d.ID, seconds(-deviceTouchEvery),
 	)
 	return d, nil
+}
+
+// isSSOAccount reports whether username signs in through an identity provider.
+func (s *Store) isSSOAccount(username string) (bool, error) {
+	var n int
+	err := s.db.QueryRow(`SELECT COUNT(*) FROM users WHERE username = ? AND COALESCE(oidc_issuer, '') <> ''`, username).Scan(&n)
+	if err != nil {
+		return false, fmt.Errorf("account of %q: %w", username, err)
+	}
+	return n > 0, nil
 }
 
 // ListDevices returns username's devices, newest first. An empty username

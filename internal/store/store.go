@@ -2230,14 +2230,30 @@ func (s *Store) SetUserPassword(username, password string) error {
 	if err != nil {
 		return fmt.Errorf("hash password: %w", err)
 	}
-	res, err := s.db.Exec(`UPDATE users SET password_hash = ?, must_change_password = 0 WHERE username = ?`, string(hash), username)
+	return s.replacePasswordHash(username, string(hash), false)
+}
+
+// replacePasswordHash stores a new password and signs the account's phones out
+// in the same transaction: a password is changed when somebody else may know
+// the old one, and a token obtained with it must not outlive it.
+func (s *Store) replacePasswordHash(username, hash string, mustChange bool) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("set password for %q: %w", username, err)
+	}
+	defer tx.Rollback()
+
+	res, err := tx.Exec(`UPDATE users SET password_hash = ?, must_change_password = ? WHERE username = ?`, hash, mustChange, username)
 	if err != nil {
 		return fmt.Errorf("set password for %q: %w", username, err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
 	}
-	return nil
+	if _, err := tx.Exec(`DELETE FROM devices WHERE username = ?`, username); err != nil {
+		return fmt.Errorf("sign out the devices of %q: %w", username, err)
+	}
+	return tx.Commit()
 }
 
 // AdminResetUserPassword is the admin-initiated path (server/users.go,
@@ -2250,14 +2266,7 @@ func (s *Store) AdminResetUserPassword(username, password string) error {
 	if err != nil {
 		return fmt.Errorf("hash password: %w", err)
 	}
-	res, err := s.db.Exec(`UPDATE users SET password_hash = ?, must_change_password = 1 WHERE username = ?`, string(hash), username)
-	if err != nil {
-		return fmt.Errorf("reset password for %q: %w", username, err)
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return s.replacePasswordHash(username, string(hash), true)
 }
 
 // ErrLastAdmin is returned by SetUserRole/DeleteUser when the requested

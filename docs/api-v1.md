@@ -21,8 +21,8 @@ Branch on `code`, show `message`. Codes: `invalid_request` 400 · `invalid_grant
 Nothing is registered ahead of time. Signing in from the app creates one *device*: a name (`device_name`, the app's choice), a **scope**, and a token. Only the token's SHA-256 is stored; the clear value is in the sign-in response and nowhere else.
 
 - **Scope** `read` (default) or `write`, chosen by the app at sign-in. `write` lets the token restart and stop containers; it never exceeds what the account's role allows.
-- **Lifetime:** 90 days after its last use (sliding). A phone nobody uses stops working by itself.
-- **Rights follow the account.** The role is read on every request: deleting an account, or an admin resetting its password, stops its devices at once (`password_change_required` until the password is changed on the web).
+- **Lifetime:** 90 days after its last use (sliding). A phone nobody uses stops working by itself. An SSO account's token ends 30 days after the sign-in, used or not: the identity provider is only asked at a sign-in.
+- **Rights follow the account.** The role is read on every request. Deleting an account, or changing or resetting its password, removes its devices: they sign in again.
 - At most 20 devices per account.
 - Every sign-in, sign-out and revocation is in the audit log (`device.login`, `device.logout`, `device.revoke`), and so are the actions a device makes (`container.restart`, …, with the device's name in the detail).
 
