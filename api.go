@@ -89,6 +89,12 @@ func loadServeConfig(getenv func(string) string) (serveConfig, error) {
 	}
 	cfg.APICertFile = strings.TrimSpace(getenv("WHARF_API_TLS_CERT_FILE"))
 	cfg.APIKeyFile = strings.TrimSpace(getenv("WHARF_API_TLS_KEY_FILE"))
+	// The value is not repeated: it may be the key itself, and this error is logged.
+	for _, f := range [][2]string{{"WHARF_API_TLS_CERT_FILE", cfg.APICertFile}, {"WHARF_API_TLS_KEY_FILE", cfg.APIKeyFile}} {
+		if strings.Contains(f[1], "-----BEGIN") {
+			return cfg, fmt.Errorf("%s takes the path of a PEM file, not the PEM itself", f[0])
+		}
+	}
 	if (cfg.APICertFile == "") != (cfg.APIKeyFile == "") {
 		return cfg, errors.New("WHARF_API_TLS_CERT_FILE and WHARF_API_TLS_KEY_FILE go together: set both or neither")
 	}
