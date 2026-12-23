@@ -12,6 +12,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -86,6 +87,21 @@ func TestLoadServeConfigAPICertificate(t *testing.T) {
 	for _, only := range []map[string]string{{"WHARF_API_TLS_CERT_FILE": "/c/a.crt"}, {"WHARF_API_TLS_KEY_FILE": "/c/a.key"}} {
 		if _, err := loadServeConfig(env(only)); err == nil {
 			t.Fatalf("%v: one without the other was accepted", only)
+		}
+	}
+}
+
+// The start-up error is logged: a key pasted where its path goes must not be in it.
+func TestAPastedPEMIsRefusedAndNotRepeated(t *testing.T) {
+	pasted := "-----BEGIN SOMETHING-----\nsecret-material"
+	for _, name := range []string{"WHARF_API_TLS_CERT_FILE", "WHARF_API_TLS_KEY_FILE"} {
+		values := map[string]string{"WHARF_API_TLS_CERT_FILE": "/c/a.crt", "WHARF_API_TLS_KEY_FILE": "/c/a.key"}
+		values[name] = pasted
+		_, err := loadServeConfig(func(k string) string { return values[k] })
+		if err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s = %v, want a refusal naming it", name, err)
+		} else if strings.Contains(err.Error(), "secret-material") {
+			t.Errorf("%s repeats the value: %v", name, err)
 		}
 	}
 }
