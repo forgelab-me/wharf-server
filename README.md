@@ -74,7 +74,7 @@ All optional, set as environment variables of the controller:
 | `WHARF_ENABLE_UI` | `true` | `false` stops serving the web UI (`8080`, `9443`) |
 | `WHARF_ENABLE_API` | `true` | `false` stops serving the mobile API |
 | `WHARF_API_ADDR` | `:9444` | Listen address of the mobile API |
-| `WHARF_API_TLS_CERT` / `WHARF_API_TLS_KEY` | _(controller certificate)_ | PEM files for a certificate of the API alone, e.g. one that names the address or DNS name phones use. Both or neither; re-read within a minute when renewed. Agents and the web UI are not affected |
+| `WHARF_API_TLS_CERT_FILE` / `WHARF_API_TLS_KEY_FILE` | _(controller certificate)_ | PEM files for a certificate of the API alone, e.g. one that names the address or DNS name phones use. Both or neither; re-read within a minute when renewed. Agents and the web UI are not affected |
 
 Anything that is not a boolean is refused at start, and so is turning both off. With the UI off, the API port also answers `POST /hooks/{id}` (Git webhooks), which the UI would otherwise serve. The agent channel (`8443`) is always on.
 
