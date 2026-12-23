@@ -28,6 +28,8 @@ var auditCategories = []auditCategory{
 	{"auth", "Sign-in / sign-out"},
 	{"container", "Containers (restart/stop)"},
 	{"device", "Mobile devices (sign-in, sign-out, revoke)"},
+	{"token", "Personal access tokens (create, revoke)"},
+	{"api_client", "API clients (create, new secret, delete)"},
 	{"stack", "Stacks (deploy, secrets, lifecycle)"},
 	{"host", "Hosts (approve, rename, address)"},
 	{"user", "Users"},

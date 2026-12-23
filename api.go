@@ -162,6 +162,8 @@ func (a *app) apiMux(withHooks bool) http.Handler {
 	mux.HandleFunc("GET /api/v1/auth/oidc/start", a.apiOIDCStartHandler)
 	mux.HandleFunc("GET /api/v1/auth/oidc/callback", a.apiOIDCCallbackHandler)
 	mux.HandleFunc("POST /api/v1/auth/token", a.apiTokenExchangeHandler)
+	// For scripts and tools: a client id and secret for a short-lived token.
+	mux.HandleFunc("POST /api/v1/oauth/token", a.apiOAuthTokenHandler)
 
 	// After it.
 	mux.HandleFunc("POST /api/v1/auth/logout", a.apiAuth(a.apiLogoutHandler))
@@ -218,6 +220,10 @@ func (a *app) apiAuth(next http.HandlerFunc) http.HandlerFunc {
 		token := bearerToken(r)
 		if token == "" {
 			apiUnauthorized(w)
+			return
+		}
+		if strings.HasPrefix(token, store.ClientTokenPrefix) {
+			a.apiClientAuth(token, next, w, r)
 			return
 		}
 		d, err := a.store.AuthenticateDevice(token)

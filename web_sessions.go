@@ -19,6 +19,8 @@ func (a *app) sessionRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /sessions/phones/{id}/disconnect", a.disconnectPhoneHandler)
 	mux.HandleFunc("POST /sessions/browsers/disconnect-others", a.disconnectOtherBrowsersHandler)
 	mux.HandleFunc("POST /sessions/browsers/{id}/disconnect", a.disconnectBrowserHandler)
+	mux.HandleFunc("POST /sessions/tokens", a.createAccessTokenHandler)
+	mux.HandleFunc("POST /sessions/tokens/{id}/revoke", a.revokeAccessTokenHandler)
 }
 
 func sessionToken(r *http.Request) string {
@@ -47,12 +49,23 @@ func sessionsURL(r *http.Request) string {
 }
 
 func (a *app) sessionsHandler(w http.ResponseWriter, r *http.Request) {
+	a.renderSessions(w, r, "")
+}
+
+// renderSessions draws the page; newToken is set right after a personal access
+// token is made, the one time it is shown.
+func (a *app) renderSessions(w http.ResponseWriter, r *http.Request, newToken string) {
 	all := isAdmin(r.Context()) && r.URL.Query().Get("all") == "1"
 	owner := usernameFromContext(r.Context())
 	if all {
 		owner = ""
 	}
 	phones, err := a.store.ListDevices(owner)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	tokens, err := a.store.ListAccessTokens(owner)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -68,6 +81,11 @@ func (a *app) sessionsHandler(w http.ResponseWriter, r *http.Request) {
 		"All":      all,
 		"Phones":   phones,
 		"Browsers": browsers,
+
+		"Tokens":       tokens,
+		"NewToken":     newToken,
+		"NeverExpires": store.NeverExpires,
+		"ScopeChoices": scopeChoices(isAdmin(r.Context())),
 	})
 }
 

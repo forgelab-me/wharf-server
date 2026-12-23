@@ -186,11 +186,25 @@ func apiUsableScopes(d store.Device, admin bool) []string {
 
 func (a *app) apiLogoutHandler(w http.ResponseWriter, r *http.Request) {
 	d, _ := deviceFromContext(r)
+	// A client only drops the token it called with: the client itself is an
+	// admin's to delete, and scripts doing this hourly are not journal entries.
+	if d.Kind == store.KindClient {
+		if err := a.store.RevokeClientToken(bearerToken(r)); err != nil {
+			apiFail(w, http.StatusInternalServerError, "internal", "could not sign out")
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	if err := a.store.RevokeDevice(d.ID, d.Username); err != nil && !errors.Is(err, store.ErrNotFound) {
 		apiFail(w, http.StatusInternalServerError, "internal", "could not sign out")
 		return
 	}
-	a.auditSystem(d.Username, "device.logout", d.Name, "")
+	action := "device.logout"
+	if d.Kind == store.KindPAT {
+		action = "token.revoke"
+	}
+	a.auditSystem(d.Username, action, d.Name, "")
 	w.WriteHeader(http.StatusNoContent)
 }
 
