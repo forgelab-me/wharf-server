@@ -21,6 +21,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"strings"
 	"sync"
@@ -353,6 +354,7 @@ func (a *app) loginHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	if !ok {
 		globalLoginLimiter.recordFailure(username)
+		a.auditLoginFailure(r, username, "web")
 		render(w, r, "auth_layout", "login.html", a.loginPageData(map[string]any{
 			"Error": "Invalid username or password.",
 		}))
@@ -378,6 +380,20 @@ func (a *app) loginHandler(w http.ResponseWriter, r *http.Request) {
 		log.Println("audit:", err)
 	}
 	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+// auditLoginFailure records a wrong password for an account that exists. Other
+// names are not kept: a caller could fill the trail with them, and people type
+// their password in that field. The limiter bounds how fast rows can come.
+func (a *app) auditLoginFailure(r *http.Request, username, door string) {
+	if _, err := a.store.GetUserByUsername(username); err != nil {
+		return
+	}
+	from, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		from = r.RemoteAddr
+	}
+	a.auditSystem("anonymous", "auth.login_failed", username, door+" · from "+from)
 }
 
 func (a *app) logoutHandler(w http.ResponseWriter, r *http.Request) {

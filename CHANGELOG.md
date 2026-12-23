@@ -17,6 +17,7 @@ All notable changes to `wharf-server` are documented here. Format loosely follow
 - New table `devices`, created at start-up; nothing to migrate and nothing to undo when going back to 0.36.1.
 
 ### Security
+- **A wrong password is in the audit log**, for an account that exists, from the web page as from the app, with the address it came from. Names that are no account are not kept.
 - **A read-only phone can no longer disconnect another account's devices**, even an administrator's.
 - **The app's host figures are measured at most every 15 seconds per host**, however many times they are asked for.
 
