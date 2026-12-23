@@ -81,6 +81,7 @@
         </div>
         <div class="user-chip">
           {{.Username}} · {{.Role}}
+          <a href="/sessions" class="link-btn">Sessions &amp; devices</a>
           <a href="/change-password" class="link-btn">Change password</a>
           <form method="post" action="/logout" class="inline">
             <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">

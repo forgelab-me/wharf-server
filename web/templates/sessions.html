@@ -1,0 +1,79 @@
+{{define "content"}}
+{{if eq .Role "admin"}}
+<div class="toolbar">
+  {{if .All}}<a href="/sessions" class="btn btn-ghost">Show mine only</a>{{else}}<a href="/sessions?all=1" class="btn btn-ghost">Show every account</a>{{end}}
+</div>
+{{end}}
+
+<div class="panel">
+  <h2>Phones</h2>
+  {{if .Phones}}
+  <table>
+    <thead>
+      <tr><th>Phone</th>{{if .All}}<th>Account</th>{{end}}<th>Access</th><th>Signed in (UTC)</th><th>Last used (UTC)</th><th>Expires (UTC)</th><th></th></tr>
+    </thead>
+    <tbody>
+      {{range .Phones}}
+      <tr>
+        <td>{{.Name}}</td>
+        {{if $.All}}<td>{{.Username}}</td>{{end}}
+        <td class="muted">{{if eq .Scope "write"}}Can restart and stop{{else}}Read only{{end}}</td>
+        <td class="muted">{{.CreatedAt}}</td>
+        <td class="muted">{{if .LastUsedAt}}{{.LastUsedAt}}{{else}}never{{end}}</td>
+        <td class="muted">{{.ExpiresAt}}</td>
+        <td class="row-actions">
+          <form method="post" action="/sessions/phones/{{.ID}}/disconnect" class="inline-form" data-confirm-action="Disconnect" data-confirm="Disconnect this phone? The app on it has to sign in again.">
+            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+            {{if $.All}}<input type="hidden" name="all" value="1">{{end}}
+            <button type="submit" class="btn btn-ghost btn-sm">Disconnect</button>
+          </form>
+        </td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="muted">No phone is signed in.</p>
+  {{end}}
+  {{if and .Phones (not .All)}}
+  <form method="post" action="/sessions/phones/disconnect-all" class="mt-16" data-confirm-action="Disconnect all" data-confirm="Disconnect all your phones? The app on each of them has to sign in again.">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <button type="submit" class="btn btn-ghost btn-sm">Disconnect all my phones</button>
+  </form>
+  {{end}}
+</div>
+
+<div class="panel">
+  <h2>Browsers</h2>
+  <table>
+    <thead>
+      <tr>{{if .All}}<th>Account</th>{{end}}<th>Session</th><th>Signed in (UTC)</th><th>Expires (UTC)</th><th></th></tr>
+    </thead>
+    <tbody>
+      {{range .Browsers}}
+      <tr>
+        {{if $.All}}<td>{{.Username}}</td>{{end}}
+        <td>{{if .Current}}<span class="badge status-connected">This browser</span>{{else}}Another browser{{end}}</td>
+        <td class="muted">{{.CreatedAt}}</td>
+        <td class="muted">{{.ExpiresAt}}</td>
+        <td class="row-actions">
+          {{if not .Current}}
+          <form method="post" action="/sessions/browsers/{{.ID}}/disconnect" class="inline-form" data-confirm-action="Sign out" data-confirm="Sign this browser out? It has to sign in again.">
+            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+            {{if $.All}}<input type="hidden" name="all" value="1">{{end}}
+            <button type="submit" class="btn btn-ghost btn-sm">Sign out</button>
+          </form>
+          {{end}}
+        </td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{if not .All}}
+  <form method="post" action="/sessions/browsers/disconnect-others" class="mt-16" data-confirm-action="Sign out others" data-confirm="Sign out your other browsers? This one stays signed in.">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <button type="submit" class="btn btn-ghost btn-sm">Sign out my other browsers</button>
+  </form>
+  {{end}}
+</div>
+{{end}}

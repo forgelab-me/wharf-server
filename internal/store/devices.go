@@ -237,6 +237,15 @@ func (s *Store) ListDevices(username string) ([]Device, error) {
 	return out, rows.Err()
 }
 
+// RevokeDevices deletes every device of username and says how many there were.
+func (s *Store) RevokeDevices(username string) (int64, error) {
+	res, err := s.db.Exec(`DELETE FROM devices WHERE username = ?`, username)
+	if err != nil {
+		return 0, fmt.Errorf("revoke the devices of %q: %w", username, err)
+	}
+	return res.RowsAffected()
+}
+
 // RevokeDevice deletes a device. A non-empty username restricts it to that
 // account's own devices (an operator revoking their phone); an empty one is
 // the admin path. ErrNotFound when nothing matched -- which is also what an

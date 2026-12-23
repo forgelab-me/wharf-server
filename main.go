@@ -398,6 +398,7 @@ func main() {
 	mux.HandleFunc("GET /healthz", a.healthzHandler)
 	mux.HandleFunc("GET /login", a.loginFormHandler)
 	mux.HandleFunc("POST /login", a.loginHandler)
+	a.sessionRoutes(mux)
 	mux.HandleFunc("GET /auth/oidc/login", a.oidcLoginHandler)
 	mux.HandleFunc("GET /auth/oidc/callback", a.oidcCallbackHandler)
 	mux.HandleFunc("POST /logout", a.logoutHandler)
