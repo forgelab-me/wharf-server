@@ -3,7 +3,7 @@
 The JSON API an app signs in to. The machine-readable contract is [`openapi.yaml`](openapi.yaml) (OpenAPI 3.1, what a Swift client is generated from); a test keeps it in step with the routes. This page is the reasoning around it. It is a door of its own, next to the web UI and the agent channel:
 
 - **Listener:** `WHARF_API_ADDR` (default `:9444`), HTTPS only, with the controller's own certificate — the same one, and the same fingerprint, as `:9443`. An app that wants to pin it can use the fingerprint shown on the Hosts page. That certificate names only the container's hostname, which a phone cannot validate for the address it types: set `WHARF_API_TLS_CERT` and `WHARF_API_TLS_KEY` (PEM files, both or neither) to give the API a certificate of its own, with the names the app uses. The agents and the web UI keep the controller identity.
-- **Authentication:** `Authorization: Bearer wdt_…`, a *device token* obtained by signing in (below). Cookies are ignored and a device token is worth nothing on the UI.
+- **Authentication:** `Authorization: Bearer …`, with a *device token* obtained by signing in (below), or one made for a [script](#scripts-and-tools). Cookies are ignored and a device token is worth nothing on the UI.
 - **No CSRF token:** nothing here uses a cookie, so there is nothing for a forged request to ride on.
 - Every response is `Cache-Control: no-store`. Bodies are JSON, at most 64 KiB. Times are RFC 3339.
 - The API only grows: a new field or endpoint does not change `api_version` (`1`). A change an installed app could not follow would.
@@ -98,6 +98,38 @@ Three parties and a custom URL scheme, so it is PKCE-bound: a different app that
 ### `POST /api/v1/auth/logout`
 
 Revokes the device the call came from. `204`.
+
+## Scripts and tools
+
+Neither needs anybody's password, and both take the same [scopes](#scopes), ticked one by one when they are made. The clear secret is shown once; only its SHA-256 is kept.
+
+| | Personal access token | API client |
+|---|---|---|
+| For | your own scripts | what is nobody's in particular: CI, monitoring |
+| Made on | *Sessions & devices* | *Settings → API clients* (admins) |
+| Belongs to | your account, and follows its role | the controller: every admin sees it |
+| Sent as | `Authorization: Bearer wpat_…` on each call | id and secret traded for a one-hour `wct_…` token |
+| Ends | at the expiry chosen (30, 90, 365 days or never; 30 days at most with SSO), on revocation, with a new password, or with the account | when deleted |
+
+An API client asks for its token with OAuth 2.0 client credentials:
+
+```http
+POST /api/v1/oauth/token
+Content-Type: application/x-www-form-urlencoded
+Authorization: Basic base64(client_id:client_secret)
+
+grant_type=client_credentials
+```
+
+```json
+{"access_token": "wct_…", "token_type": "Bearer", "expires_in": 3600, "scope": "hosts:read containers:read"}
+```
+
+An admin can give a client a **new secret** without recreating it: its id, name and scopes stay, and the old secret and the tokens it bought stop at once. Do it when somebody who saw the secret should no longer have it.
+
+`scope=` asks for fewer than the client has. In the audit log the client appears as `client:<name>`.
+
+A wrong secret does not lock a client out: the secret is 32 random bytes, and a lockout would let anyone who knows the id stop your scripts.
 
 ## Endpoints
 

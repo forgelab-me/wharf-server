@@ -44,6 +44,71 @@
 </div>
 
 <div class="panel">
+  <h2>Personal access tokens</h2>
+  <p class="muted">For your scripts: send one to the API as <code>Authorization: Bearer …</code>. It acts as your account, limited to what you tick.</p>
+  {{if .NewToken}}
+  <div class="code-box">
+    <pre id="new-token">{{.NewToken}}</pre>
+    <button class="btn btn-ghost copy-btn" data-copy-target="new-token">Copy</button>
+  </div>
+  <p class="muted">Copy it now: it is shown only once.</p>
+  {{end}}
+  {{if .Tokens}}
+  <table>
+    <thead>
+      <tr><th>Token</th>{{if .All}}<th>Account</th>{{end}}<th>Access</th><th>Created (UTC)</th><th>Last used (UTC)</th><th>Expires (UTC)</th><th></th></tr>
+    </thead>
+    <tbody>
+      {{range .Tokens}}
+      <tr>
+        <td>{{.Name}}</td>
+        {{if $.All}}<td>{{.Username}}</td>{{end}}
+        <td class="muted">{{.Scope}}</td>
+        <td class="muted">{{.CreatedAt}}</td>
+        <td class="muted">{{if .LastUsedAt}}{{.LastUsedAt}}{{else}}never{{end}}</td>
+        <td class="muted">{{if eq .ExpiresAt $.NeverExpires}}never{{else}}{{.ExpiresAt}}{{end}}</td>
+        <td class="row-actions">
+          <form method="post" action="/sessions/tokens/{{.ID}}/revoke" class="inline-form" data-confirm-action="Revoke" data-confirm="Revoke this token? Scripts using it stop working at once.">
+            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+            {{if $.All}}<input type="hidden" name="all" value="1">{{end}}
+            <button type="submit" class="btn btn-ghost btn-sm">Revoke</button>
+          </form>
+        </td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="muted">No token yet.</p>
+  {{end}}
+  {{if not .All}}
+  <form method="post" action="/sessions/tokens" class="mt-16">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <div class="form-row">
+      <label for="token-name">Name</label>
+      <input type="text" id="token-name" name="name" maxlength="64" required>
+    </div>
+    <div class="form-row">
+      <label for="token-days">Expires</label>
+      <select id="token-days" name="days">
+        <option value="30">In 30 days</option>
+        <option value="90" selected>In 90 days</option>
+        <option value="365">In a year</option>
+        <option value="0">Never</option>
+      </select>
+    </div>
+    {{range .ScopeChoices}}
+    <div class="form-row"><label><input type="checkbox" name="scope" value="{{.Scope}}"> {{.Label}} <span class="muted">{{.Scope}}</span></label></div>
+    {{end}}
+    <p class="muted">With single sign-on, a token ends after 30 days at the latest.</p>
+    <div class="form-actions">
+      <button type="submit" class="btn btn-ghost btn-sm">Create a token</button>
+    </div>
+  </form>
+  {{end}}
+</div>
+
+<div class="panel">
   <h2>Browsers</h2>
   <table>
     <thead>

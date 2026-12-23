@@ -30,10 +30,11 @@
           <summary class="nav-section">Tools</summary>
           <a href="/tools/secrets" class="{{if eq .Nav "secrets-tool"}}active{{end}}">Encrypt secrets</a>
         </details>
-        <details class="nav-group" data-key="settings"{{if or (eq .Nav "users") (eq .Nav "git-connections") (eq .Nav "secret-providers") (eq .Nav "vuln-scanning") (eq .Nav "authentication") (eq .Nav "registries") (eq .Nav "backup-destinations") (eq .Nav "audit-log") (eq .Nav "backup") (eq .Nav "notifications")}} open{{end}}>
+        <details class="nav-group" data-key="settings"{{if or (eq .Nav "users") (eq .Nav "api-clients") (eq .Nav "git-connections") (eq .Nav "secret-providers") (eq .Nav "vuln-scanning") (eq .Nav "authentication") (eq .Nav "registries") (eq .Nav "backup-destinations") (eq .Nav "audit-log") (eq .Nav "backup") (eq .Nav "notifications")}} open{{end}}>
           <summary class="nav-section">Settings</summary>
           <a href="/users" class="{{if eq .Nav "users"}}active{{end}}">Users</a>
           <a href="/settings/authentication" class="{{if eq .Nav "authentication"}}active{{end}}">Authentication</a>
+          <a href="/settings/api-clients" class="{{if eq .Nav "api-clients"}}active{{end}}">API clients</a>
           <a href="/git-connections" class="{{if eq .Nav "git-connections"}}active{{end}}">Git connections</a>
           <a href="/settings/registries" class="{{if eq .Nav "registries"}}active{{end}}">Registry</a>
           <a href="/settings/secret-providers" class="{{if eq .Nav "secret-providers"}}active{{end}}">Secret providers</a>

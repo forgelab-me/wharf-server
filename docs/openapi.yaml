@@ -503,16 +503,58 @@ paths:
         "503": {$ref: "#/components/responses/AgentOffline"}
         "504": {$ref: "#/components/responses/AgentError"}
 
+  /api/v1/oauth/token:
+    post:
+      operationId: clientToken
+      tags: [auth]
+      summary: Trade an API client's secret for a token
+      description: |
+        OAuth 2.0 client credentials (RFC 6749 §4.4), for scripts and tools. API clients are made by an admin on the
+        web page *Settings → API clients*. The id and secret go in the `Authorization: Basic` header or in the form.
+        The token lasts one hour and there is no refresh token: ask again. Errors have the OAuth shape, not this
+        API's.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [grant_type]
+              properties:
+                grant_type: {type: string, enum: [client_credentials]}
+                client_id: {type: string, description: Left out with the Basic header.}
+                client_secret: {type: string, description: Left out with the Basic header.}
+                scope: {type: string, description: Fewer scopes than the client has, separated by spaces.}
+      responses:
+        "200":
+          description: A token for the API.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ClientToken"}
+        "400":
+          description: "`invalid_request`, `unsupported_grant_type` or `invalid_scope`."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/OAuthError"}
+        "401":
+          description: "`invalid_client`: unknown id or wrong secret."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/OAuthError"}
+
 components:
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
-      bearerFormat: "wdt_… device token"
+      bearerFormat: "wdt_… device token, wpat_… personal access token or wct_… client token"
       description: |
-        Obtained by `login` or `exchangeToken`. Valid 90 days after its last use; for an SSO account, 30 days after
-        the sign-in. The account's role is read on every request, and deleting the account or changing or resetting
-        its password removes its devices.
+        Three kinds, all sent the same way. A device token (`login`, `exchangeToken`) is valid 90 days after its last
+        use; for an SSO account, 30 days after the sign-in. A personal access token is made on the web page
+        *Sessions & devices*, for the lifetime chosen there (30 days at most for an SSO account). For both, the
+        account's role is read on every request, and deleting the account or changing or resetting its password
+        removes them. A client token (`clientToken`) belongs to no account and lasts one hour.
 
   parameters:
     ContainerId:
@@ -579,6 +621,19 @@ components:
           schema: {$ref: "#/components/schemas/Error"}
 
   schemas:
+    ClientToken:
+      type: object
+      required: [access_token, token_type, expires_in, scope]
+      properties:
+        access_token: {type: string}
+        token_type: {type: string, enum: [Bearer]}
+        expires_in: {type: integer, description: Seconds.}
+        scope: {type: string, description: What the token holds, separated by spaces.}
+    OAuthError:
+      type: object
+      required: [error]
+      properties:
+        error: {type: string}
     Error:
       type: object
       required: [error]

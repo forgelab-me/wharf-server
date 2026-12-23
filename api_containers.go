@@ -28,7 +28,7 @@ func (a *app) apiContainerActionHandler(action string) http.HandlerFunc {
 			// Same audit entry as the UI's button, so the journal reads the
 			// same whichever door was used; the device is named in the detail.
 			d, _ := deviceFromContext(r)
-			a.audit(r, "container."+action, c.Name, "host "+c.HostID+" · via device "+d.Name)
+			a.audit(r, "container."+action, c.Name, "host "+c.HostID+" · "+viaToken(d))
 			w.WriteHeader(http.StatusNoContent)
 		}
 	}

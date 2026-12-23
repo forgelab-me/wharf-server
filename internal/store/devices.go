@@ -57,6 +57,18 @@ const (
 	ScopeBackupsRead       = "backups:read"
 )
 
+// NeverExpires is the expiry of a token that only ends when it is revoked.
+const NeverExpires = "9999-12-31 00:00:00"
+
+// chosenScopes is GrantScopes for a choice made on a page, where ticking
+// nothing means nothing, not every read.
+func chosenScopes(asked []string) (string, bool) {
+	if len(asked) == 0 {
+		return "", false
+	}
+	return GrantScopes(asked)
+}
+
 // allScopes is every scope, in the order a token lists them.
 var allScopes = []string{
 	ScopeHostsRead, ScopeStacksRead, ScopeContainersRead, ScopeContainersLogs,
@@ -92,10 +104,31 @@ var (
 	ErrInvalidDeviceToken = errors.New("invalid or expired device token")
 	// ErrTooManyDevices is returned when an account is at MaxDevicesPerUser.
 	ErrTooManyDevices = errors.New("too many devices for this account")
+	// ErrNoScope is returned when a token is asked for with no known scope.
+	ErrNoScope = errors.New("choose at least one scope")
 )
 
-// Device is one signed-in phone. TokenHash is never part of it.
+// The kinds of rows in the devices table. A phone is signed in by the app and
+// slides its expiry with use; a personal access token is made on the web page
+// and ends on the date chosen there.
+const (
+	KindPhone = ""
+	KindPAT   = "pat"
+	// KindClient is never stored: it marks the stand-in the API builds for an
+	// API client's token.
+	KindClient = "client"
+)
+
+// patPrefix tells a personal access token from a phone's ("wdt_").
+const patPrefix = "wpat_"
+
+// MaxTokensPerUser bounds the personal access tokens one account can hold.
+const MaxTokensPerUser = 20
+
+// Device is one signed-in phone or personal access token. TokenHash is never
+// part of it.
 type Device struct {
+	Kind       string
 	ID         string
 	Username   string
 	Name       string
@@ -130,12 +163,12 @@ func CleanDeviceName(name string) string {
 	return name
 }
 
-func newDeviceToken() (string, error) {
+func newSecret(prefix string) (string, error) {
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
-		return "", fmt.Errorf("generate device token: %w", err)
+		return "", fmt.Errorf("generate token: %w", err)
 	}
-	return "wdt_" + base64.RawURLEncoding.EncodeToString(raw), nil
+	return prefix + base64.RawURLEncoding.EncodeToString(raw), nil
 }
 
 // CreateDevice registers a device for username and returns it with the clear
@@ -153,13 +186,13 @@ func (s *Store) CreateDevice(username, name, scope string) (Device, string, erro
 		return Device{}, "", fmt.Errorf("sweep expired devices: %w", err)
 	}
 	var n int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM devices WHERE username = ?`, username).Scan(&n); err != nil {
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM devices WHERE username = ? AND kind = ''`, username).Scan(&n); err != nil {
 		return Device{}, "", fmt.Errorf("count devices: %w", err)
 	}
 	if n >= MaxDevicesPerUser {
 		return Device{}, "", ErrTooManyDevices
 	}
-	token, err := newDeviceToken()
+	token, err := newSecret("wdt_")
 	if err != nil {
 		return Device{}, "", err
 	}
@@ -187,11 +220,11 @@ func (s *Store) CreateDevice(username, name, scope string) (Device, string, erro
 	return d, token, nil
 }
 
-const deviceColumns = `id, username, name, scope, created_at, COALESCE(last_used_at, ''), expires_at`
+const deviceColumns = `kind, id, username, name, scope, created_at, COALESCE(last_used_at, ''), expires_at`
 
 func scanDevice(row interface{ Scan(...any) error }) (Device, error) {
 	var d Device
-	err := row.Scan(&d.ID, &d.Username, &d.Name, &d.Scope, &d.CreatedAt, &d.LastUsedAt, &d.ExpiresAt)
+	err := row.Scan(&d.Kind, &d.ID, &d.Username, &d.Name, &d.Scope, &d.CreatedAt, &d.LastUsedAt, &d.ExpiresAt)
 	return d, err
 }
 
@@ -207,11 +240,58 @@ func (s *Store) GetDevice(id string) (Device, error) {
 	return d, nil
 }
 
-// AuthenticateDevice looks a token up and, when it is valid, slides its
-// expiry. The caller still has to check that the account exists and what its
-// role is.
+// CreateAccessToken makes a personal access token for username, valid for ttl
+// (0: until revoked). The clear token is shown to the caller once. An SSO
+// account's ends after SSODeviceTTL at the latest, as its phones do: that is how
+// long Wharf can go without hearing from the identity provider.
+func (s *Store) CreateAccessToken(username, name string, scopes []string, ttl time.Duration) (Device, string, error) {
+	scope, ok := chosenScopes(scopes)
+	if !ok {
+		return Device{}, "", ErrNoScope
+	}
+	name = CleanDeviceName(name)
+	if _, err := s.db.Exec(`DELETE FROM devices WHERE expires_at < datetime('now')`); err != nil {
+		return Device{}, "", fmt.Errorf("sweep expired devices: %w", err)
+	}
+	var n int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM devices WHERE username = ? AND kind = ?`, username, KindPAT).Scan(&n); err != nil {
+		return Device{}, "", fmt.Errorf("count tokens: %w", err)
+	}
+	if n >= MaxTokensPerUser {
+		return Device{}, "", ErrTooManyDevices
+	}
+	sso, err := s.isSSOAccount(username)
+	if err != nil {
+		return Device{}, "", err
+	}
+	if sso && (ttl == 0 || ttl > SSODeviceTTL) {
+		ttl = SSODeviceTTL
+	}
+	token, err := newSecret(patPrefix)
+	if err != nil {
+		return Device{}, "", err
+	}
+	id := randSuffix() + randSuffix()
+	_, err = s.db.Exec(
+		`INSERT INTO devices (kind, id, username, name, scope, token_hash, expires_at)
+		 VALUES (?, ?, ?, ?, ?, ?, CASE WHEN ? THEN ? ELSE datetime('now', ?) END)`,
+		KindPAT, id, username, name, scope, hashToken(token), ttl == 0, NeverExpires, seconds(ttl),
+	)
+	if err != nil {
+		return Device{}, "", fmt.Errorf("create token: %w", err)
+	}
+	d, err := s.GetDevice(id)
+	if err != nil {
+		return Device{}, "", err
+	}
+	return d, token, nil
+}
+
+// AuthenticateDevice looks a token up and, when it is valid, records its use
+// (and slides a phone's expiry). The caller still has to check that the account
+// exists and what its role is.
 func (s *Store) AuthenticateDevice(token string) (Device, error) {
-	if !strings.HasPrefix(token, "wdt_") {
+	if !strings.HasPrefix(token, "wdt_") && !strings.HasPrefix(token, patPrefix) {
 		return Device{}, ErrInvalidDeviceToken
 	}
 	d, err := scanDevice(s.db.QueryRow(
@@ -222,6 +302,15 @@ func (s *Store) AuthenticateDevice(token string) (Device, error) {
 	}
 	if err != nil {
 		return Device{}, fmt.Errorf("authenticate device: %w", err)
+	}
+	if d.Kind == KindPAT {
+		// Its expiry was chosen when it was made: a use never moves it.
+		_, _ = s.db.Exec(
+			`UPDATE devices SET last_used_at = datetime('now')
+			 WHERE id = ? AND (last_used_at IS NULL OR last_used_at < datetime('now', ?))`,
+			d.ID, seconds(-deviceTouchEvery),
+		)
+		return d, nil
 	}
 	sso, err := s.isSSOAccount(d.Username)
 	if err != nil {
@@ -252,11 +341,20 @@ func (s *Store) isSSOAccount(username string) (bool, error) {
 	return n > 0, nil
 }
 
-// ListDevices returns username's devices, newest first. An empty username
+// ListDevices returns username's phones, newest first. An empty username
 // lists everyone's (the admin view).
 func (s *Store) ListDevices(username string) ([]Device, error) {
-	q := `SELECT ` + deviceColumns + ` FROM devices WHERE expires_at > datetime('now')`
-	var args []any
+	return s.listDevices(KindPhone, username)
+}
+
+// ListAccessTokens is ListDevices for personal access tokens.
+func (s *Store) ListAccessTokens(username string) ([]Device, error) {
+	return s.listDevices(KindPAT, username)
+}
+
+func (s *Store) listDevices(kind, username string) ([]Device, error) {
+	q := `SELECT ` + deviceColumns + ` FROM devices WHERE expires_at > datetime('now') AND kind = ?`
+	args := []any{kind}
 	if username != "" {
 		q += ` AND username = ?`
 		args = append(args, username)
@@ -278,9 +376,10 @@ func (s *Store) ListDevices(username string) ([]Device, error) {
 	return out, rows.Err()
 }
 
-// RevokeDevices deletes every device of username and says how many there were.
+// RevokeDevices deletes every phone of username and says how many there were.
+// Their access tokens stay: scripts are not phones.
 func (s *Store) RevokeDevices(username string) (int64, error) {
-	res, err := s.db.Exec(`DELETE FROM devices WHERE username = ?`, username)
+	res, err := s.db.Exec(`DELETE FROM devices WHERE username = ? AND kind = ''`, username)
 	if err != nil {
 		return 0, fmt.Errorf("revoke the devices of %q: %w", username, err)
 	}

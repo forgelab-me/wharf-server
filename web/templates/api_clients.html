@@ -1,0 +1,70 @@
+{{define "content"}}
+{{if .Secret}}
+<div class="panel">
+  <h2>{{if .Rotated}}New secret for {{.Shown.Name}}{{else}}{{.Shown.Name}} is ready{{end}}</h2>
+  <p class="muted">Client ID</p>
+  <div class="code-box">
+    <pre id="client-id">{{.Shown.ID}}</pre>
+    <button class="btn btn-ghost copy-btn" data-copy-target="client-id">Copy</button>
+  </div>
+  <p class="muted">Client secret — copy it now, it is shown only once.</p>
+  <div class="code-box">
+    <pre id="client-secret">{{.Secret}}</pre>
+    <button class="btn btn-ghost copy-btn" data-copy-target="client-secret">Copy</button>
+  </div>
+</div>
+{{end}}
+
+<div class="panel">
+  <h2>API clients</h2>
+  <p class="muted">For scripts and tools that are nobody's in particular. A client exchanges its ID and secret for a one-hour token at <code>POST /api/v1/oauth/token</code> on the API port (OAuth 2.0 client credentials). Every admin sees this list, and a client stays when the account that created it is gone.</p>
+  {{if .Clients}}
+  <table>
+    <thead>
+      <tr><th>Name</th><th>Client ID</th><th>Access</th><th>Created by</th><th>Created (UTC)</th><th>Last used (UTC)</th><th></th></tr>
+    </thead>
+    <tbody>
+      {{range .Clients}}
+      <tr>
+        <td>{{.Name}}</td>
+        <td class="muted"><code>{{.ID}}</code></td>
+        <td class="muted">{{.Scope}}</td>
+        <td class="muted">{{.CreatedBy}}</td>
+        <td class="muted">{{.CreatedAt}}</td>
+        <td class="muted">{{if .LastUsedAt}}{{.LastUsedAt}}{{else}}never{{end}}</td>
+        <td class="row-actions nowrap">
+          <form method="post" action="/settings/api-clients/{{.ID}}/rotate" class="inline-form" data-confirm-action="New secret" data-confirm="Give this client a new secret? The old one and its tokens stop working at once.">
+            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+            <button type="submit" class="btn btn-ghost btn-sm">New secret</button>
+          </form>
+          <form method="post" action="/settings/api-clients/{{.ID}}/delete" class="inline-form" data-confirm-action="Delete" data-confirm="Delete this API client? Its tokens stop working at once.">
+            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+            <button type="submit" class="btn btn-ghost btn-sm">Delete</button>
+          </form>
+        </td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="muted">No API client yet.</p>
+  {{end}}
+</div>
+
+<div class="panel">
+  <h2>Add an API client</h2>
+  <form method="post" action="/settings/api-clients">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <div class="form-row">
+      <label for="client-name">Name</label>
+      <input type="text" id="client-name" name="name" maxlength="64" required>
+    </div>
+    {{range .ScopeChoices}}
+    <div class="form-row"><label><input type="checkbox" name="scope" value="{{.Scope}}"> {{.Label}} <span class="muted">{{.Scope}}</span></label></div>
+    {{end}}
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">Create the client</button>
+    </div>
+  </form>
+</div>
+{{end}}

@@ -288,6 +288,21 @@ func Open(path string) (*Store, error) {
 		last_used_at TEXT,
 		expires_at   TEXT NOT NULL
 	);
+	CREATE TABLE IF NOT EXISTS api_clients (
+		id           TEXT PRIMARY KEY,
+		name         TEXT NOT NULL UNIQUE,
+		secret_hash  TEXT NOT NULL,
+		scope        TEXT NOT NULL,
+		created_by   TEXT NOT NULL,
+		created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+		last_used_at TEXT
+	);
+	CREATE TABLE IF NOT EXISTS api_client_tokens (
+		token_hash TEXT PRIMARY KEY,
+		client_id  TEXT NOT NULL,
+		scope      TEXT NOT NULL,
+		expires_at TEXT NOT NULL
+	);
 	CREATE TABLE IF NOT EXISTS audit_log (
 		id         INTEGER PRIMARY KEY AUTOINCREMENT,
 		username   TEXT NOT NULL,
@@ -513,6 +528,8 @@ func Open(path string) (*Store, error) {
 		// the certificate policy declared in the compose (wharf.cert.policy)
 		{"cert_policies", "managed"},
 		{"cert_policies", "labels_note"},
+		// phones ('') and personal access tokens ('pat') share the table
+		{"devices", "kind"},
 	} {
 		if _, err := db.Exec(`ALTER TABLE ` + m.table + ` ADD COLUMN ` + m.column + ` TEXT NOT NULL DEFAULT ''`); err != nil && !strings.Contains(err.Error(), "duplicate column name") {
 			db.Close()
