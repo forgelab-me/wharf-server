@@ -60,7 +60,7 @@ type serveConfig struct {
 	UI      bool   // :8080 and :9443
 	API     bool   // APIAddr
 	APIAddr string // listen address of the API, HTTPS only
-	// A certificate for the API alone (WHARF_API_TLS_CERT/KEY, PEM files); both or neither.
+	// A certificate for the API alone (WHARF_API_TLS_CERT_FILE/KEY_FILE, PEM files); both or neither.
 	APICertFile, APIKeyFile string
 }
 
@@ -87,10 +87,10 @@ func loadServeConfig(getenv func(string) string) (serveConfig, error) {
 	if v := strings.TrimSpace(getenv("WHARF_API_ADDR")); v != "" {
 		cfg.APIAddr = v
 	}
-	cfg.APICertFile = strings.TrimSpace(getenv("WHARF_API_TLS_CERT"))
-	cfg.APIKeyFile = strings.TrimSpace(getenv("WHARF_API_TLS_KEY"))
+	cfg.APICertFile = strings.TrimSpace(getenv("WHARF_API_TLS_CERT_FILE"))
+	cfg.APIKeyFile = strings.TrimSpace(getenv("WHARF_API_TLS_KEY_FILE"))
 	if (cfg.APICertFile == "") != (cfg.APIKeyFile == "") {
-		return cfg, errors.New("WHARF_API_TLS_CERT and WHARF_API_TLS_KEY go together: set both or neither")
+		return cfg, errors.New("WHARF_API_TLS_CERT_FILE and WHARF_API_TLS_KEY_FILE go together: set both or neither")
 	}
 	if !cfg.UI && !cfg.API {
 		return cfg, errors.New("WHARF_ENABLE_UI and WHARF_ENABLE_API are both false: nothing would serve the web hooks or the health check")

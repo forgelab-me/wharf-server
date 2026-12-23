@@ -76,14 +76,14 @@ func handshake(t *testing.T, cfg *tls.Config, trust []byte, serverName string) (
 func TestLoadServeConfigAPICertificate(t *testing.T) {
 	env := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
 
-	cfg, err := loadServeConfig(env(map[string]string{"WHARF_API_TLS_CERT": " /c/a.crt ", "WHARF_API_TLS_KEY": "/c/a.key"}))
+	cfg, err := loadServeConfig(env(map[string]string{"WHARF_API_TLS_CERT_FILE": " /c/a.crt ", "WHARF_API_TLS_KEY_FILE": "/c/a.key"}))
 	if err != nil || cfg.APICertFile != "/c/a.crt" || cfg.APIKeyFile != "/c/a.key" {
 		t.Fatalf("both set = %+v, %v", cfg, err)
 	}
 	if cfg, err = loadServeConfig(env(nil)); err != nil || cfg.APICertFile != "" {
 		t.Fatalf("none set = %+v, %v", cfg, err)
 	}
-	for _, only := range []map[string]string{{"WHARF_API_TLS_CERT": "/c/a.crt"}, {"WHARF_API_TLS_KEY": "/c/a.key"}} {
+	for _, only := range []map[string]string{{"WHARF_API_TLS_CERT_FILE": "/c/a.crt"}, {"WHARF_API_TLS_KEY_FILE": "/c/a.key"}} {
 		if _, err := loadServeConfig(env(only)); err == nil {
 			t.Fatalf("%v: one without the other was accepted", only)
 		}

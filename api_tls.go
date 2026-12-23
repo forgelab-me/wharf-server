@@ -3,7 +3,7 @@ package main
 // The API's certificate. By default the API answers with the controller's
 // identity certificate, the one the agents pin -- which names only the
 // container's hostname, so a phone cannot validate it for an address or a DNS
-// name the person actually types. WHARF_API_TLS_CERT and WHARF_API_TLS_KEY
+// name the person actually types. WHARF_API_TLS_CERT_FILE and WHARF_API_TLS_KEY_FILE
 // give the API a certificate of its own (a public one for an internal name, or
 // a self-signed one with the right names) without touching the identity: the
 // agents, the Hosts page fingerprint and the web UI stay as they are.
@@ -113,7 +113,7 @@ func describeCert(c *x509.Certificate) string {
 }
 
 // apiTLSConfig is the TLS configuration of the API listener: the files named
-// by WHARF_API_TLS_CERT/KEY when set, otherwise the controller's own
+// by WHARF_API_TLS_CERT_FILE/KEY_FILE when set, otherwise the controller's own
 // certificate. A configured file that cannot be read is an error at start-up,
 // never a quiet fall-back to another certificate.
 func apiTLSConfig(cfg serveConfig, identity tls.Certificate) (*tls.Config, error) {
