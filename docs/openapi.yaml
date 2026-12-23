@@ -23,12 +23,10 @@ servers:
 tags:
   - name: auth
     description: Getting a token.
-  - name: devices
-    description: The sign-ins made from apps. A device is the record of one sign-in; nothing is registered ahead of time.
   - name: read
     description: What the app shows.
   - name: actions
-    description: What a `write` device may do.
+    description: What acts on a container (scope `containers:operate`).
 
 security:
   - bearerAuth: []
@@ -113,10 +111,10 @@ paths:
           in: query
           description: The name this sign-in will have in the device list. Cleaned and cut to 64 characters.
           schema: {type: string}
-        - name: scope
+        - name: scopes
           in: query
-          description: Defaults to `read`.
-          schema: {$ref: "#/components/schemas/Scope"}
+          description: The scopes asked for, separated by spaces, as in `LoginRequest`. Left out means every read.
+          schema: {type: string, examples: ["hosts:read containers:read"]}
         - name: redirect_uri
           in: query
           description: Where the sheet ends. Must use the `wharf` scheme; any other is refused. Defaults to `wharf://auth`.
@@ -211,51 +209,10 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/PasswordChangeRequired"}
 
-  /api/v1/devices:
-    get:
-      operationId: listDevices
-      tags: [devices]
-      summary: The sign-ins made from apps
-      description: The caller's own, the current one marked `current`. An admin can ask for everyone's.
-      parameters:
-        - name: all
-          in: query
-          description: "`1` lists every account's devices. Admin only."
-          schema: {type: string, enum: ["1"]}
-      responses:
-        "200":
-          description: Devices, newest first.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [devices]
-                properties:
-                  devices:
-                    type: array
-                    items: {$ref: "#/components/schemas/Device"}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-
-  /api/v1/devices/{id}:
-    delete:
-      operationId: revokeDevice
-      tags: [devices]
-      summary: Revoke a device
-      description: |
-        Your own, whatever the token's scope; an admin can revoke any (the lost phone) with a `write` token. For
-        somebody else's id an operator gets the same 404 as for an id that does not exist.
-      parameters:
-        - {$ref: "#/components/parameters/DeviceId"}
-      responses:
-        "204": {description: Revoked.}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {description: "`read_only_device`: another account's device, asked with a read-only token."}
-        "404": {$ref: "#/components/responses/NotFound"}
-
   /api/v1/hosts:
     get:
       operationId: listHosts
+      x-scope: hosts:read
       tags: [read]
       summary: The hosts
       responses:
@@ -271,10 +228,12 @@ paths:
                     type: array
                     items: {$ref: "#/components/schemas/Host"}
         "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
 
   /api/v1/stacks:
     get:
       operationId: listStacks
+      x-scope: stacks:read
       tags: [read]
       summary: The stacks, with their state
       responses:
@@ -290,10 +249,12 @@ paths:
                     type: array
                     items: {$ref: "#/components/schemas/Stack"}
         "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
 
   /api/v1/deployments:
     get:
       operationId: listDeployments
+      x-scope: stacks:read
       tags: [read]
       summary: The latest deployments, across every stack
       description: |
@@ -315,10 +276,12 @@ paths:
                     items: {$ref: "#/components/schemas/Deployment"}
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
 
   /api/v1/containers:
     get:
       operationId: listContainers
+      x-scope: containers:read
       tags: [read]
       summary: The containers of every host
       parameters:
@@ -338,10 +301,12 @@ paths:
                     type: array
                     items: {$ref: "#/components/schemas/Container"}
         "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
 
   /api/v1/containers/{id}:
     get:
       operationId: getContainer
+      x-scope: containers:read
       tags: [read]
       summary: One container
       parameters:
@@ -353,11 +318,13 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/Container"}
         "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
         "404": {$ref: "#/components/responses/NotFound"}
 
   /api/v1/containers/{id}/logs:
     get:
       operationId: getContainerLogs
+      x-scope: containers:logs
       tags: [read]
       summary: The tail of a container's logs
       description: Read from the host's agent, so it fails with `agent_offline` when the host is not connected.
@@ -374,6 +341,7 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/Logs"}
         "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
         "404": {$ref: "#/components/responses/NotFound"}
         "502": {$ref: "#/components/responses/AgentError"}
         "503": {$ref: "#/components/responses/AgentOffline"}
@@ -382,6 +350,7 @@ paths:
   /api/v1/events:
     get:
       operationId: listEvents
+      x-scope: events:read
       tags: [read]
       summary: The journal of what Docker did to the containers
       description: |
@@ -408,10 +377,12 @@ paths:
                     items: {$ref: "#/components/schemas/Event"}
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
 
   /api/v1/hosts/{id}/stats:
     get:
       operationId: getHostStats
+      x-scope: hosts:read
       tags: [read]
       summary: CPU and memory of a host's containers
       description: |
@@ -426,6 +397,7 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/HostStats"}
         "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
         "404": {$ref: "#/components/responses/NotFound"}
         "502": {$ref: "#/components/responses/AgentError"}
         "503": {$ref: "#/components/responses/AgentOffline"}
@@ -434,6 +406,7 @@ paths:
   /api/v1/containers/{id}/stats:
     get:
       operationId: getContainerStats
+      x-scope: containers:read
       tags: [read]
       summary: CPU and memory of one container
       description: Measured on demand by the host's agent. A container that is not running answers zeros.
@@ -446,6 +419,7 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/ContainerStats"}
         "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
         "404": {$ref: "#/components/responses/NotFound"}
         "502": {$ref: "#/components/responses/AgentError"}
         "503": {$ref: "#/components/responses/AgentOffline"}
@@ -454,6 +428,7 @@ paths:
   /api/v1/stats/stacks:
     get:
       operationId: listStackStats
+      x-scope: stacks:read
       tags: [read]
       summary: CPU and memory of every managed stack
       description: |
@@ -472,10 +447,12 @@ paths:
                     type: array
                     items: {$ref: "#/components/schemas/StackStats"}
         "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
 
   /api/v1/backups:
     get:
       operationId: getBackups
+      x-scope: backups:read
       tags: [read]
       summary: What the backups did
       description: |
@@ -488,25 +465,21 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/Backups"}
         "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
 
   /api/v1/containers/{id}/restart:
     post:
       operationId: restartContainer
+      x-scope: containers:operate
       tags: [actions]
       summary: Restart a container
-      description: Needs a `write` device. Blocks until the host's `docker restart` has finished.
-      x-scope: write
+      description: Blocks until the host's `docker restart` has finished.
       parameters:
         - {$ref: "#/components/parameters/ContainerId"}
       responses:
         "204": {description: Restarted.}
         "401": {$ref: "#/components/responses/Unauthorized"}
-        "403":
-          description: "`read_only_device`, or `password_change_required`."
-          content:
-            application/json:
-              schema: {$ref: "#/components/schemas/Error"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
         "404": {$ref: "#/components/responses/NotFound"}
         "502": {$ref: "#/components/responses/AgentError"}
         "503": {$ref: "#/components/responses/AgentOffline"}
@@ -515,20 +488,16 @@ paths:
   /api/v1/containers/{id}/stop:
     post:
       operationId: stopContainer
+      x-scope: containers:operate
       tags: [actions]
       summary: Stop a container
-      description: Needs a `write` device. Blocks until the host's `docker stop` has finished.
-      x-scope: write
+      description: Blocks until the host's `docker stop` has finished.
       parameters:
         - {$ref: "#/components/parameters/ContainerId"}
       responses:
         "204": {description: Stopped.}
         "401": {$ref: "#/components/responses/Unauthorized"}
-        "403":
-          description: "`read_only_device`, or `password_change_required`."
-          content:
-            application/json:
-              schema: {$ref: "#/components/schemas/Error"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
         "404": {$ref: "#/components/responses/NotFound"}
         "502": {$ref: "#/components/responses/AgentError"}
         "503": {$ref: "#/components/responses/AgentOffline"}
@@ -546,11 +515,6 @@ components:
         its password removes its devices.
 
   parameters:
-    DeviceId:
-      name: id
-      in: path
-      required: true
-      schema: {type: string}
     ContainerId:
       name: id
       in: path
@@ -574,6 +538,13 @@ components:
           schema: {$ref: "#/components/schemas/Error"}
     Forbidden:
       description: "`forbidden`."
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+    InsufficientScope:
+      description: |
+        `insufficient_scope`: the token does not hold the operation's `x-scope`. Also `password_change_required`, and
+        `forbidden` where the account's role does not allow the operation at all.
       content:
         application/json:
           schema: {$ref: "#/components/schemas/Error"}
@@ -626,10 +597,12 @@ components:
 
     Scope:
       type: string
-      enum: [read, write]
+      enum: ["hosts:read", "stacks:read", "containers:read", "containers:logs", "containers:operate", "events:read",
+             "backups:read"]
       description: |
-        `read` (the default) or `write`. `write` lets the device restart and stop containers; it never exceeds what the
-        account's role allows.
+        What a token may do; each operation names its own in `x-scope`. The account's role applies on top, so a scope
+        never gives more than the account has (`backups:read` is for administrators). `containers:logs` is apart from
+        `containers:read` because logs can hold secrets.
 
     Info:
       type: object
@@ -655,7 +628,12 @@ components:
         username: {type: string}
         password: {type: string, format: password}
         device_name: {type: string, description: The name in the device list. Cleaned and cut to 64 characters.}
-        scope: {$ref: "#/components/schemas/Scope"}
+        scopes:
+          type: array
+          items: {$ref: "#/components/schemas/Scope"}
+          description: |
+            What the token should hold. Empty, or left out, means every read. A scope this controller does not know is
+            left out of the token; asking only for unknown ones is `invalid_request`.
 
     TokenRequest:
       type: object
@@ -676,16 +654,17 @@ components:
 
     Device:
       type: object
-      required: [id, name, scope, created_at, expires_at]
+      required: [id, name, scopes, created_at, expires_at]
       properties:
         id: {type: string}
         name: {type: string}
-        scope: {$ref: "#/components/schemas/Scope"}
-        username: {type: string, description: Only in an admin's list of everyone's devices.}
+        scopes:
+          type: array
+          items: {$ref: "#/components/schemas/Scope"}
+          description: What the token holds, as granted at sign-in.
         created_at: {type: string, format: date-time}
         last_used_at: {type: string, format: date-time}
         expires_at: {type: string, format: date-time, description: "Moves forward at each use, 90 days after the last one. For an SSO account it stays 30 days after the sign-in."}
-        current: {type: boolean, description: This is the device the call came from. Only present when true.}
 
     Session:
       type: object
@@ -699,11 +678,14 @@ components:
 
     Me:
       type: object
-      required: [user, device, can_write]
+      required: [user, device, scopes]
       properties:
         user: {$ref: "#/components/schemas/User"}
         device: {$ref: "#/components/schemas/Device"}
-        can_write: {type: boolean, description: This device may restart and stop containers.}
+        scopes:
+          type: array
+          items: {$ref: "#/components/schemas/Scope"}
+          description: What the token can do today, its scopes less those the account's role does not reach.
 
     Host:
       type: object

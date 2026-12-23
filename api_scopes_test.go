@@ -1,0 +1,110 @@
+package main
+
+import (
+	"net/http"
+	"slices"
+	"testing"
+
+	"github.com/forgelab-me/wharf-server/internal/store"
+)
+
+// loginScopes signs user in asking for exactly these scopes.
+func (f *apiFixture) loginScopes(t *testing.T, user string, scopes ...string) apiSession {
+	t.Helper()
+	var s apiSession
+	resp := f.do(t, "POST", "/api/v1/auth/login", "", map[string]any{
+		"username": user, "password": testPassword, "device_name": user + "'s phone", "scopes": scopes,
+	}, &s)
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("login %s %v = %d", user, scopes, resp.StatusCode)
+	}
+	return s
+}
+
+// Every route behind a token opens for its own scope and for no other.
+func TestAPIEachRouteNeedsItsScope(t *testing.T) {
+	routes := []struct{ method, path, scope string }{
+		{"GET", "/api/v1/hosts", store.ScopeHostsRead},
+		{"GET", "/api/v1/hosts/nope/stats", store.ScopeHostsRead},
+		{"GET", "/api/v1/stacks", store.ScopeStacksRead},
+		{"GET", "/api/v1/deployments", store.ScopeStacksRead},
+		{"GET", "/api/v1/stats/stacks", store.ScopeStacksRead},
+		{"GET", "/api/v1/containers", store.ScopeContainersRead},
+		{"GET", "/api/v1/containers/abc123", store.ScopeContainersRead},
+		{"GET", "/api/v1/containers/abc123/stats", store.ScopeContainersRead},
+		{"GET", "/api/v1/containers/abc123/logs", store.ScopeContainersLogs},
+		{"GET", "/api/v1/events", store.ScopeEventsRead},
+		{"GET", "/api/v1/backups", store.ScopeBackupsRead},
+		{"POST", "/api/v1/containers/abc123/restart", store.ScopeContainersOperate},
+		{"POST", "/api/v1/containers/abc123/stop", store.ScopeContainersOperate},
+	}
+	f := newAPIFixture(t)
+	seedContainer(t, f)
+	for _, route := range routes {
+		var others []string
+		for _, scope := range store.AllScopes() {
+			if scope != route.scope {
+				others = append(others, scope)
+			}
+		}
+		without := f.loginScopes(t, "root", others...)
+		if st, code := errCode(t, f, route.method, route.path, without.Token, nil); st != 403 || code != "insufficient_scope" {
+			t.Errorf("%s %s without %s = %d %s", route.method, route.path, route.scope, st, code)
+		}
+		only := f.loginScopes(t, "root", route.scope)
+		if _, code := errCode(t, f, route.method, route.path, only.Token, nil); code == "insufficient_scope" || code == "unauthorized" {
+			t.Errorf("%s %s with %s = %s", route.method, route.path, route.scope, code)
+		}
+		// An account holds 20 devices at most.
+		for _, s := range []apiSession{without, only} {
+			if resp := f.do(t, "POST", "/api/v1/auth/logout", s.Token, nil, nil); resp.StatusCode != 204 {
+				t.Fatalf("logout = %d", resp.StatusCode)
+			}
+		}
+	}
+}
+
+func TestAPIScopesAskedAtSignIn(t *testing.T) {
+	f := newAPIFixture(t)
+
+	// Asking for nothing gives every read, and no way to act.
+	s := f.loginScopes(t, "alice")
+	reads := []string{"hosts:read", "stacks:read", "containers:read", "containers:logs", "events:read", "backups:read"}
+	if !slices.Equal(s.Device.Scopes, reads) {
+		t.Errorf("default scopes = %v", s.Device.Scopes)
+	}
+	// A newer app may ask for a scope this controller has never heard of: it
+	// is left out, and the answer says what was granted.
+	s = f.loginScopes(t, "alice", "stacks:deploy", "events:read", "hosts:read", "hosts:read")
+	if !slices.Equal(s.Device.Scopes, []string{"hosts:read", "events:read"}) {
+		t.Errorf("granted = %v", s.Device.Scopes)
+	}
+	// Nothing known at all is a mistake, not a token that opens nothing.
+	if st, code := errCode(t, f, "POST", "/api/v1/auth/login", "", map[string]any{
+		"username": "alice", "password": testPassword, "scopes": []string{"write"},
+	}); st != 400 || code != "invalid_request" {
+		t.Errorf("unknown scopes only = %d %s", st, code)
+	}
+}
+
+// /me says what the token can do today: the account's role takes its part.
+func TestAPIMeReportsWhatTheRoleAllows(t *testing.T) {
+	f := newAPIFixture(t)
+	for _, c := range []struct {
+		user string
+		want []string
+	}{
+		{"root", store.AllScopes()},
+		{"alice", []string{"hosts:read", "stacks:read", "containers:read", "containers:logs", "containers:operate", "events:read"}},
+	} {
+		s := f.loginScopes(t, c.user, store.AllScopes()...)
+		var me struct {
+			Device apiDevice `json:"device"`
+			Scopes []string  `json:"scopes"`
+		}
+		f.do(t, "GET", "/api/v1/me", s.Token, nil, &me)
+		if !slices.Equal(me.Scopes, c.want) || !slices.Equal(me.Device.Scopes, store.AllScopes()) {
+			t.Errorf("%s: me.scopes = %v, device.scopes = %v", c.user, me.Scopes, me.Device.Scopes)
+		}
+	}
+}

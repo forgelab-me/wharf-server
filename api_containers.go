@@ -8,7 +8,7 @@ import (
 // apiContainerActionHandler serves POST /api/v1/containers/{id}/restart and
 // /stop. It runs the same runContainerCommand the UI's button does (cf.
 // actions_containers.go) and only words the outcome as JSON. The route is
-// wrapped in apiRequireWrite; whether the account may do it at all is the
+// wrapped in apiRequireScope; whether the account may do it at all is the
 // account's role, checked by the same rules as on the UI (both roles may
 // restart and stop).
 func (a *app) apiContainerActionHandler(action string) http.HandlerFunc {

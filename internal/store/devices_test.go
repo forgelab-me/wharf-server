@@ -2,20 +2,21 @@ package store
 
 import (
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 )
 
 func TestDeviceTokenLifecycle(t *testing.T) {
 	s := openEnrollTest(t)
-	d, tok, err := s.CreateDevice("alice", "  Alice's iPhone\n", ScopeRead)
+	d, tok, err := s.CreateDevice("alice", "  Alice's iPhone\n", ScopeHostsRead)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.HasPrefix(tok, "wdt_") {
 		t.Fatalf("token %q has no wdt_ prefix", tok)
 	}
-	if d.Name != "Alice's iPhone" || d.Scope != ScopeRead || d.Username != "alice" {
+	if d.Name != "Alice's iPhone" || d.Scope != ScopeHostsRead || d.Username != "alice" {
 		t.Fatalf("unexpected device %+v", d)
 	}
 
@@ -48,7 +49,7 @@ func TestDeviceTokenLifecycle(t *testing.T) {
 
 func TestDeviceExpiresAndSlides(t *testing.T) {
 	s := openEnrollTest(t)
-	d, tok, _ := s.CreateDevice("alice", "phone", ScopeWrite)
+	d, tok, _ := s.CreateDevice("alice", "phone", ScopeContainersOperate)
 
 	// Expired: refused, and swept at the next creation.
 	if _, err := s.db.Exec(`UPDATE devices SET expires_at = datetime('now', '-1 minute') WHERE id = ?`, d.ID); err != nil {
@@ -59,7 +60,7 @@ func TestDeviceExpiresAndSlides(t *testing.T) {
 	}
 
 	// Sliding: a use well after the last one pushes the expiry out again.
-	d2, tok2, _ := s.CreateDevice("alice", "phone 2", ScopeRead)
+	d2, tok2, _ := s.CreateDevice("alice", "phone 2", ScopeHostsRead)
 	if _, err := s.db.Exec(
 		`UPDATE devices SET last_used_at = datetime('now', '-1 hour'), expires_at = datetime('now', '+1 day') WHERE id = ?`, d2.ID,
 	); err != nil {
@@ -101,8 +102,8 @@ func TestSSODeviceEndsAfterItsSignIn(t *testing.T) {
 		}
 	}
 
-	sso, ssoToken, _ := s.CreateDevice("sam", "phone", ScopeWrite)
-	local, localToken, _ := s.CreateDevice("lou", "phone", ScopeWrite)
+	sso, ssoToken, _ := s.CreateDevice("sam", "phone", ScopeContainersOperate)
+	local, localToken, _ := s.CreateDevice("lou", "phone", ScopeContainersOperate)
 	if d := daysLeft(sso.ID); d < 29 || d > 30.1 {
 		t.Fatalf("SSO device starts with %.1f days, want 30", d)
 	}
@@ -134,15 +135,15 @@ func TestDeviceCapAndUserDeletion(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := 0; i < MaxDevicesPerUser; i++ {
-		if _, _, err := s.CreateDevice("alice", "p", ScopeRead); err != nil {
+		if _, _, err := s.CreateDevice("alice", "p", ScopeHostsRead); err != nil {
 			t.Fatalf("device %d: %v", i, err)
 		}
 	}
-	if _, _, err := s.CreateDevice("alice", "one too many", ScopeRead); !errors.Is(err, ErrTooManyDevices) {
+	if _, _, err := s.CreateDevice("alice", "one too many", ScopeHostsRead); !errors.Is(err, ErrTooManyDevices) {
 		t.Fatalf("over the cap = %v, want ErrTooManyDevices", err)
 	}
 	// The cap is per account.
-	if _, _, err := s.CreateDevice("bob", "p", ScopeRead); err != nil {
+	if _, _, err := s.CreateDevice("bob", "p", ScopeHostsRead); err != nil {
 		t.Fatal(err)
 	}
 
@@ -151,6 +152,31 @@ func TestDeviceCapAndUserDeletion(t *testing.T) {
 	}
 	if list, _ := s.ListDevices("alice"); len(list) != 0 {
 		t.Fatalf("%d devices survived the deletion of their account", len(list))
+	}
+}
+
+// A token made with the old "read"/"write" scopes would open nothing: opening
+// the database signs its phone out.
+func TestOldScopeDevicesAreSignedOut(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "test.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, _, _ := s.CreateDevice("alice", "old phone", ScopeHostsRead)
+	kept, _, _ := s.CreateDevice("alice", "new phone", ScopeHostsRead)
+	if _, err := s.db.Exec(`UPDATE devices SET scope = 'write' WHERE id = ?`, old.ID); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+
+	if s, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	list, err := s.ListDevices("alice")
+	if err != nil || len(list) != 1 || list[0].ID != kept.ID {
+		t.Fatalf("devices after reopening = %+v, %v", list, err)
 	}
 }
 

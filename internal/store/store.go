@@ -519,6 +519,12 @@ func Open(path string) (*Store, error) {
 			return nil, fmt.Errorf("migrate %s.%s: %w", m.table, m.column, err)
 		}
 	}
+	// Device tokens made before scopes had names ("read", "write") would open
+	// nothing: their phones are signed out and sign in again.
+	if _, err := db.Exec(`DELETE FROM devices WHERE scope IN ('read', 'write')`); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrate devices.scope: %w", err)
+	}
 	// The file is guaranteed to exist by now (the schema exec above forced
 	// the driver to create it) -- tightened to owner-only every startup,
 	// not just at creation, so an existing deployment upgrading onto this

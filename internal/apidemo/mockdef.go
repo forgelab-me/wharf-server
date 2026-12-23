@@ -9,6 +9,12 @@ const (
 	demoToken    = "demo0000000000000000000000000000000000000000"
 )
 
+// The demo signs in as an administrator who can act, so the app shows everything.
+var demoScopes = []string{
+	"hosts:read", "stacks:read", "containers:read", "containers:logs",
+	"containers:operate", "events:read", "backups:read",
+}
+
 // MockDefinition is the dataset written for DynamicMock, an API mock for the Sentinet gateway
 // (github.com/forgelab-me/sentinet-extensions): the data, and the routes that serve it with
 // the controller's own filters, limits and errors. It is written to mock.json.
@@ -59,7 +65,7 @@ func (d *Dataset) MockDefinition() map[string]any {
 	}
 
 	device := map[string]any{
-		"id": "d-demo", "name": "iPhone", "scope": "write", "current": true,
+		"id": "d-demo", "name": "iPhone", "scopes": demoScopes,
 		"created_at": d.Now.UTC().Add(-24 * time.Hour).Format(time.RFC3339),
 		"expires_at": d.Now.UTC().Add(89 * 24 * time.Hour).Format(time.RFC3339),
 	}
@@ -81,9 +87,7 @@ func (d *Dataset) MockDefinition() map[string]any {
 			{"method": "POST", "path": api + "/auth/login", "status": 401,
 				"body": map[string]any{"error": map[string]any{"code": "invalid_credentials", "message": "invalid username or password"}}},
 			{"method": "POST", "path": api + "/auth/logout", "status": 204},
-			{"path": api + "/me", "body": map[string]any{"user": user, "device": device, "can_write": true}},
-			{"path": api + "/devices", "body": map[string]any{"devices": []any{device}}},
-			{"method": "DELETE", "path": api + "/devices/{id}", "status": 204},
+			{"path": api + "/me", "body": map[string]any{"user": user, "device": device, "scopes": demoScopes}},
 			{"method": "POST", "path": api + "/containers/{id}/restart", "status": 204},
 			{"method": "POST", "path": api + "/containers/{id}/stop", "status": 204},
 			{"path": api + "/hosts", "list": "hosts", "wrap": "hosts"},

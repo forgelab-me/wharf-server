@@ -14,17 +14,41 @@ The JSON API an app signs in to. The machine-readable contract is [`openapi.yaml
 {"error": {"code": "invalid_credentials", "message": "invalid username or password"}}
 ```
 
-Branch on `code`, show `message`. Codes: `invalid_request` 400 · `invalid_grant` 400 · `unauthorized` 401 · `invalid_credentials` 401 · `forbidden` 403 · `local_auth_disabled` 403 · `password_change_required` 403 · `read_only_device` 403 · `not_found` 404 · `too_many_devices` 409 · `rate_limited` 429 (with `Retry-After`) · `agent_offline` 503 · `agent_error` 502/504 · `internal` 500.
+Branch on `code`, show `message`. Codes: `invalid_request` 400 · `invalid_grant` 400 · `unauthorized` 401 · `invalid_credentials` 401 · `forbidden` 403 · `local_auth_disabled` 403 · `password_change_required` 403 · `insufficient_scope` 403 · `not_found` 404 · `too_many_devices` 409 · `rate_limited` 429 (with `Retry-After`) · `agent_offline` 503 · `agent_error` 502/504 · `internal` 500.
 
 ## What a "device" is
 
-Nothing is registered ahead of time. Signing in from the app creates one *device*: a name (`device_name`, the app's choice), a **scope**, and a token. Only the token's SHA-256 is stored; the clear value is in the sign-in response and nowhere else.
+Nothing is registered ahead of time. Signing in from the app creates one *device*: a name (`device_name`, the app's choice), a list of **scopes**, and a token. Only the token's SHA-256 is stored; the clear value is in the sign-in response and nowhere else.
 
-- **Scope** `read` (default) or `write`, chosen by the app at sign-in. `write` lets the token restart and stop containers; it never exceeds what the account's role allows.
+- **Scopes** are chosen by the app at sign-in ([below](#scopes)). They never give more than the account's role allows.
 - **Lifetime:** 90 days after its last use (sliding). A phone nobody uses stops working by itself. An SSO account's token ends 30 days after the sign-in, used or not: the identity provider is only asked at a sign-in.
 - **Rights follow the account.** The role is read on every request. Deleting an account, or changing or resetting its password, removes its devices: they sign in again.
 - At most 20 devices per account.
 - Every sign-in, sign-out and revocation is in the audit log (`device.login`, `device.logout`, `device.revoke`), and so are the actions a device makes (`container.restart`, …, with the device's name in the detail).
+
+## Scopes
+
+An app asks for the ones it needs and no more: they bound what a stolen token can do. They do not bound the app itself, which sees the password at a password sign-in and can ask for any of them.
+
+| scope | opens | by default |
+|---|---|---|
+| `hosts:read` | hosts and their figures | yes |
+| `stacks:read` | stacks, deployments, per-stack figures | yes |
+| `containers:read` | containers and their figures | yes |
+| `containers:logs` | logs, apart because they can hold secrets | yes |
+| `events:read` | the events journal | yes |
+| `backups:read` | what the backups did (administrators) | yes |
+| `containers:operate` | restart and stop | no |
+
+- **Asking.** `scopes` in the sign-in body (a list), or `scopes=` on the SSO start URL (separated by spaces). Left out, the token gets every scope marked *yes*: it can only read.
+- **Answer.** `device.scopes` is what the token holds. A scope this controller does not know is left out, so a newer app still signs in to an older controller; asking only for unknown ones is `400 invalid_request`.
+- **What it can do today** is `scopes` in `GET /api/v1/me`: the token's, less those the account's role does not reach. A promotion or a demotion shows there without signing in again.
+- **A new scope** needs a new sign-in: a token never gains one.
+- There is no consent screen: at an SSO sign-in the scopes are the ones in the URL the app opened.
+
+`/me` and `logout` need no scope. A route asked without its scope answers `403 insufficient_scope`.
+
+The API signs its own device out (`logout`) and nothing more: listing and disconnecting the other phones and browsers is the web page *Sessions & devices*.
 
 ## Signing in
 
@@ -39,13 +63,15 @@ What the app needs to draw its sign-in screen. Nothing about the fleet, no versi
 ### Password: `POST /api/v1/auth/login`
 
 ```json
-{"username": "alice", "password": "…", "device_name": "Alice's iPhone", "scope": "read"}
+{"username": "alice", "password": "…", "device_name": "Alice's iPhone",
+ "scopes": ["hosts:read", "containers:read", "containers:operate"]}
 ```
 
 `201`:
 
 ```json
-{"token": "wdt_…", "device": {"id": "…", "name": "Alice's iPhone", "scope": "read", "created_at": "…", "expires_at": "…"},
+{"token": "wdt_…", "device": {"id": "…", "name": "Alice's iPhone",
+   "scopes": ["hosts:read", "containers:read", "containers:operate"], "created_at": "…", "expires_at": "…"},
  "user": {"username": "alice", "role": "operator"}}
 ```
 
@@ -58,7 +84,7 @@ Three parties and a custom URL scheme, so it is PKCE-bound: a different app that
 1. The app makes a random `code_verifier` (43–128 characters of `A-Z a-z 0-9 - . _ ~`) and its `code_challenge` = `base64url(sha256(verifier))`, no padding.
 2. It opens, in an `ASWebAuthenticationSession` with callback scheme `wharf`:
 
-   `GET /api/v1/auth/oidc/start?code_challenge=…&code_challenge_method=S256&device_name=…&scope=read|write&redirect_uri=wharf://auth`
+   `GET /api/v1/auth/oidc/start?code_challenge=…&code_challenge_method=S256&device_name=…&scopes=hosts:read%20containers:read&redirect_uri=wharf://auth`
 
    `redirect_uri` is optional and must use the `wharf` scheme; any other is refused (a redirect target the caller picks is an open redirect).
 3. Wharf sends the sheet to the identity provider. It keeps nothing for a login in progress: what it needs on the way back rides in a cookie of the sheet, signed with a key that lives only as long as the process (a restart in the middle of a login means starting over). **Register this redirect URI at the provider, next to the UI's own:** `https://<controller>:9444/api/v1/auth/oidc/callback` (the host and port the app uses).
@@ -75,13 +101,11 @@ Revokes the device the call came from. `204`.
 
 ## Endpoints
 
-All need a token.
+All need a token, and most a [scope](#scopes).
 
 | | |
 |---|---|
-| `GET /api/v1/me` | `{user, device, can_write}` |
-| `GET /api/v1/devices` | the caller's own devices, the current one marked `current: true`. `?all=1`: everyone's (admin only) |
-| `DELETE /api/v1/devices/{id}` | revoke one. Your own; an admin can revoke any. Someone else's id is a `404` for an operator. `204` |
+| `GET /api/v1/me` | `{user, device, scopes}` |
 | `GET /api/v1/hosts` | `{hosts: [{id, name, status, online, address, agent_version, last_seen_at}]}` — `online`: its agent has its tunnel open now |
 | `GET /api/v1/stacks` | `{stacks: [{id, name, host, trigger, last_deployment_status, state, state_label, running, total}]}` — `state`: `ok` `warn` `bad` `muted` |
 | `GET /api/v1/containers` | `{containers: […]}`, filters `host`, `stack`, `state` |
@@ -93,7 +117,7 @@ All need a token.
 | `GET /api/v1/containers/{id}/stats` | `{cpu_percent, mem_used_bytes, mem_limit_bytes}` |
 | `GET /api/v1/stats/stacks` | `{stacks: [{stack_id, state, message, cpu_percent, mem_used_bytes}]}`, one measure shared for three seconds |
 | `GET /api/v1/backups` | `{controller, jobs}`, each with its latest runs. Administrators only (`403 forbidden`) |
-| `POST /api/v1/containers/{id}/restart` | needs a `write` device. `204`. `503 agent_offline` when the host's agent is not connected |
+| `POST /api/v1/containers/{id}/restart` | needs `containers:operate`. `204`. `503 agent_offline` when the host's agent is not connected |
 | `POST /api/v1/containers/{id}/stop` | same |
 
 Nothing here returns what the UI hides: no environment variables, no secrets, no deploy keys. Secrets, users and settings are not in the API; of the backups, only what they did, never where they go.
