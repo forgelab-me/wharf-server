@@ -18,6 +18,7 @@ All notable changes to `wharf-server` are documented here. Format loosely follow
 
 ### Security
 - **A read-only phone can no longer disconnect another account's devices**, even an administrator's.
+- **The app's host figures are measured at most every 15 seconds per host**, however many times they are asked for.
 
 ## [0.36.1] - 2026-12-23
 
