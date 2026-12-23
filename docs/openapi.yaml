@@ -243,13 +243,14 @@ paths:
       tags: [devices]
       summary: Revoke a device
       description: |
-        Your own; an admin can revoke any (the lost phone). For somebody else's id an operator gets the same 404 as
-        for an id that does not exist.
+        Your own, whatever the token's scope; an admin can revoke any (the lost phone) with a `write` token. For
+        somebody else's id an operator gets the same 404 as for an id that does not exist.
       parameters:
         - {$ref: "#/components/parameters/DeviceId"}
       responses:
         "204": {description: Revoked.}
         "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {description: "`read_only_device`: another account's device, asked with a read-only token."}
         "404": {$ref: "#/components/responses/NotFound"}
 
   /api/v1/hosts:

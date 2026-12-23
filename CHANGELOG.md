@@ -16,6 +16,9 @@ All notable changes to `wharf-server` are documented here. Format loosely follow
 - Restarting or stopping a container is now `runContainerCommand` (`actions_containers.go`), called by both the UI's button and the API; the files named `actions_*.go` may not import `net/http` or use `*app` (checked by a test), so they can become a package later as they are.
 - New table `devices`, created at start-up; nothing to migrate and nothing to undo when going back to 0.36.1.
 
+### Security
+- **A read-only phone can no longer disconnect another account's devices**, even an administrator's.
+
 ## [0.36.1] - 2026-12-23
 
 ### Security
