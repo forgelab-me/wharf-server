@@ -81,6 +81,14 @@ func oidcNewConfig(ctx context.Context, cfg keys.OIDCConfig, redirectURL string)
 	return provider, oauthCfg, nil
 }
 
+// oidcUnreachable answers a sign-in that cannot reach the provider. Anyone can
+// ask for that page, so the reason, which names the provider's address, goes to
+// the log only.
+func oidcUnreachable(w http.ResponseWriter, err error) {
+	log.Println("sso: could not reach the identity provider:", err)
+	http.Error(w, "could not reach the identity provider", http.StatusBadGateway)
+}
+
 // oidcLoginHandler serves GET /auth/oidc/login -- the "Continue with
 // {DisplayName}" button on /login. state and nonce are generated here
 // and round-tripped through a short-lived cookie rather than server-side
@@ -100,7 +108,7 @@ func (a *app) oidcLoginHandler(w http.ResponseWriter, r *http.Request) {
 
 	_, oauthCfg, err := oidcNewConfig(r.Context(), cfg, oidcRedirectURL(r))
 	if err != nil {
-		http.Error(w, "could not reach identity provider: "+err.Error(), http.StatusBadGateway)
+		oidcUnreachable(w, err)
 		return
 	}
 
@@ -162,7 +170,7 @@ func (a *app) oidcCallbackHandler(w http.ResponseWriter, r *http.Request) {
 
 	provider, oauthCfg, err := oidcNewConfig(r.Context(), cfg, oidcRedirectURL(r))
 	if err != nil {
-		http.Error(w, "could not reach identity provider: "+err.Error(), http.StatusBadGateway)
+		oidcUnreachable(w, err)
 		return
 	}
 

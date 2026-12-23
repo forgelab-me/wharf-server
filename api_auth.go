@@ -431,7 +431,7 @@ func (a *app) apiOIDCStartHandler(w http.ResponseWriter, r *http.Request) {
 
 	_, oauthCfg, err := oidcNewConfig(r.Context(), cfg, apiOIDCRedirectURL(r))
 	if err != nil {
-		http.Error(w, "could not reach identity provider: "+err.Error(), http.StatusBadGateway)
+		oidcUnreachable(w, err)
 		return
 	}
 	state, err := randomHex(16)
