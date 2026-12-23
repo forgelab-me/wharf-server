@@ -56,6 +56,12 @@ func (a *app) apiRevokeDeviceHandler(w http.ResponseWriter, r *http.Request) {
 		apiFail(w, http.StatusInternalServerError, "internal", "could not load the device")
 		return
 	}
+	// A read-only phone may drop its own account's devices, which only takes
+	// access away from oneself. Reaching into another account is an act.
+	if current, _ := deviceFromContext(r); d.Username != usernameFromContext(r.Context()) && current.Scope != store.ScopeWrite {
+		apiFail(w, http.StatusForbidden, "read_only_device", "this device was signed in read-only")
+		return
+	}
 	if err := a.store.RevokeDevice(id, owner); err != nil && !errors.Is(err, store.ErrNotFound) {
 		apiFail(w, http.StatusInternalServerError, "internal", "could not revoke the device")
 		return

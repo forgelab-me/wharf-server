@@ -287,7 +287,7 @@ func TestAPIDevices(t *testing.T) {
 	f := newAPIFixture(t)
 	a1 := f.login(t, "alice", "read")
 	a2 := f.login(t, "alice", "write")
-	r1 := f.login(t, "root", "read")
+	r1 := f.login(t, "root", "write") // revoking another's device is an act
 
 	var list struct {
 		Devices []apiDevice `json:"devices"`
