@@ -132,6 +132,7 @@ func (a *app) apiLoginHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	if !good {
 		globalLoginLimiter.recordFailure(username)
+		a.auditLoginFailure(r, username, "app")
 		apiFail(w, http.StatusUnauthorized, "invalid_credentials", "invalid username or password")
 		return
 	}
