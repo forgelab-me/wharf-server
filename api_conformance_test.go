@@ -274,7 +274,6 @@ func TestTheRealAnswersMatchTheContract(t *testing.T) {
 		s.conforms(t, operationID, raw)
 	}
 	get("getMe", "/api/v1/me")
-	get("listDevices", "/api/v1/devices")
 	get("listHosts", "/api/v1/hosts")
 	get("listStacks", "/api/v1/stacks")
 	get("listContainers", "/api/v1/containers")
@@ -326,7 +325,6 @@ func TestTheDemoSignInMatchesTheContract(t *testing.T) {
 	s.conforms(t, "getInfo", body("GET", "/api/v1/info", 200))
 	s.conforms(t, "login", body("POST", "/api/v1/auth/login", 201))
 	s.conforms(t, "getMe", body("GET", "/api/v1/me", 200))
-	s.conforms(t, "listDevices", body("GET", "/api/v1/devices", 200))
 	s.conforms(t, "getBackups", body("GET", "/api/v1/backups", 200))
 	s.conforms(t, "listStackStats", body("GET", "/api/v1/stats/stacks", 200))
 

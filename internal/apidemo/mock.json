@@ -920,11 +920,18 @@
       "body": {
         "device": {
           "created_at": "2026-12-19T12:00:00Z",
-          "current": true,
           "expires_at": "2027-03-19T12:00:00Z",
           "id": "d-demo",
           "name": "iPhone",
-          "scope": "write"
+          "scopes": [
+            "hosts:read",
+            "stacks:read",
+            "containers:read",
+            "containers:logs",
+            "containers:operate",
+            "events:read",
+            "backups:read"
+          ]
         },
         "token": "wdt_demo0000000000000000000000000000000000000000",
         "user": {
@@ -958,41 +965,36 @@
     },
     {
       "body": {
-        "can_write": true,
         "device": {
           "created_at": "2026-12-19T12:00:00Z",
-          "current": true,
           "expires_at": "2027-03-19T12:00:00Z",
           "id": "d-demo",
           "name": "iPhone",
-          "scope": "write"
+          "scopes": [
+            "hosts:read",
+            "stacks:read",
+            "containers:read",
+            "containers:logs",
+            "containers:operate",
+            "events:read",
+            "backups:read"
+          ]
         },
+        "scopes": [
+          "hosts:read",
+          "stacks:read",
+          "containers:read",
+          "containers:logs",
+          "containers:operate",
+          "events:read",
+          "backups:read"
+        ],
         "user": {
           "role": "admin",
           "username": "demo"
         }
       },
       "path": "/api/v1/me"
-    },
-    {
-      "body": {
-        "devices": [
-          {
-            "created_at": "2026-12-19T12:00:00Z",
-            "current": true,
-            "expires_at": "2027-03-19T12:00:00Z",
-            "id": "d-demo",
-            "name": "iPhone",
-            "scope": "write"
-          }
-        ]
-      },
-      "path": "/api/v1/devices"
-    },
-    {
-      "method": "DELETE",
-      "path": "/api/v1/devices/{id}",
-      "status": 204
     },
     {
       "method": "POST",

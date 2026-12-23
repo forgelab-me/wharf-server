@@ -7,8 +7,8 @@ package store
 //   - A device token is a long random secret ("wdt_…"). Only its SHA-256 is
 //     stored: the clear value is returned once, at creation, and never again
 //     -- the same rule as an enrollment token (cf. enrollment.go).
-//   - A token is bound to a user and to a scope ("read" or "write"). Its
-//     rights are never wider than the account's: the role is looked up on
+//   - A token is bound to a user and to a list of scopes ("hosts:read", …).
+//     Its rights are never wider than the account's: the role is looked up on
 //     every request, so demoting or deleting the user takes effect at once.
 //   - It expires DeviceTTL after its last use (sliding), so a phone nobody
 //     uses any more stops working by itself.
@@ -26,6 +26,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -44,11 +45,46 @@ const MaxDevicesPerUser = 20
 // sliding expiry) is written: not on every request, the API is polled.
 const deviceTouchEvery = 5 * time.Minute
 
-// Device scopes. "write" still never exceeds what the account's role allows.
+// Device scopes: what a token may do. The account's role applies on top, so a
+// scope never gives more than the account has.
 const (
-	ScopeRead  = "read"
-	ScopeWrite = "write"
+	ScopeHostsRead         = "hosts:read"
+	ScopeStacksRead        = "stacks:read"
+	ScopeContainersRead    = "containers:read"
+	ScopeContainersLogs    = "containers:logs" // apart from read: logs can hold secrets
+	ScopeContainersOperate = "containers:operate"
+	ScopeEventsRead        = "events:read"
+	ScopeBackupsRead       = "backups:read"
 )
+
+// allScopes is every scope, in the order a token lists them.
+var allScopes = []string{
+	ScopeHostsRead, ScopeStacksRead, ScopeContainersRead, ScopeContainersLogs,
+	ScopeContainersOperate, ScopeEventsRead, ScopeBackupsRead,
+}
+
+// AllScopes returns every scope this version knows.
+func AllScopes() []string { return slices.Clone(allScopes) }
+
+// GrantScopes turns what was asked at a sign-in into what the token holds:
+// the scopes this version knows, once each. Unknown ones are left out, so a
+// newer app can still sign in to an older controller. Asking for nothing gives
+// every read. ok is false when something was asked and none of it is known.
+func GrantScopes(asked []string) (scope string, ok bool) {
+	if len(asked) == 0 {
+		asked = []string{
+			ScopeHostsRead, ScopeStacksRead, ScopeContainersRead, ScopeContainersLogs,
+			ScopeEventsRead, ScopeBackupsRead,
+		}
+	}
+	var granted []string
+	for _, s := range allScopes {
+		if slices.Contains(asked, s) {
+			granted = append(granted, s)
+		}
+	}
+	return strings.Join(granted, " "), len(granted) > 0
+}
 
 var (
 	// ErrInvalidDeviceToken is returned for an unknown or expired token --
@@ -69,8 +105,11 @@ type Device struct {
 	ExpiresAt  string
 }
 
-// ValidScope reports whether s is one of the two device scopes.
-func ValidScope(s string) bool { return s == ScopeRead || s == ScopeWrite }
+// Scopes lists the token's scopes (Scope holds them space-separated).
+func (d Device) Scopes() []string { return strings.Fields(d.Scope) }
+
+// Has reports whether the token holds scope.
+func (d Device) Has(scope string) bool { return slices.Contains(d.Scopes(), scope) }
 
 // CleanDeviceName trims a device name and bounds it, so a hostile app cannot
 // store a megabyte (or control characters) in the audit trail and the pages.
@@ -102,9 +141,11 @@ func newDeviceToken() (string, error) {
 // CreateDevice registers a device for username and returns it with the clear
 // token, which is shown to the caller once.
 func (s *Store) CreateDevice(username, name, scope string) (Device, string, error) {
-	if !ValidScope(scope) {
+	granted, ok := GrantScopes(strings.Fields(scope))
+	if !ok {
 		return Device{}, "", fmt.Errorf("invalid scope %q", scope)
 	}
+	scope = granted
 	name = CleanDeviceName(name)
 	// Expired rows first, so a long-forgotten phone does not count against
 	// the cap.

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -119,16 +120,15 @@ func errCode(t *testing.T, f *apiFixture, method, path, token string, body any) 
 	return resp.StatusCode, e.Error.Code
 }
 
-func (f *apiFixture) login(t *testing.T, user, scope string) apiSession {
+// login signs user in: "write" asks for every scope, anything else for the
+// default, which only reads.
+func (f *apiFixture) login(t *testing.T, user, access string) apiSession {
 	t.Helper()
-	var s apiSession
-	resp := f.do(t, "POST", "/api/v1/auth/login", "", map[string]string{
-		"username": user, "password": testPassword, "device_name": user + "'s phone", "scope": scope,
-	}, &s)
-	if resp.StatusCode != http.StatusCreated {
-		t.Fatalf("login %s = %d", user, resp.StatusCode)
+	var scopes []string
+	if access == "write" {
+		scopes = store.AllScopes()
 	}
-	return s
+	return f.loginScopes(t, user, scopes...)
 }
 
 // --- sign-in -----------------------------------------------------------
@@ -136,18 +136,18 @@ func (f *apiFixture) login(t *testing.T, user, scope string) apiSession {
 func TestAPILoginAndMe(t *testing.T) {
 	f := newAPIFixture(t)
 	s := f.login(t, "alice", "")
-	if !strings.HasPrefix(s.Token, "wdt_") || s.Device.Scope != "read" || s.User.Role != "operator" {
-		t.Fatalf("session = %+v (scope must default to read)", s)
+	if !strings.HasPrefix(s.Token, "wdt_") || slices.Contains(s.Device.Scopes, store.ScopeContainersOperate) || s.User.Role != "operator" {
+		t.Fatalf("session = %+v (the default scopes only read)", s)
 	}
 	var me struct {
-		User     apiUser   `json:"user"`
-		Device   apiDevice `json:"device"`
-		CanWrite bool      `json:"can_write"`
+		User   apiUser   `json:"user"`
+		Device apiDevice `json:"device"`
+		Scopes []string  `json:"scopes"`
 	}
 	if resp := f.do(t, "GET", "/api/v1/me", s.Token, nil, &me); resp.StatusCode != 200 {
 		t.Fatalf("me = %d", resp.StatusCode)
 	}
-	if me.User.Username != "alice" || me.CanWrite || me.Device.ID != s.Device.ID {
+	if me.User.Username != "alice" || slices.Contains(me.Scopes, store.ScopeContainersOperate) || me.Device.ID != s.Device.ID {
 		t.Fatalf("me = %+v", me)
 	}
 	if resp := f.do(t, "GET", "/api/v1/me", s.Token, nil, nil); resp.Header.Get("Cache-Control") != "no-store" {
@@ -166,7 +166,7 @@ func TestAPILoginRefusals(t *testing.T) {
 	if st, code := post(map[string]string{"username": "nobody", "password": "x"}); st != 401 || code != "invalid_credentials" {
 		t.Errorf("unknown user = %d %s (must look like a wrong password)", st, code)
 	}
-	if st, code := post(map[string]string{"username": "alice", "password": testPassword, "scope": "root"}); st != 400 || code != "invalid_request" {
+	if st, code := errCode(t, f, "POST", "/api/v1/auth/login", "", map[string]any{"username": "alice", "password": testPassword, "scopes": []string{"root"}}); st != 400 || code != "invalid_request" {
 		t.Errorf("bad scope = %d %s", st, code)
 	}
 	if st, code := post(map[string]string{"username": "", "password": ""}); st != 400 || code != "invalid_request" {
@@ -283,49 +283,24 @@ func TestAPILogTailHasNoAll(t *testing.T) {
 
 // --- devices -----------------------------------------------------------
 
-func TestAPIDevices(t *testing.T) {
+// Signing out revokes the device the call came from, and only that one. The
+// other sign-ins are managed on the web page, not through the API.
+func TestAPILogout(t *testing.T) {
 	f := newAPIFixture(t)
 	a1 := f.login(t, "alice", "read")
 	a2 := f.login(t, "alice", "write")
-	r1 := f.login(t, "root", "write") // revoking another's device is an act
 
-	var list struct {
-		Devices []apiDevice `json:"devices"`
+	if st, code := errCode(t, f, "GET", "/api/v1/devices", a1.Token, nil); st != 404 || code != "not_found" {
+		t.Errorf("listing devices through the API = %d %s", st, code)
 	}
-	f.do(t, "GET", "/api/v1/devices", a1.Token, nil, &list)
-	if len(list.Devices) != 2 {
-		t.Fatalf("alice sees %d devices, want her 2", len(list.Devices))
-	}
-	for _, d := range list.Devices {
-		if d.Current != (d.ID == a1.Device.ID) {
-			t.Errorf("device %s current=%v", d.ID, d.Current)
-		}
-	}
-	if st, code := errCode(t, f, "GET", "/api/v1/devices?all=1", a1.Token, nil); st != 403 || code != "forbidden" {
-		t.Errorf("an operator listing everyone's = %d %s", st, code)
-	}
-	f.do(t, "GET", "/api/v1/devices?all=1", r1.Token, nil, &list)
-	if len(list.Devices) != 3 {
-		t.Errorf("admin sees %d devices, want 3", len(list.Devices))
-	}
-
-	// An operator cannot touch somebody else's phone, and cannot tell it exists.
-	if st, code := errCode(t, f, "DELETE", "/api/v1/devices/"+r1.Device.ID, a1.Token, nil); st != 404 || code != "not_found" {
-		t.Errorf("revoking another's device = %d %s", st, code)
-	}
-	// An admin can (the lost phone).
-	if resp := f.do(t, "DELETE", "/api/v1/devices/"+a2.Device.ID, r1.Token, nil, nil); resp.StatusCode != 204 {
-		t.Fatalf("admin revoke = %d", resp.StatusCode)
-	}
-	if st, _ := errCode(t, f, "GET", "/api/v1/me", a2.Token, nil); st != 401 {
-		t.Errorf("revoked device still signed in: %d", st)
-	}
-	// Signing out revokes the device the call came from.
 	if resp := f.do(t, "POST", "/api/v1/auth/logout", a1.Token, nil, nil); resp.StatusCode != 204 {
 		t.Fatalf("logout = %d", resp.StatusCode)
 	}
 	if st, _ := errCode(t, f, "GET", "/api/v1/me", a1.Token, nil); st != 401 {
 		t.Errorf("signed-out device still works: %d", st)
+	}
+	if resp := f.do(t, "GET", "/api/v1/me", a2.Token, nil, nil); resp.StatusCode != 200 {
+		t.Errorf("the other phone was signed out too: %d", resp.StatusCode)
 	}
 }
 
@@ -440,7 +415,7 @@ func TestAPIActionsNeedAWriteDevice(t *testing.T) {
 	ro := f.login(t, "alice", "read")
 	rw := f.login(t, "alice", "write")
 
-	if st, code := errCode(t, f, "POST", "/api/v1/containers/abc123/restart", ro.Token, nil); st != 403 || code != "read_only_device" {
+	if st, code := errCode(t, f, "POST", "/api/v1/containers/abc123/restart", ro.Token, nil); st != 403 || code != "insufficient_scope" {
 		t.Errorf("read-only restart = %d %s", st, code)
 	}
 	if st, code := errCode(t, f, "POST", "/api/v1/containers/nope/restart", rw.Token, nil); st != 404 || code != "not_found" {
@@ -488,7 +463,7 @@ func TestAPIOIDCStartRefusals(t *testing.T) {
 		"no challenge":    {"code_challenge_method": {"S256"}},
 		"plain method":    {"code_challenge": {challenge}, "code_challenge_method": {"plain"}},
 		"short challenge": {"code_challenge": {"abc"}, "code_challenge_method": {"S256"}},
-		"bad scope":       {"code_challenge": {challenge}, "code_challenge_method": {"S256"}, "scope": {"root"}},
+		"bad scope":       {"code_challenge": {challenge}, "code_challenge_method": {"S256"}, "scopes": {"root"}},
 		"foreign redirect": {"code_challenge": {challenge}, "code_challenge_method": {"S256"},
 			"redirect_uri": {"https://evil.example/cb"}},
 	} {
@@ -560,11 +535,11 @@ func TestAPIOIDCStartKeepsNoServerState(t *testing.T) {
 	p := withIdP(t, f, "", "")
 	_ = p
 	for i := 0; i < 600; i++ {
-		client, _, _ := startAppSignIn(t, f, strings.Repeat("v", 64), "read")
+		client, _, _ := startAppSignIn(t, f, strings.Repeat("v", 64), "hosts:read")
 		_ = client
 	}
 	// The 601st still works: there is no table that could have been full.
-	if _, state, nonce := startAppSignIn(t, f, strings.Repeat("v", 64), "read"); state == "" || nonce == "" {
+	if _, state, nonce := startAppSignIn(t, f, strings.Repeat("v", 64), "hosts:read"); state == "" || nonce == "" {
 		t.Fatal("a sign-in was refused after many were started")
 	}
 }
@@ -572,7 +547,7 @@ func TestAPIOIDCStartKeepsNoServerState(t *testing.T) {
 func TestAPITokenExchange(t *testing.T) {
 	f := newAPIFixture(t)
 	verifier := strings.Repeat("a", 64)
-	code, _ := globalAppCodes.create(appAuthCode{username: "alice", deviceName: "alice's phone", scope: "write", challenge: pkceChallenge(verifier)})
+	code, _ := globalAppCodes.create(appAuthCode{username: "alice", deviceName: "alice's phone", scope: store.ScopeContainersOperate, challenge: pkceChallenge(verifier)})
 	// Whoever caught the redirect has the code but not the verifier.
 	if st, c := errCode(t, f, "POST", "/api/v1/auth/token", "", map[string]string{"code": code, "code_verifier": strings.Repeat("b", 64)}); st != 400 || c != "invalid_grant" {
 		t.Errorf("wrong verifier = %d %s", st, c)
@@ -582,12 +557,12 @@ func TestAPITokenExchange(t *testing.T) {
 		t.Errorf("code after a wrong verifier = %d %s", st, c)
 	}
 
-	code, _ = globalAppCodes.create(appAuthCode{username: "alice", deviceName: "alice's phone", scope: "write", challenge: pkceChallenge(verifier)})
+	code, _ = globalAppCodes.create(appAuthCode{username: "alice", deviceName: "alice's phone", scope: store.ScopeContainersOperate, challenge: pkceChallenge(verifier)})
 	var s apiSession
 	if resp := f.do(t, "POST", "/api/v1/auth/token", "", map[string]string{"code": code, "code_verifier": verifier}, &s); resp.StatusCode != 201 {
 		t.Fatalf("exchange = %d", resp.StatusCode)
 	}
-	if s.User.Username != "alice" || s.Device.Scope != "write" || s.Device.Name != "alice's phone" {
+	if s.User.Username != "alice" || !slices.Equal(s.Device.Scopes, []string{store.ScopeContainersOperate}) || s.Device.Name != "alice's phone" {
 		t.Fatalf("session = %+v", s)
 	}
 	if st, _ := errCode(t, f, "POST", "/api/v1/auth/token", "", map[string]string{"code": code, "code_verifier": verifier}); st != 400 {

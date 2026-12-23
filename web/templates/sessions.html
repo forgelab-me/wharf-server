@@ -17,7 +17,7 @@
       <tr>
         <td>{{.Name}}</td>
         {{if $.All}}<td>{{.Username}}</td>{{end}}
-        <td class="muted">{{if eq .Scope "write"}}Can restart and stop{{else}}Read only{{end}}</td>
+        <td class="muted" title="{{.Scope}}">{{if .Has "containers:operate"}}Can restart and stop{{else}}Read only{{end}}</td>
         <td class="muted">{{.CreatedAt}}</td>
         <td class="muted">{{if .LastUsedAt}}{{.LastUsedAt}}{{else}}never{{end}}</td>
         <td class="muted">{{.ExpiresAt}}</td>

@@ -48,25 +48,19 @@ type apiUser struct {
 }
 
 type apiDevice struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	Scope      string `json:"scope"`
-	Username   string `json:"username,omitempty"`
-	CreatedAt  string `json:"created_at"`
-	LastUsedAt string `json:"last_used_at,omitempty"`
-	ExpiresAt  string `json:"expires_at"`
-	Current    bool   `json:"current,omitempty"`
+	ID         string   `json:"id"`
+	Name       string   `json:"name"`
+	Scopes     []string `json:"scopes"`
+	CreatedAt  string   `json:"created_at"`
+	LastUsedAt string   `json:"last_used_at,omitempty"`
+	ExpiresAt  string   `json:"expires_at"`
 }
 
-func toAPIDevice(d store.Device, withUser bool) apiDevice {
-	out := apiDevice{
-		ID: d.ID, Name: d.Name, Scope: d.Scope,
+func toAPIDevice(d store.Device) apiDevice {
+	return apiDevice{
+		ID: d.ID, Name: d.Name, Scopes: d.Scopes(),
 		CreatedAt: apiTime(d.CreatedAt), LastUsedAt: apiTime(d.LastUsedAt), ExpiresAt: apiTime(d.ExpiresAt),
 	}
-	if withUser {
-		out.Username = d.Username
-	}
-	return out
 }
 
 // apiSession is what a successful sign-in returns. The token is shown here
@@ -89,10 +83,10 @@ func (a *app) apiInfoHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 type apiLoginRequest struct {
-	Username   string `json:"username"`
-	Password   string `json:"password"`
-	DeviceName string `json:"device_name"`
-	Scope      string `json:"scope"`
+	Username   string   `json:"username"`
+	Password   string   `json:"password"`
+	DeviceName string   `json:"device_name"`
+	Scopes     []string `json:"scopes"`
 }
 
 // apiLoginHandler serves POST /api/v1/auth/login -- the password typed in the
@@ -108,9 +102,9 @@ func (a *app) apiLoginHandler(w http.ResponseWriter, r *http.Request) {
 		apiFail(w, http.StatusForbidden, "local_auth_disabled", "local sign-in is disabled — use SSO")
 		return
 	}
-	scope, ok := apiScope(req.Scope)
+	scope, ok := store.GrantScopes(req.Scopes)
 	if !ok {
-		apiFail(w, http.StatusBadRequest, "invalid_request", `scope must be "read" or "write"`)
+		apiFail(w, http.StatusBadRequest, "invalid_request", apiNoKnownScope)
 		return
 	}
 	username := strings.TrimSpace(req.Username)
@@ -169,19 +163,25 @@ func (a *app) apiIssueSession(w http.ResponseWriter, user store.User, deviceName
 	a.auditSystem(user.Username, "device.login", d.Name, how+" · "+d.Scope)
 	apiWriteJSON(w, http.StatusCreated, apiSession{
 		Token:  token,
-		Device: toAPIDevice(d, false),
+		Device: toAPIDevice(d),
 		User:   apiUser{Username: user.Username, Role: user.Role},
 	})
 }
 
-// apiScope validates the scope an app asks for. Read-only is the default: an
-// app has to say it wants to be able to act.
-func apiScope(s string) (string, bool) {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return store.ScopeRead, true
+const apiNoKnownScope = "none of the scopes asked for is known to this controller"
+
+// apiUsableScopes is what the token can do today: its scopes, less those the
+// account's role does not reach. It is worked out at each request, as the role
+// is, so a promotion or a demotion shows without signing in again.
+func apiUsableScopes(d store.Device, admin bool) []string {
+	out := []string{}
+	for _, s := range d.Scopes() {
+		if !admin && s == store.ScopeBackupsRead {
+			continue
+		}
+		out = append(out, s)
 	}
-	return s, store.ValidScope(s)
+	return out
 }
 
 func (a *app) apiLogoutHandler(w http.ResponseWriter, r *http.Request) {
@@ -197,9 +197,9 @@ func (a *app) apiLogoutHandler(w http.ResponseWriter, r *http.Request) {
 func (a *app) apiMeHandler(w http.ResponseWriter, r *http.Request) {
 	d, _ := deviceFromContext(r)
 	apiWriteJSON(w, http.StatusOK, map[string]any{
-		"user":      apiUser{Username: usernameFromContext(r.Context()), Role: roleFromContext(r.Context())},
-		"device":    toAPIDevice(d, false),
-		"can_write": d.Scope == store.ScopeWrite,
+		"user":   apiUser{Username: usernameFromContext(r.Context()), Role: roleFromContext(r.Context())},
+		"device": toAPIDevice(d),
+		"scopes": apiUsableScopes(d, isAdmin(r.Context())),
 	})
 }
 
@@ -418,9 +418,9 @@ func (a *app) apiOIDCStartHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "code_challenge (S256) is required", http.StatusBadRequest)
 		return
 	}
-	scope, valid := apiScope(q.Get("scope"))
+	scope, valid := store.GrantScopes(strings.Fields(q.Get("scopes")))
 	if !valid {
-		http.Error(w, `scope must be "read" or "write"`, http.StatusBadRequest)
+		http.Error(w, apiNoKnownScope, http.StatusBadRequest)
 		return
 	}
 	redirect, valid := appRedirect(q.Get("redirect_uri"))

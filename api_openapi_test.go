@@ -3,9 +3,9 @@ package main
 // docs/openapi.yaml is the machine-readable contract (it is what a Swift
 // client gets generated from), and a contract nobody checks drifts. This test
 // reads the routes out of apiMux's own source and holds the file to them: the
-// same operations, the same need for a token, the same need for a write
-// device -- and a 401 documented wherever a token is needed, and no dangling
-// $ref.
+// same operations, the same need for a token, the same scope -- and a 401 (a
+// 403 too where there is a scope) documented wherever one is needed, and no
+// dangling $ref.
 
 import (
 	"go/ast"
@@ -18,11 +18,21 @@ import (
 	"testing"
 
 	"github.com/goccy/go-yaml"
+
+	"github.com/forgelab-me/wharf-server/internal/store"
 )
 
 type routeInfo struct {
-	secured bool // wrapped in apiAuth
-	write   bool // wrapped in apiRequireWrite
+	secured bool   // wrapped in apiAuth
+	scope   string // the scope apiRequireScope asks for, "" for none
+}
+
+// scopeConstants maps the store's constant names, as apiMux spells them.
+var scopeConstants = map[string]string{
+	"ScopeHostsRead": store.ScopeHostsRead, "ScopeStacksRead": store.ScopeStacksRead,
+	"ScopeContainersRead": store.ScopeContainersRead, "ScopeContainersLogs": store.ScopeContainersLogs,
+	"ScopeContainersOperate": store.ScopeContainersOperate, "ScopeEventsRead": store.ScopeEventsRead,
+	"ScopeBackupsRead": store.ScopeBackupsRead,
 }
 
 // apiRoutes reads the "METHOD /path" patterns registered in apiMux. What is
@@ -71,7 +81,13 @@ func apiRoutes(t *testing.T) map[string]routeInfo {
 			if !strings.HasPrefix(pattern, "GET /api/") && !strings.HasPrefix(pattern, "POST /api/") && !strings.HasPrefix(pattern, "DELETE /api/") {
 				return true // /healthz, /hooks/{id}, the catch-all
 			}
-			routes[pattern] = routeInfo{secured: mentions(call.Args[1], "apiAuth"), write: mentions(call.Args[1], "apiRequireWrite")}
+			info := routeInfo{secured: mentions(call.Args[1], "apiAuth")}
+			for name, scope := range scopeConstants {
+				if mentions(call.Args[1], name) {
+					info.scope = scope
+				}
+			}
+			routes[pattern] = info
 			return true
 		})
 	}
@@ -153,12 +169,15 @@ func TestOpenAPIMatchesTheRoutes(t *testing.T) {
 			t.Errorf("%s: the spec says token=%v, the route is wrapped in apiAuth=%v", pattern, needsToken, route.secured)
 		}
 		scope, _ := op["x-scope"].(string)
-		if (scope == "write") != route.write {
-			t.Errorf("%s: x-scope=%q in the spec, apiRequireWrite=%v on the route", pattern, scope, route.write)
+		if scope != route.scope {
+			t.Errorf("%s: x-scope=%q in the spec, the route asks for %q", pattern, scope, route.scope)
 		}
 		responses := asMap(op["responses"])
 		if len(responses) == 0 {
 			t.Errorf("%s: no responses documented", pattern)
+		}
+		if route.scope != "" && responses["403"] == nil {
+			t.Errorf("%s: needs %s but documents no 403", pattern, route.scope)
 		}
 		if route.secured && responses["401"] == nil {
 			t.Errorf("%s: needs a token but documents no 401", pattern)

@@ -166,21 +166,19 @@ func (a *app) apiMux(withHooks bool) http.Handler {
 	// After it.
 	mux.HandleFunc("POST /api/v1/auth/logout", a.apiAuth(a.apiLogoutHandler))
 	mux.HandleFunc("GET /api/v1/me", a.apiAuth(a.apiMeHandler))
-	mux.HandleFunc("GET /api/v1/devices", a.apiAuth(a.apiListDevicesHandler))
-	mux.HandleFunc("DELETE /api/v1/devices/{id}", a.apiAuth(a.apiRevokeDeviceHandler))
-	mux.HandleFunc("GET /api/v1/hosts", a.apiAuth(a.apiHostsHandler))
-	mux.HandleFunc("GET /api/v1/stacks", a.apiAuth(a.apiStacksHandler))
-	mux.HandleFunc("GET /api/v1/deployments", a.apiAuth(a.apiDeploymentsHandler))
-	mux.HandleFunc("GET /api/v1/containers", a.apiAuth(a.apiContainersHandler))
-	mux.HandleFunc("GET /api/v1/containers/{id}", a.apiAuth(a.apiContainerHandler))
-	mux.HandleFunc("GET /api/v1/containers/{id}/logs", a.apiAuth(a.apiContainerLogsHandler))
-	mux.HandleFunc("GET /api/v1/events", a.apiAuth(a.apiEventsHandler))
-	mux.HandleFunc("GET /api/v1/hosts/{id}/stats", a.apiAuth(a.apiHostStatsHandler))
-	mux.HandleFunc("GET /api/v1/containers/{id}/stats", a.apiAuth(a.apiContainerStatsHandler))
-	mux.HandleFunc("GET /api/v1/stats/stacks", a.apiAuth(a.apiStackStatsHandler))
-	mux.HandleFunc("GET /api/v1/backups", a.apiAuth(a.apiBackupsHandler))
-	mux.HandleFunc("POST /api/v1/containers/{id}/restart", a.apiAuth(apiRequireWrite(a.apiContainerActionHandler("restart"))))
-	mux.HandleFunc("POST /api/v1/containers/{id}/stop", a.apiAuth(apiRequireWrite(a.apiContainerActionHandler("stop"))))
+	mux.HandleFunc("GET /api/v1/hosts", a.apiAuth(apiRequireScope(store.ScopeHostsRead, a.apiHostsHandler)))
+	mux.HandleFunc("GET /api/v1/stacks", a.apiAuth(apiRequireScope(store.ScopeStacksRead, a.apiStacksHandler)))
+	mux.HandleFunc("GET /api/v1/deployments", a.apiAuth(apiRequireScope(store.ScopeStacksRead, a.apiDeploymentsHandler)))
+	mux.HandleFunc("GET /api/v1/containers", a.apiAuth(apiRequireScope(store.ScopeContainersRead, a.apiContainersHandler)))
+	mux.HandleFunc("GET /api/v1/containers/{id}", a.apiAuth(apiRequireScope(store.ScopeContainersRead, a.apiContainerHandler)))
+	mux.HandleFunc("GET /api/v1/containers/{id}/logs", a.apiAuth(apiRequireScope(store.ScopeContainersLogs, a.apiContainerLogsHandler)))
+	mux.HandleFunc("GET /api/v1/events", a.apiAuth(apiRequireScope(store.ScopeEventsRead, a.apiEventsHandler)))
+	mux.HandleFunc("GET /api/v1/hosts/{id}/stats", a.apiAuth(apiRequireScope(store.ScopeHostsRead, a.apiHostStatsHandler)))
+	mux.HandleFunc("GET /api/v1/containers/{id}/stats", a.apiAuth(apiRequireScope(store.ScopeContainersRead, a.apiContainerStatsHandler)))
+	mux.HandleFunc("GET /api/v1/stats/stacks", a.apiAuth(apiRequireScope(store.ScopeStacksRead, a.apiStackStatsHandler)))
+	mux.HandleFunc("GET /api/v1/backups", a.apiAuth(apiRequireScope(store.ScopeBackupsRead, a.apiBackupsHandler)))
+	mux.HandleFunc("POST /api/v1/containers/{id}/restart", a.apiAuth(apiRequireScope(store.ScopeContainersOperate, a.apiContainerActionHandler("restart"))))
+	mux.HandleFunc("POST /api/v1/containers/{id}/stop", a.apiAuth(apiRequireScope(store.ScopeContainersOperate, a.apiContainerActionHandler("stop"))))
 
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		apiFail(w, http.StatusNotFound, "not_found", "no such endpoint")
@@ -252,15 +250,18 @@ func (a *app) apiAuth(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// apiRequireWrite refuses a read-only device. The account's role still
-// applies on top of it, by the same checks the UI uses.
-func apiRequireWrite(next http.HandlerFunc) http.HandlerFunc {
+// apiRequireScope refuses a token that does not hold scope. The account's role
+// still applies on top of it, by the same checks the UI uses.
+func apiRequireScope(scope string, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		d, _ := deviceFromContext(r)
-		if d.Scope != store.ScopeWrite {
-			apiFail(w, http.StatusForbidden, "read_only_device", "this device was signed in read-only")
+		if d, _ := deviceFromContext(r); !d.Has(scope) {
+			apiInsufficientScope(w, scope)
 			return
 		}
 		next(w, r)
 	}
+}
+
+func apiInsufficientScope(w http.ResponseWriter, scope string) {
+	apiFail(w, http.StatusForbidden, "insufficient_scope", "this device was not signed in with the "+scope+" scope")
 }

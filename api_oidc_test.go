@@ -102,7 +102,7 @@ func startAppSignIn(t *testing.T, f *apiFixture, verifier, scope string) (client
 	client = &http.Client{Jar: jar, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	q := url.Values{
 		"code_challenge": {pkceChallenge(verifier)}, "code_challenge_method": {"S256"},
-		"device_name": {"Test phone"}, "scope": {scope}, "redirect_uri": {"wharf://auth"},
+		"device_name": {"Test phone"}, "scopes": {scope}, "redirect_uri": {"wharf://auth"},
 	}
 	resp, err := client.Get(f.srv.URL + "/api/v1/auth/oidc/start?" + q.Encode())
 	if err != nil {
@@ -137,7 +137,7 @@ func TestAPISSOEndToEnd(t *testing.T) {
 	p := withIdP(t, f, "", "")
 	verifier := strings.Repeat("v", 64)
 
-	client, state, nonce := startAppSignIn(t, f, verifier, "write")
+	client, state, nonce := startAppSignIn(t, f, verifier, "hosts:read containers:operate")
 	p.set(nonce)
 
 	// The provider sends the sheet back with its code; Wharf sends it on to the app.
@@ -159,7 +159,7 @@ func TestAPISSOEndToEnd(t *testing.T) {
 	if r := f.do(t, "POST", "/api/v1/auth/token", "", map[string]string{"code": code, "code_verifier": verifier}, &s); r.StatusCode != 201 {
 		t.Fatalf("exchange = %d", r.StatusCode)
 	}
-	if s.User.Username != "sso-user" || s.User.Role != "operator" || s.Device.Scope != "write" || s.Device.Name != "Test phone" {
+	if s.User.Username != "sso-user" || s.User.Role != "operator" || strings.Join(s.Device.Scopes, " ") != "hosts:read containers:operate" || s.Device.Name != "Test phone" {
 		t.Fatalf("session = %+v", s)
 	}
 	if r := f.do(t, "GET", "/api/v1/me", s.Token, nil, nil); r.StatusCode != 200 {
@@ -179,7 +179,7 @@ func TestAPISSOGroupGate(t *testing.T) {
 	p := withIdP(t, f, "wharf-admins", "wharf-ops")
 
 	run := func(groups ...string) (loc *url.URL) {
-		client, state, nonce := startAppSignIn(t, f, strings.Repeat("v", 64), "read")
+		client, state, nonce := startAppSignIn(t, f, strings.Repeat("v", 64), "hosts:read")
 		p.set(nonce, groups...)
 		resp, err := client.Get(f.srv.URL + "/api/v1/auth/oidc/callback?code=c&state=" + url.QueryEscape(state))
 		if err != nil {
