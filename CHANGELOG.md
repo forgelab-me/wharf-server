@@ -18,6 +18,7 @@ All notable changes to `wharf-server` are documented here. Format loosely follow
 
 ### Security
 - **A wrong password is in the audit log**, for an account that exists, from the web page as from the app, with the address it came from. Names that are no account are not kept.
+- **A sign-in through the identity provider no longer shows the provider's error.** Anyone could read it, address included; it is in the server's log now.
 - **A read-only phone can no longer disconnect another account's devices**, even an administrator's.
 - **The app's host figures are measured at most every 15 seconds per host**, however many times they are asked for.
 

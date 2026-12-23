@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -29,6 +30,13 @@ type oidcFailure struct {
 
 func oidcFail(status int, msg string) *oidcFailure { return &oidcFailure{status: status, msg: msg} }
 
+// oidcFailLogged is oidcFail for a failure with an underlying error: the error
+// goes to the log, the caller, who may be anyone, only gets msg.
+func oidcFailLogged(status int, msg string, err error) *oidcFailure {
+	log.Println("sso:", msg+":", err)
+	return oidcFail(status, msg)
+}
+
 // oidcAuthenticate trades the provider's authorization code for an identity
 // and returns the username of the Wharf account it maps to, provisioning the
 // account on a first sign-in. It does not create a session: that is the
@@ -39,7 +47,7 @@ func (a *app) oidcAuthenticate(ctx context.Context, cfg keys.OIDCConfig, provide
 	}
 	token, err := oauthCfg.Exchange(ctx, code)
 	if err != nil {
-		return "", oidcFail(http.StatusBadGateway, "token exchange failed: "+err.Error())
+		return "", oidcFailLogged(http.StatusBadGateway, "token exchange failed", err)
 	}
 	rawIDToken, ok := token.Extra("id_token").(string)
 	if !ok || rawIDToken == "" {
@@ -47,7 +55,7 @@ func (a *app) oidcAuthenticate(ctx context.Context, cfg keys.OIDCConfig, provide
 	}
 	idToken, err := provider.Verifier(&oidc.Config{ClientID: cfg.ClientID}).Verify(ctx, rawIDToken)
 	if err != nil {
-		return "", oidcFail(http.StatusBadGateway, "ID token verification failed: "+err.Error())
+		return "", oidcFailLogged(http.StatusBadGateway, "ID token verification failed", err)
 	}
 	if idToken.Nonce != wantNonce {
 		return "", oidcFail(http.StatusBadRequest, "ID token nonce mismatch — please try signing in again")
@@ -60,7 +68,7 @@ func (a *app) oidcAuthenticate(ctx context.Context, cfg keys.OIDCConfig, provide
 		Groups            []string `json:"groups"`
 	}
 	if err := idToken.Claims(&claims); err != nil {
-		return "", oidcFail(http.StatusBadGateway, "could not read ID token claims: "+err.Error())
+		return "", oidcFailLogged(http.StatusBadGateway, "could not read the ID token claims", err)
 	}
 
 	// The ID token alone is often just {sub, iss, aud, exp, ...} with no
@@ -137,7 +145,7 @@ func (a *app) oidcAuthenticate(ctx context.Context, cfg keys.OIDCConfig, provide
 
 	user, found, err := a.store.GetUserByOIDCSubject(cfg.IssuerURL, claims.Subject)
 	if err != nil {
-		return "", oidcFail(http.StatusInternalServerError, err.Error())
+		return "", oidcFailLogged(http.StatusInternalServerError, "could not sign you in", err)
 	}
 	if !found {
 		// A username collision here would mean silently handing an SSO
@@ -147,10 +155,10 @@ func (a *app) oidcAuthenticate(ctx context.Context, cfg keys.OIDCConfig, provide
 		if _, err := a.store.GetUserByUsername(username); err == nil {
 			return "", oidcFail(http.StatusConflict, fmt.Sprintf("an account named %q already exists and isn't linked to this identity — ask an admin to resolve this before signing in with SSO", username))
 		} else if !errors.Is(err, store.ErrNotFound) {
-			return "", oidcFail(http.StatusInternalServerError, err.Error())
+			return "", oidcFailLogged(http.StatusInternalServerError, "could not sign you in", err)
 		}
 		if err := a.store.CreateOIDCUser(username, cfg.IssuerURL, claims.Subject, role); err != nil {
-			return "", oidcFail(http.StatusInternalServerError, err.Error())
+			return "", oidcFailLogged(http.StatusInternalServerError, "could not sign you in", err)
 		}
 		user.Username = username
 	} else if gated && user.Role != role {
@@ -160,7 +168,7 @@ func (a *app) oidcAuthenticate(ctx context.Context, cfg keys.OIDCConfig, provide
 		// until a human resolves the situation via /users, same as the
 		// manual path already behaves.
 		if err := a.store.SetUserRole(user.Username, role); err != nil && !errors.Is(err, store.ErrLastAdmin) {
-			return "", oidcFail(http.StatusInternalServerError, err.Error())
+			return "", oidcFailLogged(http.StatusInternalServerError, "could not sign you in", err)
 		}
 	}
 	return user.Username, nil

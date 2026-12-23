@@ -3,6 +3,8 @@ package main
 // The four minor findings of the API's security review.
 
 import (
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -80,4 +82,29 @@ func TestFailedSignInsAreAudited(t *testing.T) {
 			t.Errorf("entry = %+v", e)
 		}
 	}
+}
+
+func TestSSOStartKeepsProviderErrorsToItself(t *testing.T) {
+	f := newAPIFixture(t)
+	if err := f.a.keys.SetOIDCConfig("http://127.0.0.1:1/private-realm", "client-id", "client-secret", "Down", "", "", false); err != nil {
+		t.Fatal(err)
+	}
+	check := func(door string, status int, body string) {
+		t.Helper()
+		if status != http.StatusBadGateway || strings.Contains(body, "127.0.0.1") || strings.Contains(body, "private-realm") {
+			t.Errorf("%s = %d %q", door, status, body)
+		}
+	}
+
+	resp, err := http.Get(f.srv.URL + "/api/v1/auth/oidc/start?code_challenge_method=S256&code_challenge=" + strings.Repeat("a", 43))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	check("the app's start page", resp.StatusCode, string(body))
+
+	rec := httptest.NewRecorder()
+	f.a.oidcLoginHandler(rec, httptest.NewRequest("GET", "/auth/oidc/login", nil))
+	check("the web start page", rec.Code, rec.Body.String())
 }
