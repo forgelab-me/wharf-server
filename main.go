@@ -62,6 +62,8 @@ type app struct {
 	statsOnce   sync.Once
 	statsC      *statsCollector // cf. stackstats.go -- live figures of the stacks list
 
+	hostMeasures sync.Map // cf. api_stats.go -- host id to the last measure of that host
+
 	downloads downloadRegistry // cf. volume_backup_browse.go -- files of a snapshot on their way from an agent to a browser
 
 	ctlBackupOnce sync.Once

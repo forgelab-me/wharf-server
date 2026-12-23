@@ -27,3 +27,23 @@ func TestAPIReadOnlyAdminCannotRevokeAnothersDevice(t *testing.T) {
 		t.Errorf("an admin who can act, revoking = %d", resp.StatusCode)
 	}
 }
+
+func TestAPIHostStatsShareOneMeasure(t *testing.T) {
+	f := newAPIFixture(t)
+	c := seedContainer(t, f)
+	s := f.login(t, "alice", "read")
+	measures := make(chan string, 16)
+	connectFakeAgent(t, f.a, c.HostID, func(action string) (bool, string) {
+		measures <- action
+		return true, fakeStatsLine + "\n---df---\n\n---info---\n" + `{"MemTotal":8589934592,"NCPU":4}`
+	})
+
+	for range 3 {
+		if resp := f.do(t, "GET", "/api/v1/hosts/"+c.HostID+"/stats", s.Token, nil, nil); resp.StatusCode != 200 {
+			t.Fatalf("host stats = %d", resp.StatusCode)
+		}
+	}
+	if len(measures) != 1 {
+		t.Errorf("the host was measured %d times for three requests in a row", len(measures))
+	}
+}

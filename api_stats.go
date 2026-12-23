@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"sync"
+	"time"
 )
 
 // CPU and memory for the app, measured on demand by the hosts' agents: the same
@@ -51,6 +53,33 @@ func (a *app) apiAgentStats(w http.ResponseWriter, r *http.Request, hostID, acti
 	return result.Output, true
 }
 
+// apiHostMeasureTTL: measuring a host runs `docker stats` and `docker system
+// df`, slow and heavy there, so callers share one measure this recent.
+const apiHostMeasureTTL = 15 * time.Second
+
+// sharedMeasure is the last measure of one host. Its lock is held while the
+// agent works, so a host is never measured twice at once.
+type sharedMeasure struct {
+	mu     sync.Mutex
+	output string
+	at     time.Time
+}
+
+func (a *app) apiMeasureHost(w http.ResponseWriter, r *http.Request, hostID string) (string, bool) {
+	v, _ := a.hostMeasures.LoadOrStore(hostID, &sharedMeasure{})
+	m := v.(*sharedMeasure)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if time.Since(m.at) < apiHostMeasureTTL {
+		return m.output, true
+	}
+	out, ok := a.apiAgentStats(w, r, hostID, "host_stats", "")
+	if ok {
+		m.output, m.at = out, time.Now()
+	}
+	return out, ok
+}
+
 func (a *app) apiContainerStatsHandler(w http.ResponseWriter, r *http.Request) {
 	c, err := a.store.GetHostContainerByID(r.PathValue("id"))
 	if err != nil {
@@ -80,7 +109,7 @@ func (a *app) apiHostStatsHandler(w http.ResponseWriter, r *http.Request) {
 		apiFail(w, http.StatusNotFound, "not_found", "no such host")
 		return
 	}
-	out, ok := a.apiAgentStats(w, r, id, "host_stats", "")
+	out, ok := a.apiMeasureHost(w, r, id)
 	if !ok {
 		return
 	}
