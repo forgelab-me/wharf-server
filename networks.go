@@ -11,8 +11,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
+
+	"github.com/forgelab-me/wharf-server/internal/actions"
+	"github.com/forgelab-me/wharf-server/internal/store"
 )
 
 type Network struct {
@@ -36,25 +40,7 @@ func (a *app) deleteNetworksHandler(w http.ResponseWriter, r *http.Request) {
 		redirectWithError(w, r, "/networks", "No networks selected.")
 		return
 	}
-	var failed []string
-	for _, ref := range refs {
-		hostID, name, ok := strings.Cut(ref, "|")
-		if !ok {
-			continue
-		}
-		tc, connected := a.tunnels.get(hostID)
-		if !connected {
-			failed = append(failed, name+" (host not connected)")
-			continue
-		}
-		result, err := tc.sendCommand(r.Context(), "network_remove", name)
-		switch {
-		case err != nil:
-			failed = append(failed, name+" ("+err.Error()+")")
-		case !result.OK:
-			failed = append(failed, name+" ("+strings.TrimSpace(result.Output)+")")
-		}
-	}
+	_, failed := a.removeSelected(r.Context(), actions.Network, refs)
 	if len(failed) > 0 {
 		redirectWithError(w, r, "/networks", fmt.Sprintf("%d of %d network(s) could not be removed: %s", len(failed), len(refs), strings.Join(failed, "; ")))
 		return
@@ -86,28 +72,13 @@ func (a *app) networksHandler(w http.ResponseWriter, r *http.Request) {
 
 	networks := make([]Network, 0, len(networkRows))
 	for _, n := range networkRows {
-		var containers string
-		for _, c := range containerRows {
-			if c.HostID != n.HostID || c.Networks == "" {
-				continue
-			}
-			for _, net := range strings.Split(c.Networks, ",") {
-				if net == n.Name {
-					if containers != "" {
-						containers += ", "
-					}
-					containers += c.Name
-					break
-				}
-			}
-		}
 		networks = append(networks, Network{
 			Name:       n.Name,
 			HostID:     n.HostID,
 			Host:       n.HostName,
 			Driver:     n.Driver,
 			Scope:      n.Scope,
-			Containers: containers,
+			Containers: strings.Join(networkUsers(n.HostID, n.Name, containerRows), ", "),
 		})
 	}
 
@@ -118,6 +89,17 @@ func (a *app) networksHandler(w http.ResponseWriter, r *http.Request) {
 		"Hosts":    hosts,
 	}
 	render(w, r, "layout", "networks.html", data)
+}
+
+// networkUsers names the containers on the network's host attached to it.
+func networkUsers(hostID, name string, containers []store.HostContainer) []string {
+	var users []string
+	for _, c := range containers {
+		if c.HostID == hostID && c.Networks != "" && slices.Contains(strings.Split(c.Networks, ","), name) {
+			users = append(users, c.Name)
+		}
+	}
+	return users
 }
 
 // networkDetailInfo is the "Network details" card's view model, straight

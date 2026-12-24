@@ -15,10 +15,12 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 
+	"github.com/forgelab-me/wharf-server/internal/actions"
 	"github.com/forgelab-me/wharf-server/internal/store"
 )
 
@@ -42,25 +44,7 @@ func (a *app) deleteVolumesHandler(w http.ResponseWriter, r *http.Request) {
 		redirectWithError(w, r, "/volumes", "No volumes selected.")
 		return
 	}
-	var failed []string
-	for _, ref := range refs {
-		hostID, name, ok := strings.Cut(ref, "|")
-		if !ok {
-			continue
-		}
-		tc, connected := a.tunnels.get(hostID)
-		if !connected {
-			failed = append(failed, name+" (host not connected)")
-			continue
-		}
-		result, err := tc.sendCommand(r.Context(), "volume_remove", name)
-		switch {
-		case err != nil:
-			failed = append(failed, name+" ("+err.Error()+")")
-		case !result.OK:
-			failed = append(failed, name+" ("+strings.TrimSpace(result.Output)+")")
-		}
-	}
+	_, failed := a.removeSelected(r.Context(), actions.Volume, refs)
 	if len(failed) > 0 {
 		redirectWithError(w, r, "/volumes", fmt.Sprintf("%d of %d volume(s) could not be removed: %s", len(failed), len(refs), strings.Join(failed, "; ")))
 		return
@@ -71,6 +55,17 @@ func (a *app) deleteVolumesHandler(w http.ResponseWriter, r *http.Request) {
 	// redirect routinely beats. cf. layout.html's poll-and-replace script.
 	a.audit(r, "volume.delete", fmt.Sprintf("%d volume(s)", len(refs)), strings.Join(refs, ", "))
 	http.Redirect(w, r, appendSavedMessage("/volumes?refreshing=1", fmt.Sprintf("%d volume(s) deleted", len(refs))), http.StatusSeeOther)
+}
+
+// volumeUsers names the containers on the volume's host that mount it.
+func volumeUsers(hostID, name string, containers []store.HostContainer) []string {
+	var users []string
+	for _, c := range containers {
+		if c.HostID == hostID && c.Mounts != "" && slices.Contains(strings.Split(c.Mounts, ","), name) {
+			users = append(users, c.Name)
+		}
+	}
+	return users
 }
 
 // driverLabel is the Driver column: "local (cifs)" for a local volume that is a
@@ -108,28 +103,13 @@ func (a *app) volumesHandler(w http.ResponseWriter, r *http.Request) {
 	// already up, and fills each row in once that resolves.
 	volumes := make([]Volume, 0, len(volumeRows))
 	for _, v := range volumeRows {
-		var usedBy string
-		for _, c := range containerRows {
-			if c.HostID != v.HostID || c.Mounts == "" {
-				continue
-			}
-			for _, mount := range strings.Split(c.Mounts, ",") {
-				if mount == v.Name {
-					if usedBy != "" {
-						usedBy += ", "
-					}
-					usedBy += c.Name
-					break
-				}
-			}
-		}
 		volumes = append(volumes, Volume{
 			Name:   v.Name,
 			HostID: v.HostID,
 			Host:   v.HostName,
 			Driver: driverLabel(v.Driver, v.FSType),
 			Size:   "…",
-			UsedBy: usedBy,
+			UsedBy: strings.Join(volumeUsers(v.HostID, v.Name, containerRows), ", "),
 		})
 	}
 
@@ -312,26 +292,13 @@ func (a *app) volumeDetailHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	var usedBy []string
-	for _, c := range containerRows {
-		if c.HostID != hostID || c.Mounts == "" {
-			continue
-		}
-		for _, mount := range strings.Split(c.Mounts, ",") {
-			if mount == name {
-				usedBy = append(usedBy, c.Name)
-				break
-			}
-		}
-	}
-
 	data := map[string]any{
 		"Title":      name,
 		"Nav":        "volumes",
 		"VolumeName": name,
 		"HostID":     hostID,
 		"Detail":     detail,
-		"UsedBy":     usedBy,
+		"UsedBy":     volumeUsers(hostID, name, containerRows),
 	}
 	render(w, r, "layout", "volume_detail.html", data)
 }
