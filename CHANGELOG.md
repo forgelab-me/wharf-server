@@ -20,6 +20,7 @@ All notable changes to `wharf-server` are documented here. Format loosely follow
 - **The audit log keeps what a partly refused removal did remove.** When one of several selected images, volumes or networks could not be removed, none of the others was recorded.
 - **A refused destination change no longer keeps its new password.** A name already taken was reported after the password or secret key had been replaced.
 - **A refused secret provider change no longer keeps its new credentials.** A name already taken was refused, but the credentials typed with it had already replaced the stored ones.
+- **A refused update policy change now changes nothing.** An unreadable window, or a setting the compose file owns, refused the form after the settings before it had already been saved, without a line in the audit log.
 
 ## [0.37.0] - 2026-12-24
 

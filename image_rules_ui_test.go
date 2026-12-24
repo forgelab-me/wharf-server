@@ -158,3 +158,15 @@ func TestSwitchingTheGateOffForgetsAHeldBackUpdate(t *testing.T) {
 		t.Errorf("no gate, nothing held back: %+v", p)
 	}
 }
+
+func TestARefusedPolicyChangeChangesNothing(t *testing.T) {
+	f := imagesPanelFixture(t)
+
+	code, _ := postPolicy(f, "web", url.Values{"policy": {"propose"}, "window": {"banana"}})
+	if code != http.StatusBadRequest {
+		t.Fatalf("an unreadable window is refused: %d", code)
+	}
+	if p, _ := f.a.imagePolicyOf("shop", "web"); p.Policy == "propose" {
+		t.Errorf("the policy was saved by a refused form: %+v", p)
+	}
+}
