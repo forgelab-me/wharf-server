@@ -7,6 +7,9 @@ All notable changes to `wharf-server` are documented here. Format loosely follow
 ### Changed
 - The host, Git connection and registry operations are written once, in `internal/actions`, for both the web pages and the API.
 
+### Fixed
+- **A refused Git connection no longer keeps its name.** A missing password or a key that could not be read left an empty connection behind, and the same name was then refused as taken. Nothing is stored now; an empty one left by an earlier version can be deleted from its page.
+
 ## [0.37.0] - 2026-12-24
 
 ### Added

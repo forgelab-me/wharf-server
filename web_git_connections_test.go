@@ -113,9 +113,7 @@ func TestRefusedGitConnection(t *testing.T) {
 	if rec := f.post(f.root, "/git-connections", url.Values{"name": {" "}}); rec.Code != 400 {
 		t.Errorf("no name = %d", rec.Code)
 	}
-	// Today's behaviour, and it is wrong: the connection is stored before its
-	// credential is checked, so a refused form leaves an empty connection that
-	// then holds the name. To fix when this moves to internal/actions.
+	// A refused connection leaves nothing behind, so the name stays free.
 	for name, form := range map[string]url.Values{
 		"no password": {"name": {"halfway"}, "auth_kind": {"http_password"}, "username": {"me"}},
 		"bad key":     {"name": {"badkey"}, "key_source": {"import"}, "private_key": {"not a key"}},
@@ -124,10 +122,14 @@ func TestRefusedGitConnection(t *testing.T) {
 			t.Errorf("%s = %d", name, rec.Code)
 		}
 	}
-	if left, _ := f.a.store.ListGitConnections(); len(left) != 2 {
-		t.Errorf("%d connections left behind, the known fault leaves 2", len(left))
+	if left, _ := f.a.store.ListGitConnections(); len(left) != 0 {
+		t.Errorf("%d connections left behind", len(left))
 	}
+	f.done(t, f.post(f.root, "/git-connections", url.Values{"name": {"halfway"}}))
 	if rec := f.post(f.root, "/git-connections", url.Values{"name": {"halfway"}}); rec.Code != 409 {
-		t.Errorf("trying again under the same name = %d", rec.Code)
+		t.Errorf("the same name twice = %d", rec.Code)
+	}
+	if _, err := f.a.keys.ConnectionSSHPublicKey("halfway"); err != nil {
+		t.Error("the refused second one must not have touched the first one's key:", err)
 	}
 }
