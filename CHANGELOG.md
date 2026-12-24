@@ -13,6 +13,7 @@ All notable changes to `wharf-server` are documented here. Format loosely follow
 - Removing images, volumes and networks is written once, in `internal/actions`, for both the web pages and the API. Only what a host's agent has listed can be removed.
 - The host, Git connection and registry operations are written once, in `internal/actions`, for both the web pages and the API.
 - Backup destinations and jobs are written once, in `internal/actions`, for both the web pages and the API.
+- The notification, secret provider and update policy operations are written once, in `internal/actions`, for both the web pages and the API.
 
 ### Fixed
 - **A refused Git connection no longer keeps its name.** A missing password or a key that could not be read left an empty connection behind, and the same name was then refused as taken. Nothing is stored now; an empty one left by an earlier version can be deleted from its page.

@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/forgelab-me/wharf-server/internal/actions"
 	"github.com/forgelab-me/wharf-server/internal/secrets"
 	"github.com/forgelab-me/wharf-server/internal/store"
 )
@@ -181,33 +182,10 @@ func certPolicyViewRows(a *app, stackID string, now time.Time) ([]certPolicyView
 // name can be a wildcard.
 func (a *app) setCertPolicyHandler(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	st, err := a.store.GetStack(id)
+	policy, application, name := r.FormValue("policy"), r.FormValue("application"), r.FormValue("common_name")
+	st, err := a.updatePolicies().SetCert(id, application, name, policy)
 	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	policy := r.FormValue("policy")
-	if policy != "pinned" && policy != "auto" && policy != "propose" {
-		http.Error(w, "invalid policy", http.StatusBadRequest)
-		return
-	}
-	application, name := r.FormValue("application"), r.FormValue("common_name")
-	// A setting the compose file declares (wharf.cert.policy) is not the page's
-	// to change: the file is what gets reviewed.
-	if rows, err := a.store.ListCertPoliciesForStack(id); err == nil {
-		for _, p := range rows {
-			if p.IsManaged("policy") {
-				http.Error(w, "this setting is defined by the compose file ("+labelCertPolicy+"): change it there", http.StatusConflict)
-				return
-			}
-		}
-	}
-	if err := a.store.SetCertPolicy(id, application, name, policy); err != nil {
-		if errors.Is(err, store.ErrNotFound) {
-			http.NotFound(w, r)
-			return
-		}
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		webError(w, r, err)
 		return
 	}
 	a.audit(r, "stack.cert_policy_change", st.Name, name+" -> "+policy)
@@ -221,33 +199,15 @@ func (a *app) setCertPolicyHandler(w http.ResponseWriter, r *http.Request) {
 // one.
 func (a *app) applyCertUpdateHandler(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	st, err := a.store.GetStack(id)
+	st, _, detail, err := a.updatePolicies().ApplyCert(id)
+	if errors.Is(err, actions.ErrDeployBusy) {
+		http.Redirect(w, r, "/stacks/"+id, http.StatusSeeOther)
+		return
+	}
 	if err != nil {
-		http.NotFound(w, r)
+		webError(w, r, err)
 		return
 	}
-	if st.Host == "" {
-		http.Error(w, "this stack has no target host assigned", http.StatusBadRequest)
-		return
-	}
-	if dep, ok, err := a.store.LatestDeploymentForStack(id); err == nil && ok {
-		if dep.Status == "queued" || dep.Status == "running" {
-			http.Redirect(w, r, "/stacks/"+id, http.StatusSeeOther)
-			return
-		}
-	}
-	var names []string
-	if policies, err := a.store.ListCertPoliciesForStack(id); err == nil {
-		for _, p := range policies {
-			if p.NewerAvailable() {
-				names = append(names, p.Name())
-			}
-		}
-	}
-	if _, err := a.store.EnqueueDeployment(st.ID, st.Host, "cert-update", "up"); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	a.audit(r, "stack.cert_update_apply", st.Name, strings.Join(names, ", "))
+	a.audit(r, "stack.cert_update_apply", st.Name, detail)
 	redirectWithSavedMessage(w, r, "/stacks/"+id, "Update queued")
 }

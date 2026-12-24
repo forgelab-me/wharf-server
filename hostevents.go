@@ -349,6 +349,11 @@ func eventTone(kind string) string {
 	return "unknown"
 }
 
+// alertDetail is what the audit log says the alerts were set to.
+func alertDetail(s store.AlertSettings) string {
+	return fmt.Sprintf("oom=%t unhealthy=%t crash_loop=%t heal=%t", s.OOM, s.Unhealthy, s.CrashLoop, s.Heal)
+}
+
 // saveAlertSettingsHandler serves POST /settings/notifications/alerts.
 func (a *app) saveAlertSettingsHandler(w http.ResponseWriter, r *http.Request) {
 	s := store.AlertSettings{
@@ -361,6 +366,6 @@ func (a *app) saveAlertSettingsHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	a.audit(r, "notifications.alerts_change", "", fmt.Sprintf("oom=%t unhealthy=%t crash_loop=%t heal=%t", s.OOM, s.Unhealthy, s.CrashLoop, s.Heal))
+	a.audit(r, "notifications.alerts_change", "", alertDetail(s))
 	redirectWithSaved(w, r, "/settings/notifications")
 }

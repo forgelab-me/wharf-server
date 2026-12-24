@@ -4,10 +4,10 @@
 package main
 
 import (
-	"errors"
 	"net/http"
 	"strings"
 
+	"github.com/forgelab-me/wharf-server/internal/actions"
 	"github.com/forgelab-me/wharf-server/internal/secrets"
 	"github.com/forgelab-me/wharf-server/internal/store"
 )
@@ -39,9 +39,9 @@ func agentTooOldMessage(agentVersion string) string {
 }
 
 const (
-	modeShared   = "shared"   // the global connection, as is
-	modeOwn      = "own"      // the global connection's address, this stack's credentials
-	modeSeparate = "separate" // a connection of its own
+	modeShared   = actions.BindingShared
+	modeOwn      = actions.BindingOwn
+	modeSeparate = actions.BindingSeparate
 )
 
 type bindingRow struct {
@@ -198,154 +198,22 @@ func (a *app) saveStackBindingHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	typ := connector.Scheme()
-	back := "/stacks/" + st.ID + "/secrets/bindings/" + typ
-
 	mode := r.FormValue("mode")
-	prefixes, err := a.bindingPrefixes(r, mode)
+	prefixes, err := a.secretProviders().Bind(st, connector, actions.Binding{
+		Mode: mode, ConnectionID: r.FormValue("connection_id"), Prefixes: r.FormValue("prefixes"),
+		Config: configFromForm(r, connector), Credentials: credentialsFromForm(r, connector),
+	})
 	if err != nil {
-		redirectWithError(w, r, back, err.Error())
+		webFail(w, r, "/stacks/"+st.ID+"/secrets/bindings/"+typ, err)
 		return
 	}
-
-	var previous store.SecretConnection
-	hasPrevious := false
-	if b, err := a.store.GetSecretBinding(st.ID, typ); err == nil {
-		if c, err := a.store.GetSecretConnection(b.ConnectionID); err == nil {
-			previous, hasPrevious = c, true
-		}
-	}
-
-	var target store.SecretConnection
-	switch mode {
-	case modeShared, modeOwn:
-		parent, err := a.store.GetSecretConnection(r.FormValue("connection_id"))
-		if err != nil || parent.StackID != "" || parent.Type != typ {
-			redirectWithError(w, r, back, "choose one of the shared connections")
-			return
-		}
-		if mode == modeShared {
-			if set, _ := a.keys.SecretCredentialFields(parent.ID); len(set) == 0 {
-				redirectWithError(w, r, back, "this connection has no default credentials: give the stack its own")
-				return
-			}
-			target = parent
-		} else if target, err = a.localConnection(w, r, st, connector, previous, hasPrevious, parent.ID, nil, back); err != nil {
-			return
-		}
-	case modeSeparate:
-		config := configFromForm(r, connector)
-		if err := connector.ValidateConfig(config); err != nil {
-			redirectWithError(w, r, back, err.Error())
-			return
-		}
-		if target, err = a.localConnection(w, r, st, connector, previous, hasPrevious, "", config, back); err != nil {
-			return
-		}
-	default:
-		redirectWithError(w, r, back, "choose how this stack connects")
-		return
-	}
-
-	if err := a.store.SetSecretBinding(store.SecretBinding{StackID: st.ID, Type: typ, ConnectionID: target.ID, Prefixes: prefixes}); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	// A previous stack-private connection that is no longer the target is dropped.
-	if hasPrevious && previous.StackID != "" && previous.ID != target.ID {
-		if err := a.dropLocalConnection(previous.ID); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-	}
-	a.audit(r, "secrets.binding_set", st.Name, typ+" ("+mode+"): "+strings.Join(prefixes, ", "))
+	a.audit(r, "secrets.binding_set", st.Name, bindingDetail(typ, mode, prefixes))
 	redirectWithSavedMessage(w, r, "/stacks/"+st.ID, connector.Label()+" connection saved")
 }
 
-// bindingPrefixes reads a binding's allowed paths. They are required, unless the
-// connection has path rules: then they are optional extras, and a "*" is
-// refused, since rules exist to keep a stack from being given everything.
-func (a *app) bindingPrefixes(r *http.Request, mode string) ([]string, error) {
-	var rulesText string
-	switch mode {
-	case modeShared, modeOwn:
-		if parent, err := a.store.GetSecretConnection(r.FormValue("connection_id")); err == nil {
-			rulesText = parent.Config[secrets.PathRulesKey]
-		}
-	case modeSeparate:
-		rulesText = r.FormValue("cfg_" + secrets.PathRulesKey)
-	}
-	rules, err := secrets.ParseRules(rulesText)
-	if err != nil {
-		return nil, err
-	}
-	if len(rules) == 0 {
-		return secrets.NormalizePrefixes(r.FormValue("prefixes"))
-	}
-	extras, err := secrets.ParsePrefixes(r.FormValue("prefixes"))
-	if err != nil {
-		return nil, err
-	}
-	for _, p := range extras {
-		if p == "*" {
-			return nil, errors.New("this connection has path rules: list the extra paths this stack may read, not *")
-		}
-	}
-	if extras == nil {
-		extras = []string{}
-	}
-	return extras, nil
-}
-
-// localConnection creates or updates the stack-private connection for a
-// binding. parentID is empty for a fully separate one. The credentials typed
-// in the form replace the stored group; left empty they keep it when the
-// same connection is being edited.
-func (a *app) localConnection(w http.ResponseWriter, r *http.Request, st store.Stack, connector secrets.Connector,
-	previous store.SecretConnection, hasPrevious bool, parentID string, config map[string]string, back string) (store.SecretConnection, error) {
-
-	creds := credentialsFromForm(r, connector)
-	reuse := hasPrevious && previous.StackID == st.ID && previous.ParentID == parentID
-	if len(creds) == 0 && reuse {
-		if set, _ := a.keys.SecretCredentialFields(previous.ID); len(set) > 0 {
-			creds = nil // keep what is stored
-		}
-	}
-	if creds != nil || !reuse {
-		if err := connector.ValidateCredentials(creds); err != nil {
-			redirectWithError(w, r, back, err.Error())
-			return store.SecretConnection{}, err
-		}
-	}
-
-	conn := store.SecretConnection{Name: st.ID + "/" + connector.Scheme(), Type: connector.Scheme(), StackID: st.ID, ParentID: parentID, Config: config}
-	if reuse {
-		conn.ID = previous.ID
-		if err := a.store.UpdateSecretConnection(conn.ID, conn.Name, config); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return conn, err
-		}
-	} else {
-		id, err := randomHex(8)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return conn, err
-		}
-		conn.ID = id
-	}
-	if creds != nil {
-		if err := a.keys.SetSecretCredentials(conn.ID, creds); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return conn, err
-		}
-	}
-	if !reuse {
-		if err := a.store.CreateSecretConnection(conn); err != nil {
-			_ = a.keys.DeleteSecretCredentials(conn.ID)
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return conn, err
-		}
-	}
-	return conn, nil
+// bindingDetail is what the audit log says a stack was connected to.
+func bindingDetail(typ, mode string, prefixes []string) string {
+	return typ + " (" + mode + "): " + strings.Join(prefixes, ", ")
 }
 
 func (a *app) deleteStackBindingHandler(w http.ResponseWriter, r *http.Request) {
@@ -353,26 +221,11 @@ func (a *app) deleteStackBindingHandler(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	b, err := a.store.GetSecretBinding(st.ID, connector.Scheme())
-	if errors.Is(err, store.ErrNotFound) {
-		http.NotFound(w, r)
+	if err := a.secretProviders().Unbind(st, connector.Scheme()); err != nil {
+		webFail(w, r, "/stacks/"+st.ID, err)
 		return
 	}
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	if err := a.store.DeleteSecretBinding(st.ID, b.Type); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	if conn, err := a.store.GetSecretConnection(b.ConnectionID); err == nil && conn.StackID != "" {
-		if err := a.dropLocalConnection(conn.ID); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-	}
-	a.audit(r, "secrets.binding_remove", st.Name, b.Type)
+	a.audit(r, "secrets.binding_remove", st.Name, connector.Scheme())
 	redirectWithSavedMessage(w, r, "/stacks/"+st.ID, connector.Label()+" connection removed")
 }
 

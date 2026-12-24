@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/forgelab-me/wharf-server/internal/actions"
 	"github.com/forgelab-me/wharf-server/internal/scanner"
 	"github.com/forgelab-me/wharf-server/internal/store"
 )
@@ -219,85 +220,120 @@ func (a *app) settingsVulnHandler(w http.ResponseWriter, r *http.Request) {
 	render(w, r, "layout", "settings_vuln.html", data)
 }
 
-func (a *app) saveVulnHandler(w http.ResponseWriter, r *http.Request) {
-	const back = "/settings/vulnerability-scanning"
-	name := r.FormValue("scanner")
+// setScanning turns vulnerability scanning on or off, with the chosen scanner.
+// saved says the choice was stored, even when its setup could not be started.
+func (a *app) setScanning(enabled bool, name string) (saved bool, label string, err error) {
 	sc, ok := a.vuln.byName(name)
 	if !ok {
-		redirectWithError(w, r, back, "choose Trivy or Grype")
-		return
+		return false, "", refused(actions.KindInvalid, "choose Trivy or Grype")
 	}
-	enabled := r.FormValue("enabled") != ""
 	prev, _ := a.store.GetVulnSettings()
-
 	if enabled {
 		if err := a.vuln.cacheReady(); err != nil {
-			redirectWithError(w, r, back, err.Error())
-			return
+			return false, sc.Label(), refused(actions.KindConflict, err.Error())
 		}
 	}
 	if err := a.store.SetVulnSettingsChoice(enabled, sc.Name()); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+		return false, sc.Label(), err
 	}
 	if prev.Scanner != "" && prev.Scanner != sc.Name() {
 		_ = a.store.DeleteImageScans(prev.Scanner)
 	}
+	if enabled && !a.vuln.start("starting "+sc.Label(), a.vuln.enableJob) {
+		return true, sc.Label(), errScanBusy
+	}
+	return true, sc.Label(), nil
+}
 
+var errScanBusy = refused(actions.KindConflict, "another scanning task is running: try again when it has finished")
+
+// scanDetail is the audit event of turning scanning on or off.
+func scanDetail(enabled bool) string {
+	if enabled {
+		return "scan.enable"
+	}
+	return "scan.disable"
+}
+
+// runScanTask starts a pass ("scan") or a database update ("update-db") in the
+// background. event is what the audit log calls it.
+func (a *app) runScanTask(action string) (scannerName, event string, err error) {
+	sc, ok := a.vuln.activeScanner()
+	if !ok {
+		return "", "", refused(actions.KindConflict, "turn vulnerability scanning on first")
+	}
+	var started bool
+	switch action {
+	case "scan":
+		started, event = a.vuln.start("scanning", a.vuln.job(false)), "scan.run"
+	case "update-db":
+		started, event = a.vuln.start("updating the "+sc.Label()+" database", a.vuln.job(true)), "scan.update_db"
+	}
+	if !started {
+		return "", "", errScanBusy
+	}
+	return sc.Name(), event, nil
+}
+
+// purgeScans turns scanning off and deletes what the scanner downloaded.
+func (a *app) purgeScans() (scannerName string, err error) {
+	if a.vuln.snapshot().Busy {
+		return "", refused(actions.KindConflict, "a scanning task is running: try again when it has finished")
+	}
+	prev, _ := a.store.GetVulnSettings()
+	if err := a.store.SetVulnSettingsChoice(false, prev.Scanner); err != nil {
+		return "", err
+	}
+	if err := a.vuln.purge(); err != nil {
+		return "", refused(actions.KindConflict, err.Error())
+	}
+	return prev.Scanner, nil
+}
+
+func (a *app) saveVulnHandler(w http.ResponseWriter, r *http.Request) {
+	const back = "/settings/vulnerability-scanning"
+	enabled := r.FormValue("enabled") != ""
+	name := r.FormValue("scanner")
+	saved, label, err := a.setScanning(enabled, name)
+	if saved {
+		a.audit(r, scanDetail(enabled), name, "")
+	}
+	if err != nil {
+		webFail(w, r, back, err)
+		return
+	}
 	if !enabled {
-		a.audit(r, "scan.disable", sc.Name(), "")
 		redirectWithSavedMessage(w, r, back, "Vulnerability scanning turned off")
 		return
 	}
-	a.audit(r, "scan.enable", sc.Name(), "")
-	if !a.vuln.start("starting "+sc.Label(), a.vuln.enableJob) {
-		redirectWithError(w, r, back, "another scanning task is running: try again when it has finished")
-		return
-	}
-	redirectWithSavedMessage(w, r, back, sc.Label()+" is being set up")
+	redirectWithSavedMessage(w, r, back, label+" is being set up")
 }
 
 func (a *app) vulnActionHandler(action string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		const back = "/settings/vulnerability-scanning"
-		sc, ok := a.vuln.activeScanner()
-		if !ok {
-			redirectWithError(w, r, back, "turn vulnerability scanning on first")
+		name, event, err := a.runScanTask(action)
+		if err != nil {
+			webFail(w, r, back, err)
 			return
 		}
-		var started bool
-		var msg, auditAction string
-		switch action {
-		case "scan":
-			started, msg, auditAction = a.vuln.start("scanning", a.vuln.job(false)), "Scan started", "scan.run"
-		case "update-db":
-			started, msg, auditAction = a.vuln.start("updating the "+sc.Label()+" database", a.vuln.job(true)), "Database update started", "scan.update_db"
+		a.audit(r, event, name, "")
+		msg := "Scan started"
+		if action == "update-db" {
+			msg = "Database update started"
 		}
-		if !started {
-			redirectWithError(w, r, back, "another scanning task is running: try again when it has finished")
-			return
-		}
-		a.audit(r, auditAction, sc.Name(), "")
 		redirectWithSavedMessage(w, r, back, msg)
 	}
 }
 
 func (a *app) purgeVulnHandler(w http.ResponseWriter, r *http.Request) {
 	const back = "/settings/vulnerability-scanning"
-	if a.vuln.snapshot().Busy {
-		redirectWithError(w, r, back, "a scanning task is running: try again when it has finished")
+	name, err := a.purgeScans()
+	if err != nil {
+		webFail(w, r, back, err)
 		return
 	}
-	prev, _ := a.store.GetVulnSettings()
-	if err := a.store.SetVulnSettingsChoice(false, prev.Scanner); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	if err := a.vuln.purge(); err != nil {
-		redirectWithError(w, r, back, err.Error())
-		return
-	}
-	a.audit(r, "scan.purge", prev.Scanner, "")
+	a.audit(r, "scan.purge", name, "")
 	redirectWithSavedMessage(w, r, back, "Scanner data deleted")
 }
 

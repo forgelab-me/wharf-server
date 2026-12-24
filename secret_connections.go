@@ -8,9 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 	"time"
 
+	"github.com/forgelab-me/wharf-server/internal/actions"
 	"github.com/forgelab-me/wharf-server/internal/secrets"
 	"github.com/forgelab-me/wharf-server/internal/store"
 )
@@ -90,14 +90,6 @@ func (a *app) stackBindingOn(stackID, hostID string) func(scheme string) (*secre
 	}
 }
 
-// dropLocalConnection removes a stack-private connection and its credentials.
-func (a *app) dropLocalConnection(id string) error {
-	if err := a.keys.DeleteSecretCredentials(id); err != nil {
-		return err
-	}
-	return a.store.DeleteSecretConnection(id)
-}
-
 // fieldView is one form input, with the current value already filled in.
 type fieldView struct {
 	secrets.Field
@@ -144,34 +136,17 @@ func fieldViews(c secrets.Connector, config map[string]string, setCredentials []
 
 // configFromForm reads the cfg_* inputs, applying defaults.
 func configFromForm(r *http.Request, c secrets.Connector) map[string]string {
-	config := map[string]string{}
-	for _, f := range c.Fields() {
-		if f.Credential {
-			continue
-		}
-		v := strings.TrimSpace(r.FormValue("cfg_" + f.Name))
-		if v == "" {
-			v = f.Default
-		}
-		if v != "" {
-			config[f.Name] = v
-		}
-	}
-	return config
+	return actions.ConfigValues(c, func(name string) string { return r.FormValue("cfg_" + name) })
 }
 
 // credentialsFromForm reads the cred_* inputs; empty ones are left out.
 func credentialsFromForm(r *http.Request, c secrets.Connector) map[string]string {
-	creds := map[string]string{}
-	for _, f := range c.Fields() {
-		if !f.Credential {
-			continue
-		}
-		if v := strings.TrimSpace(r.FormValue("cred_" + f.Name)); v != "" {
-			creds[f.Name] = v
-		}
-	}
-	return creds
+	return actions.CredentialValues(c, func(name string) string { return r.FormValue("cred_" + name) })
+}
+
+// secretProviders is the secret provider operations over this controller.
+func (a *app) secretProviders() actions.SecretProviders {
+	return actions.SecretProviders{DB: a.store, Keys: a.keys, Connector: a.resolver.Connector}
 }
 
 // connectorSummary is the one-line description shown in lists: the first required config field.
@@ -250,42 +225,12 @@ func (a *app) createSecretProviderHandler(w http.ResponseWriter, r *http.Request
 		http.Error(w, "unknown provider type", http.StatusBadRequest)
 		return
 	}
-	back := "/settings/secret-providers/new?type=" + connector.Scheme()
-
-	name := strings.TrimSpace(r.FormValue("name"))
-	if name == "" || len(name) > 80 {
-		redirectWithError(w, r, back, "give the connection a name (80 characters at most)")
-		return
-	}
-	config := configFromForm(r, connector)
-	if err := connector.ValidateConfig(config); err != nil {
-		redirectWithError(w, r, back, err.Error())
-		return
-	}
-	creds := credentialsFromForm(r, connector)
-	if len(creds) > 0 {
-		if err := connector.ValidateCredentials(creds); err != nil {
-			redirectWithError(w, r, back, err.Error())
-			return
-		}
-	}
-
-	id, err := randomHex(8)
+	conn, err := a.secretProviders().Create(connector.Scheme(), r.FormValue("name"), configFromForm(r, connector), credentialsFromForm(r, connector))
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		webFail(w, r, "/settings/secret-providers/new?type="+connector.Scheme(), err)
 		return
 	}
-	if err := a.keys.SetSecretCredentials(id, creds); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	err = a.store.CreateSecretConnection(store.SecretConnection{ID: id, Name: name, Type: connector.Scheme(), Config: config})
-	if err != nil {
-		_ = a.keys.DeleteSecretCredentials(id)
-		redirectWithError(w, r, back, "could not create the connection (name already taken?)")
-		return
-	}
-	a.audit(r, "secrets.connection_create", name, connector.Scheme())
+	a.audit(r, "secrets.connection_create", conn.Name, conn.Type)
 	redirectWithSavedMessage(w, r, "/settings/secret-providers", "Connection created")
 }
 
@@ -329,43 +274,15 @@ func (a *app) updateSecretProviderHandler(w http.ResponseWriter, r *http.Request
 		return
 	}
 	back := "/settings/secret-providers/" + conn.ID
-
-	name := strings.TrimSpace(r.FormValue("name"))
-	if name == "" || len(name) > 80 {
-		redirectWithError(w, r, back, "give the connection a name (80 characters at most)")
-		return
-	}
-	config := configFromForm(r, connector)
-	if err := connector.ValidateConfig(config); err != nil {
-		redirectWithError(w, r, back, err.Error())
-		return
-	}
-
 	// The credential group is replaced as a whole: leaving every field empty
 	// keeps what is stored, typing any of them replaces the full set.
-	creds := credentialsFromForm(r, connector)
-	switch {
-	case r.FormValue("clear_credentials") != "":
-		if err := a.keys.DeleteSecretCredentials(conn.ID); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-	case len(creds) > 0:
-		if err := connector.ValidateCredentials(creds); err != nil {
-			redirectWithError(w, r, back, err.Error())
-			return
-		}
-		if err := a.keys.SetSecretCredentials(conn.ID, creds); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-	}
-
-	if err := a.store.UpdateSecretConnection(conn.ID, name, config); err != nil {
-		redirectWithError(w, r, back, "could not save (name already taken?)")
+	conn, err := a.secretProviders().Update(conn.ID, r.FormValue("name"), configFromForm(r, connector),
+		credentialsFromForm(r, connector), r.FormValue("clear_credentials") != "")
+	if err != nil {
+		webFail(w, r, back, err)
 		return
 	}
-	a.audit(r, "secrets.connection_update", name, connector.Scheme())
+	a.audit(r, "secrets.connection_update", conn.Name, connector.Scheme())
 	redirectWithSaved(w, r, back)
 }
 
@@ -374,22 +291,8 @@ func (a *app) deleteSecretProviderHandler(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
-	back := "/settings/secret-providers/" + conn.ID
-	shared, own, err := a.store.SecretConnectionUsers(conn.ID)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	if users := append(shared, own...); len(users) > 0 {
-		redirectWithError(w, r, back, "still used by: "+strings.Join(users, ", ")+" — remove it from those stacks first")
-		return
-	}
-	if err := a.keys.DeleteSecretCredentials(conn.ID); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	if err := a.store.DeleteSecretConnection(conn.ID); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	if _, err := a.secretProviders().Delete(conn.ID); err != nil {
+		webFail(w, r, "/settings/secret-providers/"+conn.ID, err)
 		return
 	}
 	a.audit(r, "secrets.connection_delete", conn.Name, conn.Type)
@@ -405,20 +308,38 @@ func (a *app) testSecretProviderHandler(w http.ResponseWriter, r *http.Request) 
 	a.runConnectionCheck(w, r, conn, connector, nil, "/settings/secret-providers")
 }
 
+// checkConnection runs a provider's Check. source says which credentials it
+// used; checked is false when the check could not even be tried.
+func (a *app) checkConnection(ctx context.Context, conn store.SecretConnection, connector secrets.Connector, prefixes []string) (source string, checked bool, err error) {
+	eff, err := a.effectiveFor(conn, prefixes)
+	if err != nil {
+		return "", false, refused(actions.KindConflict, err.Error())
+	}
+	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
+	defer cancel()
+	if err := connector.Check(ctx, eff); err != nil {
+		return "", true, refused(actions.KindConflict, "connection test failed: "+err.Error())
+	}
+	return eff.Source, true, nil
+}
+
+// checkResult is what the audit log says of a connection test.
+func checkResult(err error) string {
+	if err != nil {
+		return "failed"
+	}
+	return "ok"
+}
+
 // runConnectionCheck runs a provider's Check and redirects with the outcome.
 func (a *app) runConnectionCheck(w http.ResponseWriter, r *http.Request, conn store.SecretConnection, connector secrets.Connector, prefixes []string, back string) {
-	eff, err := a.effectiveFor(conn, prefixes)
+	source, checked, err := a.checkConnection(r.Context(), conn, connector, prefixes)
+	if checked {
+		a.audit(r, "secrets.connection_test", conn.Name, checkResult(err))
+	}
 	if err != nil {
 		redirectWithError(w, r, back, err.Error())
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), checkTimeout)
-	defer cancel()
-	if err := connector.Check(ctx, eff); err != nil {
-		a.audit(r, "secrets.connection_test", conn.Name, "failed")
-		redirectWithError(w, r, back, "connection test failed: "+err.Error())
-		return
-	}
-	a.audit(r, "secrets.connection_test", conn.Name, "ok")
-	redirectWithSavedMessage(w, r, back, "Connection OK — "+eff.Source)
+	redirectWithSavedMessage(w, r, back, "Connection OK — "+source)
 }

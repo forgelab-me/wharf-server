@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/forgelab-me/wharf-server/internal/actions"
 	"github.com/forgelab-me/wharf-server/internal/store"
 	"github.com/forgelab-me/wharf-server/internal/threatintel"
 )
@@ -197,23 +198,21 @@ func (a *app) kevIDs(sc *store.ImageScan) map[string]bool {
 
 // ---- settings page ---------------------------------------------------------
 
-func (a *app) saveThreatIntelHandler(w http.ResponseWriter, r *http.Request) {
-	const back = "/settings/vulnerability-scanning"
-	enabled := r.FormValue("threat_intel") != ""
+// threatIntelSources names the datasets in the audit log.
+const threatIntelSources = "CISA KEV, FIRST EPSS"
+
+// setThreatIntel turns the exploitation data on or off. event is what the
+// audit log says, empty when nothing changed. Turned on, it is downloaded in
+// the background.
+func (a *app) setThreatIntel(enabled bool) (event string, err error) {
 	prev, _ := a.store.GetThreatIntelSettings()
 	if err := a.store.SetThreatIntelEnabled(enabled); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+		return "", err
 	}
-	if !enabled {
-		if prev.Enabled {
-			a.audit(r, "scan.threat_intel_disable", "CISA KEV, FIRST EPSS", "")
-		}
-		redirectWithSavedMessage(w, r, back, "Exploitation data turned off")
-		return
-	}
-	if !prev.Enabled {
-		a.audit(r, "scan.threat_intel_enable", "CISA KEV, FIRST EPSS", "")
+	switch {
+	case !enabled && prev.Enabled:
+		return "scan.threat_intel_disable", nil
+	case enabled && !prev.Enabled:
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 			defer cancel()
@@ -221,24 +220,51 @@ func (a *app) saveThreatIntelHandler(w http.ResponseWriter, r *http.Request) {
 				log.Println("threat intelligence:", err)
 			}
 		}()
-		redirectWithSavedMessage(w, r, back, "Exploitation data is being downloaded")
+		return "scan.threat_intel_enable", nil
+	}
+	return "", nil
+}
+
+// refreshThreatIntelNow downloads the data again and waits for it.
+func (a *app) refreshThreatIntelNow(ctx context.Context) error {
+	if st, _ := a.store.GetThreatIntelSettings(); !st.Enabled {
+		return refused(actions.KindConflict, "turn exploitation data on first")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	if err := a.refreshThreatIntel(ctx); err != nil {
+		return refused(actions.KindConflict, err.Error())
+	}
+	return nil
+}
+
+func (a *app) saveThreatIntelHandler(w http.ResponseWriter, r *http.Request) {
+	const back = "/settings/vulnerability-scanning"
+	enabled := r.FormValue("threat_intel") != ""
+	event, err := a.setThreatIntel(enabled)
+	if err != nil {
+		webFail(w, r, back, err)
 		return
 	}
-	redirectWithSaved(w, r, back)
+	if event != "" {
+		a.audit(r, event, threatIntelSources, "")
+	}
+	switch {
+	case !enabled:
+		redirectWithSavedMessage(w, r, back, "Exploitation data turned off")
+	case event != "":
+		redirectWithSavedMessage(w, r, back, "Exploitation data is being downloaded")
+	default:
+		redirectWithSaved(w, r, back)
+	}
 }
 
 func (a *app) refreshThreatIntelHandler(w http.ResponseWriter, r *http.Request) {
 	const back = "/settings/vulnerability-scanning"
-	if st, _ := a.store.GetThreatIntelSettings(); !st.Enabled {
-		redirectWithError(w, r, back, "turn exploitation data on first")
+	if err := a.refreshThreatIntelNow(r.Context()); err != nil {
+		webFail(w, r, back, err)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
-	defer cancel()
-	if err := a.refreshThreatIntel(ctx); err != nil {
-		redirectWithError(w, r, back, err.Error())
-		return
-	}
-	a.audit(r, "scan.threat_intel_refresh", "CISA KEV, FIRST EPSS", "")
+	a.audit(r, "scan.threat_intel_refresh", threatIntelSources, "")
 	redirectWithSavedMessage(w, r, back, "Exploitation data refreshed")
 }
