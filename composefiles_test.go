@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/forgelab-me/wharf-server/internal/actions"
 	"github.com/forgelab-me/wharf-server/internal/identity"
 	"github.com/forgelab-me/wharf-server/internal/store"
 )
@@ -27,17 +28,17 @@ func TestSplitAndNormalizeComposePaths(t *testing.T) {
 		{" , ,", nil, ""},
 	}
 	for _, c := range cases {
-		if got := splitComposePaths(c.in); !reflect.DeepEqual(got, c.want) {
-			t.Errorf("splitComposePaths(%q) = %v, want %v", c.in, got, c.want)
+		if got := actions.SplitComposePaths(c.in); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("actions.SplitComposePaths(%q) = %v, want %v", c.in, got, c.want)
 		}
-		if got := normalizeComposePaths(c.in); got != c.norm {
-			t.Errorf("normalizeComposePaths(%q) = %q, want %q", c.in, got, c.norm)
+		if got := actions.NormalizeComposePaths(c.in); got != c.norm {
+			t.Errorf("actions.NormalizeComposePaths(%q) = %q, want %q", c.in, got, c.norm)
 		}
 	}
 }
 
 func TestValidateComposePaths(t *testing.T) {
-	many := make([]string, maxComposeFiles+1)
+	many := make([]string, actions.MaxComposeFiles+1)
 	for i := range many {
 		many[i] = "f" + string(rune('a'+i)) + ".yaml"
 	}
@@ -57,7 +58,7 @@ func TestValidateComposePaths(t *testing.T) {
 		{strings.Join(many, ","), "at most"},
 	}
 	for _, c := range cases {
-		err := validateComposePaths(c.in)
+		err := actions.ValidateComposePaths(c.in)
 		switch {
 		case c.wantErr == "" && err != nil:
 			t.Errorf("%q refused: %v", c.in, err)
