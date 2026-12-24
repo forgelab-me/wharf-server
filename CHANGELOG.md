@@ -4,6 +4,8 @@ All notable changes to `wharf-server` are documented here. Format loosely follow
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-24
+
 ### Added
 - **A script can prepare a host and its accesses.** Through the API: mint an agent's enrollment token, approve or reject a pending host, set its name and address, create and change the shared Git connections, and add or remove registry credentials, with the rights the web pages give: an operator may approve and name hosts and read the connections, the rest is for administrators. A private key or a password goes in and is never read back. New scopes `hosts:write`, `git:read`, `git:write`, `registries:read` and `registries:write`; as for stacks, no scope that changes something is given by a sign-in of the app, only to a personal access token or an API client made on the web. The list of tokens now says *Can configure* for one that holds such a scope. No database migration.
 - **A script can clean up a host.** Through the API: list images, volumes and networks with the containers that use them, remove those left over, and remove a stopped container Wharf did not deploy. The rights are the web's: an operator removes containers, the rest is for administrators, and Docker refuses what is still in use. New scopes `containers:write`, `images:read`, `images:write`, `volumes:read`, `volumes:write`, `networks:read` and `networks:write`; a sign-in of the app is given none of those that remove.
