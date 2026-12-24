@@ -291,26 +291,25 @@ func (d Destinations) Update(id string, f DestinationFields) error {
 	if err := f.Validate(false); err != nil {
 		return err
 	}
-	key, value := f.secret()
-	if value != "" {
-		creds, err := d.Keys.SecretCredentials(BackupCredPrefix + id)
-		if err != nil {
-			return err
-		}
-		if creds == nil {
-			creds = map[string]string{}
-		}
-		creds[key] = value
-		if err := d.Keys.SetSecretCredentials(BackupCredPrefix+id, creds); err != nil {
-			return err
-		}
-	}
+	// The name first: a refused change leaves the stored secret as it was.
 	if err := d.DB.UpdateBackupDestination(id, f.label(), f.Config()); err != nil {
 		return &Error{Kind: KindConflict, Message: "could not save (name already taken?)", cause: err}
 	}
 	// the repositories may now be elsewhere: what was known of them no longer holds
 	_ = d.DB.ClearBackupRepoStates(id)
-	return nil
+	key, value := f.secret()
+	if value == "" {
+		return nil
+	}
+	creds, err := d.Keys.SecretCredentials(BackupCredPrefix + id)
+	if err != nil {
+		return err
+	}
+	if creds == nil {
+		creds = map[string]string{}
+	}
+	creds[key] = value
+	return d.Keys.SetSecretCredentials(BackupCredPrefix+id, creds)
 }
 
 // Delete forgets a destination that no job writes to. What is stored there

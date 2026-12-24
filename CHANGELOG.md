@@ -16,6 +16,7 @@ All notable changes to `wharf-server` are documented here. Format loosely follow
 ### Fixed
 - **A refused Git connection no longer keeps its name.** A missing password or a key that could not be read left an empty connection behind, and the same name was then refused as taken. Nothing is stored now; an empty one left by an earlier version can be deleted from its page.
 - **The audit log keeps what a partly refused removal did remove.** When one of several selected images, volumes or networks could not be removed, none of the others was recorded.
+- **A refused destination change no longer keeps its new password.** A name already taken was reported after the password or secret key had been replaced.
 
 ## [0.37.0] - 2026-12-24
 
