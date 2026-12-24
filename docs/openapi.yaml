@@ -1270,7 +1270,8 @@ paths:
       tags: [backups]
       summary: Change a destination
       description: |
-        Send every field. A blank `password` or `secret_key` keeps the stored one; the type cannot change.
+        Send every field. A blank `password` or `secret_key` keeps the stored one, **unless `server` or `endpoint`
+        changes**: a stored secret is never presented to another server. The type cannot change.
       parameters:
         - {$ref: "#/components/parameters/DestinationId"}
       requestBody:

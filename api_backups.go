@@ -147,6 +147,19 @@ func toAPIBackupDestination(d store.BackupDestination) apiBackupDestination {
 
 // apiDestinationBody reads a destination of the given type, or of the body's
 // own when none is given.
+// movedWithoutSecret reports a change of server that keeps the stored password
+// or secret key. The web allows it, the API does not: a token must not be able
+// to have a stored password presented to another server.
+func movedWithoutSecret(d store.BackupDestination, fields actions.DestinationFields) bool {
+	switch f := fields.(type) {
+	case s3Fields:
+		return f.SecretKey == "" && f.Endpoint != d.Config["endpoint"]
+	case smbFields:
+		return f.Password == "" && f.Server != d.Config["server"]
+	}
+	return false
+}
+
 func apiDestinationBody(w http.ResponseWriter, r *http.Request, destType string) (actions.DestinationFields, string, bool) {
 	var body map[string]string
 	if !apiDecode(w, r, &body) {
@@ -225,6 +238,10 @@ func (a *app) apiUpdateBackupDestinationHandler(w http.ResponseWriter, r *http.R
 	}
 	fields, detail, ok := apiDestinationBody(w, r, d.Type)
 	if !ok {
+		return
+	}
+	if movedWithoutSecret(d, fields) {
+		apiFail(w, http.StatusBadRequest, "invalid_request", "give the password or secret key again when the server changes")
 		return
 	}
 	if err := a.destinations().Update(d.ID, fields); err != nil {

@@ -264,7 +264,7 @@ For administrators, by the rules of the web pages. A password or secret key goes
 |---|---|---|
 | `GET /api/v1/backup-destinations` | `backups:read` | `{destinations: […]}` |
 | `POST /api/v1/backup-destinations` | `backups:write` | `type` `smb` or `s3`, then its fields |
-| `PUT` / `DELETE /api/v1/backup-destinations/{id}` | `backups:write` | a blank password or secret key keeps the stored one |
+| `PUT` / `DELETE /api/v1/backup-destinations/{id}` | `backups:write` | a blank password or secret key keeps the stored one, unless the server or endpoint changes |
 | `POST /api/v1/backup-destinations/{id}/test` | `backups:write` | `{host_id}` → `{message}` |
 | `GET /api/v1/backup-jobs` | `backups:read` | `{jobs: […]}`, with `covers` and `repository` |
 | `POST /api/v1/backup-jobs`, `PUT` / `DELETE …/{id}` | `backups:write` | |

@@ -168,6 +168,27 @@ func TestAPIBackupRefusals(t *testing.T) {
 	if creds, _ := f.a.keys.SecretCredentials(backupCredID(dest.ID)); creds[credSMBPassword] != "first-pw" {
 		t.Errorf("password = %q", creds[credSMBPassword])
 	}
+	// the stored password does not follow to another server
+	moved := share("renamed", "")
+	moved["server"] = "elsewhere.example.lan"
+	if st, code := errCode(t, f, "PUT", path, token, moved); st != 400 || code != "invalid_request" {
+		t.Errorf("another server without the password = %d %s", st, code)
+	}
+	if got, _ := f.a.store.GetBackupDestination(dest.ID); got.Config["server"] != "nas.example.lan" {
+		t.Errorf("server = %q", got.Config["server"])
+	}
+	moved["password"] = "first-pw"
+	if st, _ := errCode(t, f, "PUT", path, token, moved); st != 200 {
+		t.Errorf("another server with the password = %d", st)
+	}
+	bucket := map[string]string{"type": "s3", "name": "bucket", "endpoint": "https://s3.example.lan", "bucket": "wharf", "access_key": "AKIA", "secret_key": "s3-secret"}
+	var s3 apiBackupDestination
+	f.do(t, "POST", "/api/v1/backup-destinations", token, bucket, &s3)
+	delete(bucket, "secret_key")
+	bucket["endpoint"] = "https://elsewhere.example.lan"
+	if st, _ := errCode(t, f, "PUT", "/api/v1/backup-destinations/"+s3.ID, token, bucket); st != 400 {
+		t.Errorf("another endpoint without the secret key = %d", st)
+	}
 	wrong := share("renamed", "x")
 	wrong["type"] = "s3"
 	for name, call := range map[string]struct {
