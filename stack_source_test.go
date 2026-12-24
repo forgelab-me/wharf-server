@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/forgelab-me/wharf-server/internal/actions"
 	"github.com/forgelab-me/wharf-server/internal/secrets"
 	"github.com/forgelab-me/wharf-server/internal/store"
 )
@@ -228,7 +229,7 @@ func TestValidateGitSource(t *testing.T) {
 		{"fix_login", "stacks/traefik/docker-compose.traefik.yml"},
 		{"a", "a"},
 	} {
-		if err := validateGitSource(ok[0], ok[1]); err != nil {
+		if err := actions.ValidateGitSource(ok[0], ok[1]); err != nil {
 			t.Errorf("%q %q should be accepted: %v", ok[0], ok[1], err)
 		}
 	}
@@ -237,7 +238,7 @@ func TestValidateGitSource(t *testing.T) {
 		"", "@", "-x", "--upload-pack=x", "/main", "main/", "feat//x", "main.", "a..b", "a@{b", "a b", "a\tb", "a\nb", "a\x7fb",
 		"a~b", "a^b", "a:b", "a?b", "a*b", "a[b", `a\b`, ".hidden", "feat/.hidden", "x.lock", "feat/x.lock/y", strings.Repeat("a", 256),
 	} {
-		if err := validateGitSource(branch, "compose.yml"); err == nil {
+		if err := actions.ValidateGitSource(branch, "compose.yml"); err == nil {
 			t.Errorf("branch %q should be refused", branch)
 		}
 	}
@@ -246,7 +247,7 @@ func TestValidateGitSource(t *testing.T) {
 		"", ".", "..", "../compose.yml", "a/../../compose.yml", "a/..", "/compose.yml", "-", "-f", "dir/", "a//b.yml",
 		`dir\compose.yml`, "a\x00b", "a\nb", strings.Repeat("a", 1025),
 	} {
-		if err := validateGitSource("main", path); err == nil {
+		if err := actions.ValidateGitSource("main", path); err == nil {
 			t.Errorf("path %q should be refused", path)
 		}
 	}
@@ -368,7 +369,7 @@ func TestLocalStackPageHasNoSourceForm(t *testing.T) {
 func createStack(a *app, name, source, branch, path string) *httptest.ResponseRecorder {
 	return postPath(a.createStackHandler, "/stacks", url.Values{
 		"name": {name}, "source": {source}, "repo": {"git@example.invalid:org/x.git"}, "branch": {branch}, "compose_path": {path},
-		"host": {"h1"}, "trigger": {"manual"}, "compose_content": {"services: {}"},
+		"trigger": {"manual"}, "compose_content": {"services: {}"},
 	}, nil)
 }
 

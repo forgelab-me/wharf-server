@@ -16,9 +16,11 @@ All notable changes to `wharf-server` are documented here. Format loosely follow
 ### Changed
 - The step from an identity provider's code to a Wharf account (groups, roles, allowlist, first-login provisioning) moved out of `oidcCallbackHandler` into `oidcAuthenticate`, shared by the web sign-in and the app's, so the two cannot drift. The web sign-in behaves as before (tested against a stand-in provider).
 - What restarting, stopping and removing a container do is written once, in `internal/actions`, for both the web buttons and the API. The package knows nothing of HTTP (checked by a test). Nothing changes in use.
+- The stack operations moved there too. From the web, a stack can now only be created on an approved host, the only ones the form offers, and a Git stack needs a repository address.
 - New table `devices`, created at start-up; nothing to migrate and nothing to undo when going back to 0.36.1.
 
 ### Fixed
+- **Creating a stack under a name already taken says so**, instead of answering with a server error and the database's message.
 - **An upgrade no longer shows new pages with the old stylesheet.** The stylesheet was always asked for at the same address, so a browser or a proxy (Cloudflare keeps a `.css` for four hours) could still hold the previous release's file: after 0.36.0 that showed as a *Skip to content* link at the top of every page. The address now carries a fingerprint of the file (`/static/style.css?v=…`), so it changes whenever the file does.
 
 ### Security

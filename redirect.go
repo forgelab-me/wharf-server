@@ -92,3 +92,19 @@ func webFail(w http.ResponseWriter, r *http.Request, back string, err error) {
 		redirectWithError(w, r, back, err.Error())
 	}
 }
+
+// webError is webFail for the forms that answer a refusal with a plain page
+// and a status, not a banner.
+func webError(w http.ResponseWriter, r *http.Request, err error) {
+	switch actions.KindOf(err) {
+	case actions.KindNotFound:
+		http.NotFound(w, r)
+	case actions.KindConflict:
+		http.Error(w, err.Error(), http.StatusConflict)
+	case actions.KindInternal:
+		log.Println("ui:", err)
+		http.Error(w, "something went wrong", http.StatusInternalServerError)
+	default:
+		http.Error(w, err.Error(), http.StatusBadRequest)
+	}
+}

@@ -4,7 +4,6 @@
 package main
 
 import (
-	"fmt"
 	"sort"
 	"strings"
 
@@ -25,50 +24,6 @@ func agentTooOldForComposeFilesMessage(agentVersion string) string {
 	}
 	return "this stack has several compose files, which need agent " + minAgentForComposeFiles +
 		" or later (this host runs " + agentVersion + "): update the agent, then deploy again"
-}
-
-// maxComposeFiles bounds how many files one stack can name.
-const maxComposeFiles = 10
-
-// splitComposePaths reads the compose file path field: one path, or several
-// separated by commas, in the order docker compose receives them.
-func splitComposePaths(s string) []string {
-	var out []string
-	for _, p := range strings.Split(s, ",") {
-		if p = strings.TrimSpace(p); p != "" {
-			out = append(out, p)
-		}
-	}
-	return out
-}
-
-// normalizeComposePaths is how the field is stored: no spaces, no empty entry.
-// One path comes back as it was, so a stack that already had one is unchanged.
-func normalizeComposePaths(s string) string {
-	return strings.Join(splitComposePaths(s), ",")
-}
-
-// validateComposePaths checks the whole field: at least one path, at most
-// maxComposeFiles, no repeats, each one a valid path inside the repository.
-func validateComposePaths(s string) error {
-	paths := splitComposePaths(s)
-	if len(paths) == 0 {
-		return fmt.Errorf("compose file path can't be empty")
-	}
-	if len(paths) > maxComposeFiles {
-		return fmt.Errorf("a stack can have at most %d compose files", maxComposeFiles)
-	}
-	seen := map[string]bool{}
-	for _, p := range paths {
-		if seen[p] {
-			return fmt.Errorf("compose file %q is listed twice", p)
-		}
-		seen[p] = true
-		if err := validateComposePath(p); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // labelIgnore is the service label that leaves a service out of its stack's state.

@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/robfig/cron/v3"
+
 	"github.com/forgelab-me/wharf-server/internal/keys"
 	"github.com/forgelab-me/wharf-server/internal/store"
 )
@@ -74,7 +76,8 @@ func newAPIFixture(t *testing.T) *apiFixture {
 	}
 
 	a := &app{store: st, keys: kc, tunnels: newTunnelRegistry()}
-	a.vuln = newVulnEngine(a, t.TempDir()) // as main() does; the stacks list reads scan results
+	a.cron, a.polls = cron.New(cron.WithParser(cronParser)), newPollRegistry() // never started: entries only
+	a.vuln = newVulnEngine(a, t.TempDir())                                     // as main() does; the stacks list reads scan results
 	srv := httptest.NewServer(a.apiMux(false))
 	t.Cleanup(srv.Close)
 	// One limiter for the process (as in production): start each test clean.

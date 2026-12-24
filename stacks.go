@@ -21,8 +21,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 
+	"github.com/forgelab-me/wharf-server/internal/actions"
 	"github.com/forgelab-me/wharf-server/internal/store"
 )
 
@@ -96,23 +96,9 @@ func (a *app) editStackFormHandler(w http.ResponseWriter, r *http.Request) {
 // identical, so "how many times has this been edited" stays honest.
 func (a *app) updateStackHandler(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	st, err := a.store.GetStack(id)
+	st, err := a.stacks().SetCompose(id, r.FormValue("compose_content"))
 	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	if st.SourceType != "local" {
-		http.Error(w, "only local stacks can be edited here", http.StatusBadRequest)
-		return
-	}
-	newContent := r.FormValue("compose_content")
-
-	if err := a.store.RecordStackRevision(id, st.ComposeContent); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	if err := a.store.UpdateStackCompose(id, newContent); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		webError(w, r, err)
 		return
 	}
 	a.audit(r, "stack.compose_update", st.Name, "")
@@ -130,44 +116,23 @@ func (a *app) updateStackHandler(w http.ResponseWriter, r *http.Request) {
 // empty textarea is rejected instead of silently doing that.
 func (a *app) updateStackSecretHandler(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	st, err := a.store.GetStack(id)
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	if st.SourceType != "local" {
-		http.Error(w, "only local stacks can have secrets managed here", http.StatusBadRequest)
-		return
-	}
-
+	action := "stack.secrets_update"
+	var st store.Stack
+	var err error
 	if r.FormValue("action") == "clear" {
-		if err := a.store.UpdateStackSecret(id, nil); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		a.audit(r, "stack.secrets_clear", st.Name, "")
-		redirectWithSaved(w, r, "/stacks/"+id)
-		return
+		action = "stack.secrets_clear"
+		st, err = a.stacks().ClearSecrets(id)
+	} else {
+		st, err = a.stacks().SetSecrets(id, r.FormValue("secrets"))
 	}
-
-	secrets := r.FormValue("secrets")
-	if strings.TrimSpace(secrets) == "" {
-		http.Error(w, "no secrets entered — use \"Remove all secrets\" if that's what you meant", http.StatusBadRequest)
-		return
-	}
-	ciphertext, err := a.keys.Encrypt(id, []byte(secrets))
 	if err != nil {
-		http.Error(w, "could not encrypt secrets: "+err.Error(), http.StatusInternalServerError)
-		return
-	}
-	if err := a.store.UpdateStackSecret(id, ciphertext); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		webError(w, r, err)
 		return
 	}
 	// Never the values themselves -- only that a save happened, same
 	// boundary the rest of this app already holds (cf. ARCHITECTURE.md,
 	// "aucun endpoint ne renvoie jamais la valeur d'un secret").
-	a.audit(r, "stack.secrets_update", st.Name, "")
+	a.audit(r, action, st.Name, "")
 	redirectWithSaved(w, r, "/stacks/"+id)
 }
 
@@ -183,157 +148,44 @@ func (a *app) restoreStackRevisionHandler(w http.ResponseWriter, r *http.Request
 		http.Error(w, "invalid revision id", http.StatusBadRequest)
 		return
 	}
-	st, err := a.store.GetStack(id)
+	st, err := a.stacks().Restore(id, revID)
 	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	if st.SourceType != "local" {
-		http.Error(w, "only local stacks have revision history", http.StatusBadRequest)
-		return
-	}
-	rev, err := a.store.GetStackRevision(id, revID)
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-
-	if err := a.store.RecordStackRevision(id, st.ComposeContent); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	if err := a.store.UpdateStackCompose(id, rev.ComposeContent); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		webError(w, r, err)
 		return
 	}
 	a.audit(r, "stack.revision_restore", st.Name, fmt.Sprintf("revision %d", revID))
 	redirectWithSavedMessage(w, r, "/stacks/"+id, "Revision restored")
 }
 
+// createStackHandler serves POST /stacks. A form is forgiving where the API is
+// not: a source or a trigger it does not know is taken as the default.
 func (a *app) createStackHandler(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "invalid form: "+err.Error(), http.StatusBadRequest)
 		return
 	}
-	name := strings.TrimSpace(r.FormValue("name"))
-	id := slugify(name)
-	if id == "" {
-		http.Error(w, "missing or invalid stack name", http.StatusBadRequest)
-		return
+	source := r.FormValue("source")
+	if source != "local" {
+		source = "git"
 	}
-
-	sourceType := r.FormValue("source")
-	if sourceType != "local" {
-		sourceType = "git" // default/fallback
-	}
-
 	trigger := r.FormValue("trigger")
-	if trigger != "webhook" && trigger != "polling" {
+	// A local stack has no repository to watch, whatever a hidden field says.
+	if (trigger != "webhook" && trigger != "polling") || source == "local" {
 		trigger = "manual"
 	}
-
-	var pollSchedule string
-	if trigger == "polling" {
-		pollSchedule = strings.TrimSpace(r.FormValue("poll_schedule"))
-		if _, err := cronParser.Parse(pollSchedule); err != nil {
-			http.Error(w, "invalid cron schedule: "+err.Error(), http.StatusBadRequest)
-			return
-		}
-	}
-
-	branch, composePath := r.FormValue("branch"), r.FormValue("compose_path")
-	if sourceType == "git" {
-		// The same rule as editing the source of an existing stack
-		// (setStackSourceHandler): both values end up as arguments of git and
-		// docker compose commands. A local stack has neither, whatever its
-		// hidden fields carry.
-		branch, composePath = strings.TrimSpace(branch), normalizeComposePaths(composePath)
-		if err := validateGitSource(branch, composePath); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-	}
-
-	// git would read an address starting with "-" as an option, and some
-	// options name a program to run.
-	if repo := r.FormValue("repo"); strings.HasPrefix(repo, "-") || strings.IndexFunc(repo, unicode.IsControl) >= 0 {
-		http.Error(w, `invalid repository address: it can't start with "-" or hold control characters`, http.StatusBadRequest)
-		return
-	}
-
-	st := store.Stack{
-		ID:           id,
-		Name:         name,
-		SourceType:   sourceType,
-		Host:         r.FormValue("host"),
-		Trigger:      trigger,
-		ComposePath:  composePath,
-		Repo:         r.FormValue("repo"),
-		Branch:       branch,
-		PollSchedule: pollSchedule,
-	}
-
-	if sourceType == "git" {
-		secret, err := randomHex(32)
-		if err != nil {
-			http.Error(w, "could not generate webhook secret: "+err.Error(), http.StatusInternalServerError)
-			return
-		}
-		st.WebhookSecret = secret
-	}
-
-	if sourceType == "local" {
-		st.ComposeContent = r.FormValue("compose_content")
-	}
-
-	pub, err := a.keys.GenerateKeypair(id)
+	st, err := a.stacks().Create(actions.NewStack{
+		Name: r.FormValue("name"), Host: r.FormValue("host"), Source: source, Trigger: trigger,
+		PollSchedule: r.FormValue("poll_schedule"),
+		Repo:         r.FormValue("repo"), Branch: r.FormValue("branch"), ComposePath: r.FormValue("compose_path"),
+		GitConnectionID: r.FormValue("git_connection_id"),
+		ComposeContent:  r.FormValue("compose_content"), Secrets: r.FormValue("secrets"),
+	})
 	if err != nil {
-		http.Error(w, "could not generate key: "+err.Error(), http.StatusInternalServerError)
+		webError(w, r, err)
 		return
 	}
-	st.PublicKey = pub
-
-	if sourceType == "local" {
-		if secrets := r.FormValue("secrets"); secrets != "" {
-			ciphertext, err := a.keys.Encrypt(id, []byte(secrets))
-			if err != nil {
-				http.Error(w, "could not encrypt secrets: "+err.Error(), http.StatusInternalServerError)
-				return
-			}
-			st.EncryptedSecret = ciphertext
-			// Le clair (variable `secrets`) n'est jamais écrit nulle part
-			// à partir d'ici — seul `ciphertext` rejoint le store.
-		}
-	} else if connID := r.FormValue("git_connection_id"); connID != "" {
-		if _, err := a.store.GetGitConnection(connID); err != nil {
-			http.Error(w, "unknown git connection: "+err.Error(), http.StatusBadRequest)
-			return
-		}
-		st.GitConnectionID = connID
-	} else {
-		sshPub, err := a.keys.GenerateSSHKeypair(id)
-		if err != nil {
-			http.Error(w, "could not generate deploy key: "+err.Error(), http.StatusInternalServerError)
-			return
-		}
-		st.SSHPublicKey = sshPub
-	}
-
-	if err := a.store.CreateStack(st); err != nil {
-		http.Error(w, "could not create stack (name already taken?): "+err.Error(), http.StatusConflict)
-		return
-	}
-
-	if trigger == "polling" {
-		// Live immediately, no controller restart needed — AddFunc is
-		// safe to call on an already-running scheduler.
-		if err := registerPolling(a, st); err != nil {
-			log.Println("register polling for new stack", st.ID, "failed:", err)
-		}
-	}
-
-	a.audit(r, "stack.create", name, sourceType+" stack, trigger "+trigger)
-	http.Redirect(w, r, "/stacks/"+id, http.StatusSeeOther)
+	a.audit(r, "stack.create", st.Name, st.SourceType+" stack, trigger "+st.Trigger)
+	http.Redirect(w, r, "/stacks/"+st.ID, http.StatusSeeOther)
 }
 
 func (a *app) stackViewHandler(w http.ResponseWriter, r *http.Request) {
@@ -452,30 +304,12 @@ func (a *app) deploymentStatusHandler(w http.ResponseWriter, r *http.Request) {
 // same as a brand new polling stack.
 func (a *app) setPollScheduleHandler(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	st, err := a.store.GetStack(id)
+	st, err := a.stacks().SetPollSchedule(id, r.FormValue("poll_schedule"))
 	if err != nil {
-		http.NotFound(w, r)
+		webError(w, r, err)
 		return
 	}
-	if st.Trigger != "polling" {
-		http.Error(w, "this stack is not in polling mode", http.StatusBadRequest)
-		return
-	}
-	schedule := strings.TrimSpace(r.FormValue("poll_schedule"))
-	if _, err := cronParser.Parse(schedule); err != nil {
-		http.Error(w, "invalid cron schedule: "+err.Error(), http.StatusBadRequest)
-		return
-	}
-	if err := a.store.SetPollSchedule(id, schedule); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	st.PollSchedule = schedule
-	if err := registerPolling(a, st); err != nil {
-		http.Error(w, "schedule saved but could not be applied: "+err.Error(), http.StatusInternalServerError)
-		return
-	}
-	a.audit(r, "stack.poll_schedule_change", st.Name, schedule)
+	a.audit(r, "stack.poll_schedule_change", st.Name, st.PollSchedule)
 	redirectWithSaved(w, r, "/stacks/"+id)
 }
 
@@ -488,59 +322,12 @@ func (a *app) setPollScheduleHandler(w http.ResponseWriter, r *http.Request) {
 // generation, git-only for the same reason).
 func (a *app) setStackTriggerHandler(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	st, err := a.store.GetStack(id)
+	st, err := a.stacks().SetTrigger(id, r.FormValue("trigger"), "")
 	if err != nil {
-		http.NotFound(w, r)
+		webFail(w, r, "/stacks/"+id, err)
 		return
 	}
-	if st.SourceType != "git" {
-		redirectWithError(w, r, "/stacks/"+id, "only Git stacks can use a webhook or polling trigger")
-		return
-	}
-	trigger := r.FormValue("trigger")
-	if trigger != "manual" && trigger != "webhook" && trigger != "polling" {
-		redirectWithError(w, r, "/stacks/"+id, "invalid trigger")
-		return
-	}
-
-	// Preserve whatever this stack already had -- toggling back to a mode
-	// it was in before (e.g. webhook -> manual -> webhook) shouldn't force
-	// re-pasting a new secret into the Git host, or re-picking a schedule
-	// that was already fine. Only generate/default when there's nothing
-	// to preserve.
-	pollSchedule := st.PollSchedule
-	webhookSecret := st.WebhookSecret
-	switch trigger {
-	case "polling":
-		if pollSchedule == "" {
-			pollSchedule = "*/15 * * * *" // same cadence as the image-poller; edit right after via the schedule form below
-		}
-	case "webhook":
-		if webhookSecret == "" {
-			secret, err := randomHex(32)
-			if err != nil {
-				http.Error(w, "could not generate webhook secret: "+err.Error(), http.StatusInternalServerError)
-				return
-			}
-			webhookSecret = secret
-		}
-	}
-
-	if err := a.store.UpdateStackTrigger(id, trigger, pollSchedule, webhookSecret); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	if trigger == "polling" {
-		st.Trigger, st.PollSchedule = trigger, pollSchedule
-		if err := registerPolling(a, st); err != nil {
-			http.Error(w, "trigger saved but could not be scheduled: "+err.Error(), http.StatusInternalServerError)
-			return
-		}
-	} else {
-		unregisterPolling(a, id)
-	}
-	a.audit(r, "stack.trigger_change", st.Name, trigger)
+	a.audit(r, "stack.trigger_change", st.Name, st.Trigger)
 	redirectWithSaved(w, r, "/stacks/"+id)
 }
 
@@ -548,12 +335,8 @@ func (a *app) setStackTriggerHandler(w http.ResponseWriter, r *http.Request) {
 func (a *app) renameStackHandler(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	name := strings.TrimSpace(r.FormValue("name"))
-	if name == "" {
-		redirectWithError(w, r, "/stacks/"+id, "name can't be empty")
-		return
-	}
-	if err := a.store.RenameStack(id, name); err != nil {
-		redirectWithError(w, r, "/stacks/"+id, err.Error())
+	if err := a.stacks().Rename(id, name); err != nil {
+		webFail(w, r, "/stacks/"+id, err)
 		return
 	}
 	a.audit(r, "stack.rename", id, name)
@@ -579,37 +362,25 @@ func (a *app) renameStackHandler(w http.ResponseWriter, r *http.Request) {
 // next check, cf. pollShouldDeploy).
 func (a *app) setStackSourceHandler(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	st, err := a.store.GetStack(id)
+	before, after, changed, err := a.stacks().SetSource(id, r.FormValue("branch"), r.FormValue("compose_path"))
 	if err != nil {
-		http.NotFound(w, r)
+		webFail(w, r, "/stacks/"+id, err)
 		return
 	}
-	if st.SourceType != "git" {
-		redirectWithError(w, r, "/stacks/"+id, "only a Git stack has a branch and a compose file path to change — a local stack's compose file is edited on its page")
-		return
-	}
-
-	branch := strings.TrimSpace(r.FormValue("branch"))
-	composePath := normalizeComposePaths(r.FormValue("compose_path"))
-	if err := validateGitSource(branch, composePath); err != nil {
-		redirectWithError(w, r, "/stacks/"+id, err.Error())
-		return
-	}
-	if branch == st.Branch && composePath == st.ComposePath {
-		// Not a change: leave the polling state and the "source changed" flag
-		// alone, and keep a save that did nothing out of the audit log.
+	if !changed {
+		// Not a change: keep a save that did nothing out of the audit log.
 		redirectWithSavedMessage(w, r, "/stacks/"+id, "Source unchanged")
 		return
 	}
-
-	if err := a.store.UpdateStackSource(id, branch, composePath); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	// Branch and path only -- never the repository URL, which can carry a token.
-	a.audit(r, "stack.source_update", st.Name,
-		sourceFieldChange("branch", st.Branch, branch)+", "+sourceFieldChange("path", st.ComposePath, composePath))
+	a.auditSource(r, before, after, "")
 	redirectWithSavedMessage(w, r, "/stacks/"+id, "Source saved — deploy to apply it")
+}
+
+// auditSource records an edited source: branch and path only, never the
+// repository URL, which can carry a token.
+func (a *app) auditSource(r *http.Request, before, after store.Stack, suffix string) {
+	a.audit(r, "stack.source_update", after.Name,
+		sourceFieldChange("branch", before.Branch, after.Branch)+", "+sourceFieldChange("path", before.ComposePath, after.ComposePath)+suffix)
 }
 
 // sourceFieldChange describes one field of an edited source for the audit log:
@@ -619,93 +390,6 @@ func sourceFieldChange(field, before, after string) string {
 		return field + " " + before + " (unchanged)"
 	}
 	return field + " " + before + " → " + after
-}
-
-// validateGitSource checks the two parts of a Git stack's source that live
-// inside its repository. Both values are handed, unquoted, to programs: the
-// branch to `git clone --branch` on the agent and `git ls-remote` on the
-// controller, the path to the agent's file reads and `docker compose -f`. So
-// they are checked here rather than trusted to the form.
-//
-// Stack creation used to store these two fields as typed and check neither, so
-// there was no rule to reuse: this one is deliberately a strict subset of what
-// Git and the filesystem accept, and anything it refuses would not have worked
-// at deploy time either. Creation (createStackHandler) and the edit
-// (setStackSourceHandler) both call it, so a value one accepts is a value the
-// other accepts. Callers pass the values already trimmed.
-func validateGitSource(branch, composePath string) error {
-	if err := validateBranchName(branch); err != nil {
-		return err
-	}
-	return validateComposePaths(composePath)
-}
-
-// validateBranchName applies git-check-ref-format's rules for a branch, plus a
-// leading "-" (an option, to the git commands that receive it) and a length cap.
-func validateBranchName(b string) error {
-	bad := func(why string) error { return fmt.Errorf("invalid branch name %q: %s", b, why) }
-	switch {
-	case b == "":
-		return fmt.Errorf("branch can't be empty")
-	case len(b) > 255:
-		return fmt.Errorf("branch name is too long (255 characters at most)")
-	case b == "@":
-		return bad(`"@" alone is not a valid name`)
-	case strings.HasPrefix(b, "-"):
-		return bad(`it can't start with "-"`)
-	case strings.HasPrefix(b, "/") || strings.HasSuffix(b, "/") || strings.Contains(b, "//"):
-		return bad(`no leading, trailing or doubled "/"`)
-	case strings.HasSuffix(b, "."):
-		return bad(`it can't end with "."`)
-	case strings.Contains(b, ".."):
-		return bad(`it can't contain ".."`)
-	case strings.Contains(b, "@{"):
-		return bad(`it can't contain "@{"`)
-	}
-	for _, c := range b {
-		if c <= ' ' || c == 0x7f || strings.ContainsRune(`~^:?*[\`, c) {
-			return bad("it can't contain spaces, control characters or any of ~ ^ : ? * [ \\")
-		}
-	}
-	for _, part := range strings.Split(b, "/") {
-		if strings.HasPrefix(part, ".") || strings.HasSuffix(part, ".lock") {
-			return bad(`no part between "/" can start with "." or end with ".lock"`)
-		}
-	}
-	return nil
-}
-
-// validateComposePath requires a path inside the repository: relative, with
-// no ".." part, naming a file.
-func validateComposePath(p string) error {
-	bad := func(why string) error { return fmt.Errorf("invalid compose file path %q: %s", p, why) }
-	switch {
-	case p == "":
-		return fmt.Errorf("compose file path can't be empty")
-	case p == ".":
-		return bad("it must name a file")
-	case len(p) > 1024:
-		return fmt.Errorf("compose file path is too long (1024 characters at most)")
-	case strings.HasPrefix(p, "/"):
-		return bad("it must be relative to the repository root")
-	case strings.HasPrefix(p, "-"):
-		return bad(`it can't start with "-"`)
-	case strings.HasSuffix(p, "/"):
-		return bad("it must name a file, not a directory")
-	case strings.Contains(p, "//"):
-		return bad(`no doubled "/"`)
-	}
-	for _, c := range p {
-		if c < ' ' || c == 0x7f || c == '\\' {
-			return bad(`it can't contain control characters or "\"; use "/" between folders`)
-		}
-	}
-	for _, part := range strings.Split(p, "/") {
-		if part == ".." {
-			return bad(`it can't leave the repository (no ".." part)`)
-		}
-	}
-	return nil
 }
 
 // forcePollHandler serves POST /stacks/{id}/poll-now -- runs the exact
@@ -802,17 +486,9 @@ func verifyWebhookAuth(r *http.Request, body []byte, secret string) bool {
 // button.
 func (a *app) deployStackHandler(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	st, err := a.store.GetStack(id)
+	st, _, err := a.stacks().Deploy(id)
 	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	if st.Host == "" {
-		http.Error(w, "this stack has no target host assigned", http.StatusBadRequest)
-		return
-	}
-	if _, err := a.store.EnqueueDeployment(st.ID, st.Host, "manual", "up"); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		webError(w, r, err)
 		return
 	}
 	a.audit(r, "stack.deploy", st.Name, "")
@@ -827,68 +503,22 @@ func (a *app) deployStackHandler(w http.ResponseWriter, r *http.Request) {
 // chunk in ARCHITECTURE.md's history.
 func (a *app) undeployStackHandler(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	st, err := a.store.GetStack(id)
+	st, _, err := a.stacks().Undeploy(id)
 	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	if st.Host == "" {
-		redirectWithError(w, r, "/stacks/"+id, "this stack has no target host assigned")
-		return
-	}
-	if _, err := a.store.EnqueueDeployment(st.ID, st.Host, "manual", "down"); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		webFail(w, r, "/stacks/"+id, err)
 		return
 	}
 	a.audit(r, "stack.undeploy", st.Name, "")
 	redirectWithSavedMessage(w, r, "/stacks/"+id, "Undeploy queued")
 }
 
-// deleteStackHandler serves POST /stacks/{id}/delete. Refuses to delete
-// a stack whose latest known deployment looks like it might still be
-// running (action "up", status "succeeded") — Undeploy first is the
-// required path, rather than this handler trying to orchestrate an
-// implicit async teardown-then-delete. Also refuses while a deployment
-// is merely queued/running, whatever its action: DeleteStack cascades
-// into the deployments table, and deleting a just-enqueued "down" before
-// the agent ever claims it would silently wipe the only record of that
-// teardown, orphaning a running container with no stack left to undeploy
-// it from (caught by testing — Undeploy then an immediate Delete raced
-// the agent's own poll tick). A stack that was never successfully
-// deployed (failed, or already undeployed) deletes clean.
+// deleteStackHandler serves POST /stacks/{id}/delete. When a stack may be
+// deleted is actions.Stacks.Delete's to say.
 func (a *app) deleteStackHandler(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	st, err := a.store.GetStack(id)
+	st, err := a.stacks().Delete(id)
 	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	if dep, ok, err := a.store.LatestDeploymentForStack(id); err == nil && ok {
-		switch {
-		case dep.Status == "queued" || dep.Status == "running":
-			redirectWithError(w, r, "/stacks/"+id, "a deployment is in progress for this stack — wait for it to finish before deleting")
-			return
-		case dep.Action == "up" && dep.Status == "succeeded":
-			redirectWithError(w, r, "/stacks/"+id, "undeploy this stack before deleting it")
-			return
-		}
-	}
-	if err := a.keys.DeleteStackKeys(id); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	// The stack's private connections go with it (DeleteStack removes their
-	// rows); their credentials live in the custodian.
-	if local, err := a.store.SecretConnectionsForStack(id); err == nil {
-		for _, c := range local {
-			if err := a.keys.DeleteSecretCredentials(c.ID); err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
-				return
-			}
-		}
-	}
-	if err := a.store.DeleteStack(id); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		webFail(w, r, "/stacks/"+id, err)
 		return
 	}
 	a.audit(r, "stack.delete", st.Name, "")

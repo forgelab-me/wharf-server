@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/forgelab-me/wharf-server/internal/actions"
 	"github.com/forgelab-me/wharf-server/internal/identity"
 	"github.com/forgelab-me/wharf-server/internal/keys"
 	"github.com/forgelab-me/wharf-server/internal/store"
@@ -442,7 +443,7 @@ func (a *app) commandsHandler(w http.ResponseWriter, r *http.Request) {
 		resp.RepoURL = st.Repo
 		resp.Branch = st.Branch
 		resp.ComposePath = st.ComposePath
-		if paths := splitComposePaths(st.ComposePath); len(paths) > 1 {
+		if paths := actions.SplitComposePaths(st.ComposePath); len(paths) > 1 {
 			resp.ComposePath = paths[0]
 			resp.ComposePaths = paths
 			// An older agent would take the first file alone, for a deploy and for

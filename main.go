@@ -19,9 +19,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -160,17 +158,6 @@ func render(w http.ResponseWriter, r *http.Request, layoutTmpl, page string, dat
 		return
 	}
 	buf.WriteTo(w)
-}
-
-var slugRe = regexp.MustCompile(`[^a-z0-9-]+`)
-
-// slugify turns a display name into an id -- shared by stacks.go and
-// git_connections.go, neither of which owns it more than the other.
-func slugify(name string) string {
-	s := strings.ToLower(strings.TrimSpace(name))
-	s = strings.ReplaceAll(s, " ", "-")
-	s = slugRe.ReplaceAllString(s, "")
-	return strings.Trim(s, "-")
 }
 
 // randomHex returns n random bytes, hex-encoded. Used for the webhook

@@ -7,6 +7,8 @@ package main
 import (
 	"net/http"
 	"strings"
+
+	"github.com/forgelab-me/wharf-server/internal/actions"
 )
 
 func (a *app) gitConnectionsHandler(w http.ResponseWriter, r *http.Request) {
@@ -194,7 +196,7 @@ func (a *app) createGitConnectionHandler(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	name := strings.TrimSpace(r.FormValue("name"))
-	id := slugify(name)
+	id := actions.Slugify(name)
 	if id == "" {
 		http.Error(w, "missing or invalid connection name", http.StatusBadRequest)
 		return

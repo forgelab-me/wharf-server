@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/forgelab-me/wharf-server/internal/actions"
 	"github.com/forgelab-me/wharf-server/internal/store"
 	"github.com/robfig/cron/v3"
 )
@@ -64,6 +65,9 @@ func registerPolling(a *app, st store.Stack) error {
 // deploys, after the UI says the stack is no longer polling. A no-op,
 // not an error, for a stack that was never polling in the first place.
 func unregisterPolling(a *app, stackID string) {
+	if a.polls == nil {
+		return // no scheduler, so nothing of it to stop
+	}
 	a.polls.mu.Lock()
 	id, had := a.polls.entries[stackID]
 	if had {
@@ -217,3 +221,20 @@ func lsRemoteSha(a *app, st store.Stack) (string, error) {
 // cronParser validates a 5-field standard cron expression (minute hour
 // day month weekday, no seconds field) at stack-creation time.
 var cronParser = cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow)
+
+// stacks is the stack operations (internal/actions) over this controller.
+func (a *app) stacks() actions.Stacks {
+	return actions.Stacks{DB: a.store, Keys: a.keys, Polls: pollSchedules{a}}
+}
+
+// pollSchedules is the app's side of actions.Polls.
+type pollSchedules struct{ a *app }
+
+func (p pollSchedules) Check(schedule string) error {
+	_, err := cronParser.Parse(schedule)
+	return err
+}
+
+func (p pollSchedules) Start(st store.Stack) error { return registerPolling(p.a, st) }
+
+func (p pollSchedules) Stop(stackID string) { unregisterPolling(p.a, stackID) }

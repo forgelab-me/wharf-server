@@ -314,7 +314,14 @@ func TestCreateAStack(t *testing.T) {
 		t.Errorf("form = %d", rec.Code)
 	}
 
-	local := url.Values{"name": {"My Blog"}, "source": {"local"}, "host": {"h1"},
+	host, _, err := f.a.store.UpsertHostByFingerprint("nas", "sha256:cafe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.a.store.ApproveHost(host.ID, "root"); err != nil {
+		t.Fatal(err)
+	}
+	local := url.Values{"name": {"My Blog"}, "source": {"local"}, "host": {host.ID},
 		"compose_content": {"services: {}"}, "secrets": {"A=hunter2"}}
 	rec := f.post(f.alice, "/stacks", local)
 	f.done(t, rec)
@@ -340,16 +347,13 @@ func TestCreateAStack(t *testing.T) {
 		form url.Values
 		want int
 	}{
-		"no name":            {url.Values{"name": {" "}}, 400},
-		"bad schedule":       {url.Values{"name": {"x"}, "trigger": {"polling"}, "poll_schedule": {"often"}}, 400},
-		"bad branch":         {url.Values{"name": {"x"}, "source": {"git"}, "branch": {"--upload-pack=x"}, "compose_path": {"c.yaml"}}, 400},
+		"no name":                            {url.Values{"name": {" "}}, 400},
+		"bad schedule":                       {url.Values{"name": {"x"}, "trigger": {"polling"}, "poll_schedule": {"often"}}, 400},
+		"bad branch":                         {url.Values{"name": {"x"}, "source": {"git"}, "repo": {"git@example.org:me/x.git"}, "branch": {"--upload-pack=x"}, "compose_path": {"c.yaml"}}, 400},
 		"a repo git would read as an option": {url.Values{"name": {"x"}, "source": {"git"}, "repo": {"--upload-pack=x"}, "branch": {"main"}, "compose_path": {"c.yaml"}}, 400},
-		"unknown connection": {url.Values{"name": {"x"}, "source": {"git"}, "branch": {"main"}, "compose_path": {"c.yaml"}, "git_connection_id": {"nope"}}, 400},
-		// Today's behaviour, and it is wrong: the key is generated before the
-		// stack is stored, so a taken name fails on the key (500, with the
-		// database's own message) and the 409 below CreateStack is never
-		// reached. To fix when creating a stack moves to internal/actions.
-		"name taken": {local, 500},
+		"unknown host":                       {url.Values{"name": {"x"}, "source": {"local"}, "host": {"ghost"}}, 400},
+		"unknown connection":                 {url.Values{"name": {"x"}, "source": {"git"}, "repo": {"git@example.org:me/x.git"}, "branch": {"main"}, "compose_path": {"c.yaml"}, "git_connection_id": {"nope"}}, 400},
+		"name taken":                         {local, 409},
 	} {
 		if rec := f.post(f.alice, "/stacks", c.form); rec.Code != c.want {
 			t.Errorf("%s = %d, want %d: %s", name, rec.Code, c.want, rec.Body.String())
