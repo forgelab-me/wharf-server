@@ -1153,6 +1153,7 @@ func (s *Store) LatestDeploymentForStack(stackID string) (dep Deployment, ok boo
 // already-joined view (stack/host names resolved), unlike Deployment
 // which only holds ids and is meant for the deploy/poll machinery.
 type RecentDeployment struct {
+	ID        string
 	StackID   string
 	StackName string
 	HostName  string
@@ -1172,12 +1173,7 @@ type RecentDeployment struct {
 // that ever changes.
 func (s *Store) ListRecentDeployments(limit int) ([]RecentDeployment, error) {
 	rows, err := s.db.Query(
-		`SELECT d.stack_id, s.name, COALESCE(h.name, d.host_id), d.action, d.trigger_mode, d.status, d.created_at
-		 FROM deployments d
-		 JOIN stacks s ON s.id = d.stack_id
-		 LEFT JOIN hosts h ON h.id = d.host_id
-		 ORDER BY d.rowid DESC
-		 LIMIT ?`, limit,
+		selectRecentDeployments+`ORDER BY d.rowid DESC LIMIT ?`, limit,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("list recent deployments: %w", err)
@@ -1187,12 +1183,32 @@ func (s *Store) ListRecentDeployments(limit int) ([]RecentDeployment, error) {
 	var out []RecentDeployment
 	for rows.Next() {
 		var d RecentDeployment
-		if err := rows.Scan(&d.StackID, &d.StackName, &d.HostName, &d.Action, &d.Trigger, &d.Status, &d.CreatedAt); err != nil {
+		if err := rows.Scan(&d.ID, &d.StackID, &d.StackName, &d.HostName, &d.Action, &d.Trigger, &d.Status, &d.CreatedAt); err != nil {
 			return nil, fmt.Errorf("scan recent deployment: %w", err)
 		}
 		out = append(out, d)
 	}
 	return out, rows.Err()
+}
+
+const selectRecentDeployments = `SELECT d.id, d.stack_id, s.name, COALESCE(h.name, d.host_id), d.action, d.trigger_mode, d.status, d.created_at
+	 FROM deployments d
+	 JOIN stacks s ON s.id = d.stack_id
+	 LEFT JOIN hosts h ON h.id = d.host_id
+	 `
+
+// GetRecentDeployment is one row of that feed, or ErrNotFound.
+func (s *Store) GetRecentDeployment(id string) (RecentDeployment, error) {
+	var d RecentDeployment
+	err := s.db.QueryRow(selectRecentDeployments+`WHERE d.id = ?`, id).
+		Scan(&d.ID, &d.StackID, &d.StackName, &d.HostName, &d.Action, &d.Trigger, &d.Status, &d.CreatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return RecentDeployment{}, ErrNotFound
+	}
+	if err != nil {
+		return RecentDeployment{}, fmt.Errorf("get deployment %q: %w", id, err)
+	}
+	return d, nil
 }
 
 // CountDeploymentsSince24h counts deployments queued in the last 24h --

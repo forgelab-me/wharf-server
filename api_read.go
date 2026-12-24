@@ -70,6 +70,7 @@ func (a *app) apiStacksHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 type apiDeployment struct {
+	ID        string `json:"id"`
 	StackID   string `json:"stack_id"`
 	Stack     string `json:"stack"`
 	Host      string `json:"host"`
@@ -99,12 +100,31 @@ func (a *app) apiDeploymentsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]apiDeployment, 0, len(recent))
 	for _, d := range recent {
-		out = append(out, apiDeployment{
-			StackID: d.StackID, Stack: d.StackName, Host: d.HostName, Action: d.Action, Trigger: d.Trigger,
-			Status: d.Status, CreatedAt: apiTime(d.CreatedAt),
-		})
+		out = append(out, toAPIDeployment(d))
 	}
 	apiWriteJSON(w, http.StatusOK, map[string]any{"deployments": out})
+}
+
+func toAPIDeployment(d store.RecentDeployment) apiDeployment {
+	return apiDeployment{
+		ID: d.ID, StackID: d.StackID, Stack: d.StackName, Host: d.HostName, Action: d.Action, Trigger: d.Trigger,
+		Status: d.Status, CreatedAt: apiTime(d.CreatedAt),
+	}
+}
+
+// apiDeploymentHandler serves GET /api/v1/deployments/{id}: how one deployment
+// is going, for whoever asked for it.
+func (a *app) apiDeploymentHandler(w http.ResponseWriter, r *http.Request) {
+	d, err := a.store.GetRecentDeployment(r.PathValue("id"))
+	if errors.Is(err, store.ErrNotFound) {
+		apiFail(w, http.StatusNotFound, "not_found", "no such deployment")
+		return
+	}
+	if err != nil {
+		apiFail(w, http.StatusInternalServerError, "internal", "could not read the deployment")
+		return
+	}
+	apiWriteJSON(w, http.StatusOK, toAPIDeployment(d))
 }
 
 type apiContainer struct {

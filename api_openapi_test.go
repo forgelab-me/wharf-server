@@ -30,6 +30,7 @@ type routeInfo struct {
 // scopeConstants maps the store's constant names, as apiMux spells them.
 var scopeConstants = map[string]string{
 	"ScopeHostsRead": store.ScopeHostsRead, "ScopeStacksRead": store.ScopeStacksRead,
+	"ScopeStacksWrite": store.ScopeStacksWrite, "ScopeStacksDeploy": store.ScopeStacksDeploy,
 	"ScopeContainersRead": store.ScopeContainersRead, "ScopeContainersLogs": store.ScopeContainersLogs,
 	"ScopeContainersOperate": store.ScopeContainersOperate, "ScopeEventsRead": store.ScopeEventsRead,
 	"ScopeBackupsRead": store.ScopeBackupsRead,
@@ -78,7 +79,7 @@ func apiRoutes(t *testing.T) map[string]routeInfo {
 				return true
 			}
 			pattern, _ := strconv.Unquote(lit.Value)
-			if !strings.HasPrefix(pattern, "GET /api/") && !strings.HasPrefix(pattern, "POST /api/") && !strings.HasPrefix(pattern, "DELETE /api/") {
+			if !strings.HasPrefix(pattern, "GET /api/") && !strings.HasPrefix(pattern, "POST /api/") && !strings.HasPrefix(pattern, "PUT /api/") && !strings.HasPrefix(pattern, "DELETE /api/") {
 				return true // /healthz, /hooks/{id}, the catch-all
 			}
 			info := routeInfo{secured: mentions(call.Args[1], "apiAuth")}

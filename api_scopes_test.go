@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/forgelab-me/wharf-server/internal/store"
 )
@@ -21,6 +22,24 @@ func (f *apiFixture) loginScopes(t *testing.T, user string, scopes ...string) ap
 	return s
 }
 
+// patToken is a personal access token of user holding exactly these scopes,
+// the way a script gets the ones a sign-in never gives.
+func (f *apiFixture) patToken(t *testing.T, user string, scopes ...string) string {
+	t.Helper()
+	_, token, err := f.a.store.CreateAccessToken(user, "script", scopes, time.Hour)
+	if err != nil {
+		t.Fatalf("token for %s %v: %v", user, scopes, err)
+	}
+	return token
+}
+
+// signInScopes is every scope a sign-in can give.
+func signInScopes() []string {
+	return slices.DeleteFunc(store.AllScopes(), func(s string) bool {
+		return s == store.ScopeStacksWrite || s == store.ScopeStacksDeploy
+	})
+}
+
 // Every route behind a token opens for its own scope and for no other.
 func TestAPIEachRouteNeedsItsScope(t *testing.T) {
 	routes := []struct{ method, path, scope string }{
@@ -28,6 +47,20 @@ func TestAPIEachRouteNeedsItsScope(t *testing.T) {
 		{"GET", "/api/v1/hosts/nope/stats", store.ScopeHostsRead},
 		{"GET", "/api/v1/stacks", store.ScopeStacksRead},
 		{"GET", "/api/v1/deployments", store.ScopeStacksRead},
+		{"GET", "/api/v1/deployments/nope", store.ScopeStacksRead},
+		{"POST", "/api/v1/stacks", store.ScopeStacksWrite},
+		{"GET", "/api/v1/stacks/nope", store.ScopeStacksWrite},
+		{"DELETE", "/api/v1/stacks/nope", store.ScopeStacksWrite},
+		{"PUT", "/api/v1/stacks/nope/compose", store.ScopeStacksWrite},
+		{"PUT", "/api/v1/stacks/nope/secrets", store.ScopeStacksWrite},
+		{"DELETE", "/api/v1/stacks/nope/secrets", store.ScopeStacksWrite},
+		{"POST", "/api/v1/stacks/nope/rename", store.ScopeStacksWrite},
+		{"POST", "/api/v1/stacks/nope/trigger", store.ScopeStacksWrite},
+		{"POST", "/api/v1/stacks/nope/source", store.ScopeStacksWrite},
+		{"GET", "/api/v1/stacks/nope/revisions", store.ScopeStacksWrite},
+		{"POST", "/api/v1/stacks/nope/revisions/1/restore", store.ScopeStacksWrite},
+		{"POST", "/api/v1/stacks/nope/deploy", store.ScopeStacksDeploy},
+		{"POST", "/api/v1/stacks/nope/undeploy", store.ScopeStacksDeploy},
 		{"GET", "/api/v1/stats/stacks", store.ScopeStacksRead},
 		{"GET", "/api/v1/containers", store.ScopeContainersRead},
 		{"GET", "/api/v1/containers/abc123", store.ScopeContainersRead},
@@ -47,18 +80,23 @@ func TestAPIEachRouteNeedsItsScope(t *testing.T) {
 				others = append(others, scope)
 			}
 		}
-		without := f.loginScopes(t, "root", others...)
-		if st, code := errCode(t, f, route.method, route.path, without.Token, nil); st != 403 || code != "insufficient_scope" {
+		// Tokens made on the web: the only ones that can hold every scope.
+		without := f.patToken(t, "root", others...)
+		if st, code := errCode(t, f, route.method, route.path, without, nil); st != 403 || code != "insufficient_scope" {
 			t.Errorf("%s %s without %s = %d %s", route.method, route.path, route.scope, st, code)
 		}
-		only := f.loginScopes(t, "root", route.scope)
-		if _, code := errCode(t, f, route.method, route.path, only.Token, nil); code == "insufficient_scope" || code == "unauthorized" {
+		only := f.patToken(t, "root", route.scope)
+		if _, code := errCode(t, f, route.method, route.path, only, nil); code == "insufficient_scope" || code == "unauthorized" {
 			t.Errorf("%s %s with %s = %s", route.method, route.path, route.scope, code)
 		}
-		// An account holds 20 devices at most.
-		for _, s := range []apiSession{without, only} {
-			if resp := f.do(t, "POST", "/api/v1/auth/logout", s.Token, nil, nil); resp.StatusCode != 204 {
-				t.Fatalf("logout = %d", resp.StatusCode)
+		// An account holds a limited number of devices.
+		tokens, err := f.a.store.ListAccessTokens("root")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range tokens {
+			if err := f.a.store.RevokeDevice(d.ID, "root"); err != nil {
+				t.Fatal(err)
 			}
 		}
 	}
@@ -75,9 +113,15 @@ func TestAPIScopesAskedAtSignIn(t *testing.T) {
 	}
 	// A newer app may ask for a scope this controller has never heard of: it
 	// is left out, and the answer says what was granted.
-	s = f.loginScopes(t, "alice", "stacks:deploy", "events:read", "hosts:read", "hosts:read")
+	s = f.loginScopes(t, "alice", "stacks:purge", "events:read", "hosts:read", "hosts:read")
 	if !slices.Equal(s.Device.Scopes, []string{"hosts:read", "events:read"}) {
 		t.Errorf("granted = %v", s.Device.Scopes)
+	}
+	// Changing and deploying stacks is root on the hosts, and nothing shows
+	// what an app asks: a sign-in does not give it.
+	s = f.loginScopes(t, "root", "stacks:write", "stacks:deploy", "hosts:read")
+	if !slices.Equal(s.Device.Scopes, []string{"hosts:read"}) {
+		t.Errorf("granted at sign-in = %v", s.Device.Scopes)
 	}
 	// Nothing known at all is a mistake, not a token that opens nothing.
 	if st, code := errCode(t, f, "POST", "/api/v1/auth/login", "", map[string]any{
@@ -94,7 +138,7 @@ func TestAPIMeReportsWhatTheRoleAllows(t *testing.T) {
 		user string
 		want []string
 	}{
-		{"root", store.AllScopes()},
+		{"root", signInScopes()},
 		{"alice", []string{"hosts:read", "stacks:read", "containers:read", "containers:logs", "containers:operate", "events:read"}},
 	} {
 		s := f.loginScopes(t, c.user, store.AllScopes()...)
@@ -103,7 +147,7 @@ func TestAPIMeReportsWhatTheRoleAllows(t *testing.T) {
 			Scopes []string  `json:"scopes"`
 		}
 		f.do(t, "GET", "/api/v1/me", s.Token, nil, &me)
-		if !slices.Equal(me.Scopes, c.want) || !slices.Equal(me.Device.Scopes, store.AllScopes()) {
+		if !slices.Equal(me.Scopes, c.want) || !slices.Equal(me.Device.Scopes, signInScopes()) {
 			t.Errorf("%s: me.scopes = %v, device.scopes = %v", c.user, me.Scopes, me.Device.Scopes)
 		}
 	}

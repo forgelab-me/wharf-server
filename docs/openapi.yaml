@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
-  title: Wharf API (mobile app)
+  title: Wharf API
   version: "1"
-  summary: The JSON API a mobile app signs in to.
+  summary: The JSON API of the mobile app and of scripts.
   description: |
     A door of its own on the controller (`WHARF_API_ADDR`, `:9444` by default), HTTPS only, with the
     controller's certificate -- the same fingerprint as the web UI's. Every call except the sign-in ones
@@ -27,6 +27,11 @@ tags:
     description: What the app shows.
   - name: actions
     description: What acts on a container (scope `containers:operate`).
+  - name: stacks
+    description: |
+      What describes a stack (scope `stacks:write`) and makes it run (`stacks:deploy`). Either scope alone is
+      harmless; **the two together are root on the hosts**, as creating and deploying a stack on the web is. A
+      sign-in never gives them: only a personal access token or an API client, made on the web.
 
 security:
   - bearerAuth: []
@@ -250,6 +255,29 @@ paths:
                     items: {$ref: "#/components/schemas/Stack"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/InsufficientScope"}
+    post:
+      operationId: createStack
+      x-scope: stacks:write
+      tags: [stacks]
+      summary: Create a stack
+      description: |
+        Nothing is deployed. A `webhook` or `polling` trigger also needs `stacks:deploy`, since it deploys on its
+        own from then on. The id is made from the name.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/NewStack"}
+      responses:
+        "201":
+          description: The new stack. `webhook_secret` is in this answer when the trigger is `webhook`.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/StackDetail"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "409": {$ref: "#/components/responses/Conflict"}
 
   /api/v1/deployments:
     get:
@@ -277,6 +305,287 @@ paths:
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/InsufficientScope"}
+
+  /api/v1/deployments/{id}:
+    get:
+      operationId: getDeployment
+      x-scope: stacks:read
+      tags: [read]
+      summary: One deployment
+      description: |
+        How a deployment asked for with `deployStack` or `undeployStack` is going: ask until `status` is
+        `succeeded` or `failed`.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: The deployment.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Deployment"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /api/v1/stacks/{id}:
+    get:
+      operationId: getStack
+      x-scope: stacks:write
+      tags: [stacks]
+      summary: A stack's definition
+      description: |
+        What it takes to change it, so under `stacks:write`: a compose file can hold more than the list of
+        stacks shows. Secrets are never read back, only their names.
+      parameters:
+        - {$ref: "#/components/parameters/StackId"}
+      responses:
+        "200":
+          description: The stack.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/StackDetail"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    delete:
+      operationId: deleteStack
+      x-scope: stacks:write
+      tags: [stacks]
+      summary: Delete a stack and its keys
+      description: |
+        Refused (`409 conflict`) while a deployment is queued or running, and until a deployed stack is undeployed.
+      parameters:
+        - {$ref: "#/components/parameters/StackId"}
+      responses:
+        "204":
+          description: Deleted.
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /api/v1/stacks/{id}/compose:
+    put:
+      operationId: setStackCompose
+      x-scope: stacks:write
+      tags: [stacks]
+      summary: Replace a local stack's compose file
+      description: |
+        The one it replaces is kept as a revision. Nothing is deployed.
+      parameters:
+        - {$ref: "#/components/parameters/StackId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ComposeContent"}
+      responses:
+        "204":
+          description: Saved.
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /api/v1/stacks/{id}/secrets:
+    put:
+      operationId: setStackSecrets
+      x-scope: stacks:write
+      tags: [stacks]
+      summary: Replace a local stack's secrets
+      description: |
+        All of them at once, as `KEY=value` lines. They are sealed with the stack's key; nothing reads them back.
+      parameters:
+        - {$ref: "#/components/parameters/StackId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Secrets"}
+      responses:
+        "204":
+          description: Saved.
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    delete:
+      operationId: clearStackSecrets
+      x-scope: stacks:write
+      tags: [stacks]
+      summary: Remove all of a local stack's secrets
+      parameters:
+        - {$ref: "#/components/parameters/StackId"}
+      responses:
+        "204":
+          description: Removed.
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /api/v1/stacks/{id}/rename:
+    post:
+      operationId: renameStack
+      x-scope: stacks:write
+      tags: [stacks]
+      summary: Change a stack's display name
+      description: |
+        The id does not change.
+      parameters:
+        - {$ref: "#/components/parameters/StackId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Rename"}
+      responses:
+        "204":
+          description: Renamed.
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /api/v1/stacks/{id}/trigger:
+    post:
+      operationId: setStackTrigger
+      x-scope: stacks:write
+      tags: [stacks]
+      summary: What deploys a Git stack
+      description: |
+        `webhook` and `polling` also need `stacks:deploy`. `poll_schedule` goes with `polling`; left out, the stack
+        keeps the one it had, or every 15 minutes.
+      parameters:
+        - {$ref: "#/components/parameters/StackId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Trigger"}
+      responses:
+        "200":
+          description: The stack. `webhook_secret` is in this answer when the call turns the webhook on.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/StackDetail"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /api/v1/stacks/{id}/source:
+    post:
+      operationId: setStackSource
+      x-scope: stacks:write
+      tags: [stacks]
+      summary: The branch and compose files a Git stack reads
+      description: |
+        Administrators only (`403 forbidden`). The repository cannot be changed. A stack with a `webhook` or
+        `polling` trigger also needs `stacks:deploy`. Nothing is deployed by this call.
+      parameters:
+        - {$ref: "#/components/parameters/StackId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Source"}
+      responses:
+        "200":
+          description: The stack.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/StackDetail"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /api/v1/stacks/{id}/revisions:
+    get:
+      operationId: listStackRevisions
+      x-scope: stacks:write
+      tags: [stacks]
+      summary: A local stack's earlier compose files
+      parameters:
+        - {$ref: "#/components/parameters/StackId"}
+      responses:
+        "200":
+          description: Newest first. None yet is `[]`.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revisions]
+                properties:
+                  revisions:
+                    type: array
+                    items: {$ref: "#/components/schemas/StackRevision"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /api/v1/stacks/{id}/revisions/{revision}/restore:
+    post:
+      operationId: restoreStackRevision
+      x-scope: stacks:write
+      tags: [stacks]
+      summary: Put an earlier compose file back
+      description: |
+        It is a new revision like any other edit. Nothing is deployed.
+      parameters:
+        - {$ref: "#/components/parameters/StackId"}
+        - {name: revision, in: path, required: true, schema: {type: integer}}
+      responses:
+        "204":
+          description: Restored.
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /api/v1/stacks/{id}/deploy:
+    post:
+      operationId: deployStack
+      x-scope: stacks:deploy
+      tags: [stacks]
+      summary: Deploy a stack
+      description: |
+        Only queues: the host's agent picks it up. Follow it with `getDeployment`.
+      parameters:
+        - {$ref: "#/components/parameters/StackId"}
+      responses:
+        "202":
+          description: Queued.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Queued"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /api/v1/stacks/{id}/undeploy:
+    post:
+      operationId: undeployStack
+      x-scope: stacks:deploy
+      tags: [stacks]
+      summary: Undeploy a stack
+      description: |
+        Only queues: the host's agent picks it up. Follow it with `getDeployment`.
+      parameters:
+        - {$ref: "#/components/parameters/StackId"}
+      responses:
+        "202":
+          description: Queued.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Queued"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
 
   /api/v1/containers:
     get:
@@ -563,6 +872,12 @@ components:
       required: true
       description: The Docker container id.
       schema: {type: string}
+    StackId:
+      name: id
+      in: path
+      required: true
+      description: The stack's id, as in the list of stacks.
+      schema: {type: string}
 
   responses:
     BadRequest:
@@ -597,6 +912,11 @@ components:
           schema: {$ref: "#/components/schemas/Error"}
     NotFound:
       description: "`not_found`."
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+    Conflict:
+      description: "`conflict`: the state does not allow it (a name taken, a stack still deployed)."
       content:
         application/json:
           schema: {$ref: "#/components/schemas/Error"}
@@ -652,12 +972,13 @@ components:
 
     Scope:
       type: string
-      enum: ["hosts:read", "stacks:read", "containers:read", "containers:logs", "containers:operate", "events:read",
-             "backups:read"]
+      enum: ["hosts:read", "stacks:read", "stacks:write", "stacks:deploy", "containers:read", "containers:logs",
+             "containers:operate", "events:read", "backups:read"]
       description: |
         What a token may do; each operation names its own in `x-scope`. The account's role applies on top, so a scope
         never gives more than the account has (`backups:read` is for administrators). `containers:logs` is apart from
-        `containers:read` because logs can hold secrets.
+        `containers:read` because logs can hold secrets. `stacks:write` and `stacks:deploy` are never given by a
+        sign-in.
 
     Info:
       type: object
@@ -773,15 +1094,99 @@ components:
 
     Deployment:
       type: object
-      required: [stack_id, stack, host, action, trigger, status, created_at]
+      required: [id, stack_id, stack, host, action, trigger, status, created_at]
       properties:
+        id: {type: string}
         stack_id: {type: string}
         stack: {type: string, description: The stack's name.}
         host: {type: string, description: The host's name.}
         action: {type: string, examples: [up, down]}
-        trigger: {type: string, description: "`manual`, `webhook` or `polling`."}
+        trigger: {type: string, description: "`manual`, `webhook`, `polling`, `image-update` or `cert-update`."}
         status: {type: string, description: "`queued`, `running`, `succeeded` or `failed`."}
         created_at: {type: string, format: date-time}
+
+    NewStack:
+      type: object
+      required: [name, source]
+      properties:
+        name: {type: string}
+        source: {type: string, enum: [git, local]}
+        host: {type: string, description: "The id of an approved host (`listHosts`). Left out, the stack cannot be deployed."}
+        trigger: {type: string, enum: [manual, webhook, polling], default: manual, description: A local stack is manual.}
+        poll_schedule: {type: string, description: "A cron expression, for `polling`.", examples: ["*/15 * * * *"]}
+        repo: {type: string, description: "Git: the repository address."}
+        branch: {type: string, description: "Git."}
+        compose_path: {type: string, description: "Git: a path in the repository, or several separated by commas."}
+        git_connection_id: {type: string, description: "Git: a shared connection. Left out, the stack gets its own deploy key."}
+        compose_content: {type: string, description: "Local: the compose file."}
+        secrets: {type: string, description: "Local: `KEY=value` lines. Never read back."}
+
+    StackDetail:
+      type: object
+      required: [id, name, source, host, trigger, public_key]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        source: {type: string, enum: [git, local]}
+        host: {type: string, description: "The host's id, empty when unassigned."}
+        trigger: {type: string, enum: [manual, webhook, polling]}
+        poll_schedule: {type: string}
+        repo: {type: string, description: "Without any credential the address carried."}
+        branch: {type: string}
+        compose_path: {type: string}
+        git_connection_id: {type: string}
+        compose_content: {type: string}
+        secret_keys: {type: array, items: {type: string}, description: "The names only."}
+        public_key: {type: string, description: "The age key `secrets.enc.yaml` is encrypted for."}
+        deploy_key: {type: string, description: "To add, read-only, to the repository."}
+        webhook_path: {type: string, description: "On the web UI's address."}
+        webhook_secret: {type: string, description: "Only in the answer that turns the webhook on."}
+
+    ComposeContent:
+      type: object
+      required: [compose_content]
+      properties:
+        compose_content: {type: string}
+
+    Secrets:
+      type: object
+      required: [secrets]
+      properties:
+        secrets: {type: string, description: "`KEY=value` lines."}
+
+    Rename:
+      type: object
+      required: [name]
+      properties:
+        name: {type: string}
+
+    Trigger:
+      type: object
+      required: [trigger]
+      properties:
+        trigger: {type: string, enum: [manual, webhook, polling]}
+        poll_schedule: {type: string}
+
+    Source:
+      type: object
+      required: [branch, compose_path]
+      properties:
+        branch: {type: string}
+        compose_path: {type: string}
+
+    StackRevision:
+      type: object
+      required: [id, created_at, compose_content]
+      properties:
+        id: {type: integer}
+        created_at: {type: string, format: date-time}
+        compose_content: {type: string}
+
+    Queued:
+      type: object
+      required: [deployment_id]
+      properties:
+        deployment_id: {type: string}
 
     Container:
       type: object

@@ -102,7 +102,7 @@ func (a *app) apiLoginHandler(w http.ResponseWriter, r *http.Request) {
 		apiFail(w, http.StatusForbidden, "local_auth_disabled", "local sign-in is disabled — use SSO")
 		return
 	}
-	scope, ok := store.GrantScopes(req.Scopes)
+	scope, ok := apiSignInScopes(req.Scopes)
 	if !ok {
 		apiFail(w, http.StatusBadRequest, "invalid_request", apiNoKnownScope)
 		return
@@ -432,7 +432,7 @@ func (a *app) apiOIDCStartHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "code_challenge (S256) is required", http.StatusBadRequest)
 		return
 	}
-	scope, valid := store.GrantScopes(strings.Fields(q.Get("scopes")))
+	scope, valid := apiSignInScopes(strings.Fields(q.Get("scopes")))
 	if !valid {
 		http.Error(w, apiNoKnownScope, http.StatusBadRequest)
 		return
