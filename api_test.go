@@ -428,7 +428,7 @@ func TestAPIActionsNeedAWriteDevice(t *testing.T) {
 	if st, code := errCode(t, f, "POST", "/api/v1/containers/abc123/stop", rw.Token, nil); st != 503 || code != "agent_offline" {
 		t.Errorf("offline agent = %d %s", st, code)
 	}
-	// Not an action the API offers.
+	// Removing is a DELETE, under a scope a sign-in never gets (api_docker_test.go).
 	if resp := f.do(t, "POST", "/api/v1/containers/abc123/remove", rw.Token, nil, nil); resp.StatusCode != 404 {
 		t.Errorf("remove = %d, the API has no such action", resp.StatusCode)
 	}

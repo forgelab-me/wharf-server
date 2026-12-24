@@ -42,6 +42,9 @@ An app asks for the ones it needs and no more: they bound what a stolen token ca
 | `events:read` | the events journal | yes |
 | `backups:read` | what the backups did (administrators) | yes |
 | `containers:operate` | restart and stop | no |
+| `containers:write` | [remove a stopped container](#images-volumes-networks-and-clean-up) | never at a sign-in |
+| `images:read`, `volumes:read`, `networks:read` | what each host holds | yes |
+| `images:write`, `volumes:write`, `networks:write` | remove them (administrators) | never at a sign-in |
 | `git:read` | the shared Git connections, never their keys or passwords | yes |
 | `git:write` | change them (administrators) | never at a sign-in |
 | `registries:read` | the registry credentials, never the passwords (administrators) | yes |
@@ -227,6 +230,29 @@ api /git-connections -d '{"name":"forge","auth_kind":"ssh_key"}' | jq -r .public
 
 # A private registry.
 jq -n --arg p "$REGISTRY_TOKEN" '{username: "me", password: $p}' | api /registries/ghcr.io -X PUT -d @-
+```
+
+## Images, volumes, networks and clean-up
+
+The lists are what each host's agent last reported; `?host=<id>` narrows them to one host. The rules are the web's: an operator removes stopped containers, an administrator the rest.
+
+| | scope | |
+|---|---|---|
+| `GET /api/v1/images` | `images:read` | `{images: [{id, host_id, host_name, repository, tag, size, used_by}]}` |
+| `GET /api/v1/volumes` | `volumes:read` | `{volumes: [{name, host_id, host_name, driver, fs_type, used_by}]}` |
+| `GET /api/v1/networks` | `networks:read` | `{networks: [{name, host_id, host_name, driver, scope, containers}]}` |
+| `DELETE /api/v1/images/{host}/{id}` | `images:write`, admins | |
+| `DELETE /api/v1/volumes/{host}/{name}` | `volumes:write`, admins | **the data goes with it** |
+| `DELETE /api/v1/networks/{host}/{name}` | `networks:write`, admins | |
+| `DELETE /api/v1/containers/{id}` | `containers:write` | stopped, and not part of a stack |
+
+Each removal is `204`. Docker's refusal of something still in use is `502 agent_error`, with its own words, and a host whose agent is not connected is `503 agent_offline`.
+
+A script that removes a host's images that no container runs:
+
+```bash
+api "/images?host=$host" | jq -r '.images[] | select(.used_by == []) | .id' | sort -u |
+  while read -r id; do api "/images/$host/$id" -X DELETE || true; done
 ```
 
 ## Running it behind a proxy

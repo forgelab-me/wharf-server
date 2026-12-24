@@ -31,6 +31,10 @@ tags:
     description: |
       Hosts, and what they reach Git and registries with. Like every `:write` scope, `hosts:write`, `git:write` and
       `registries:write` are never given by a sign-in. No key or password is ever read back.
+  - name: docker
+    description: |
+      What Docker keeps on the hosts, and removing what is left over. The scopes that remove are `containers:write`,
+      `images:write`, `volumes:write` and `networks:write`; like every `:write` scope, a sign-in never gives them.
   - name: stacks
     description: |
       What describes a stack (scope `stacks:write`) and makes it run (`stacks:deploy`). Either scope alone is
@@ -917,6 +921,25 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/InsufficientScope"}
         "404": {$ref: "#/components/responses/NotFound"}
+    delete:
+      operationId: deleteContainer
+      x-scope: containers:write
+      tags: [docker]
+      summary: Remove a stopped container
+      description: |
+        `409` while it runs, and for a container of a stack Wharf manages: undeploy the stack instead.
+      parameters:
+        - {$ref: "#/components/parameters/ContainerId"}
+      responses:
+        "204":
+          description: Removed.
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "502": {$ref: "#/components/responses/AgentError"}
+        "503": {$ref: "#/components/responses/AgentOffline"}
+        "504": {$ref: "#/components/responses/AgentError"}
 
   /api/v1/containers/{id}/logs:
     get:
@@ -937,6 +960,139 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Logs"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "502": {$ref: "#/components/responses/AgentError"}
+        "503": {$ref: "#/components/responses/AgentOffline"}
+        "504": {$ref: "#/components/responses/AgentError"}
+
+  /api/v1/images:
+    get:
+      operationId: listImages
+      x-scope: images:read
+      tags: [docker]
+      summary: The images
+      parameters:
+        - {$ref: "#/components/parameters/HostFilter"}
+      responses:
+        "200":
+          description: Images, as the agents last reported them.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [images]
+                properties:
+                  images:
+                    type: array
+                    items: {$ref: "#/components/schemas/Image"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+
+  /api/v1/volumes:
+    get:
+      operationId: listVolumes
+      x-scope: volumes:read
+      tags: [docker]
+      summary: The volumes
+      parameters:
+        - {$ref: "#/components/parameters/HostFilter"}
+      responses:
+        "200":
+          description: Volumes, as the agents last reported them.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [volumes]
+                properties:
+                  volumes:
+                    type: array
+                    items: {$ref: "#/components/schemas/Volume"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+
+  /api/v1/networks:
+    get:
+      operationId: listNetworks
+      x-scope: networks:read
+      tags: [docker]
+      summary: The networks
+      parameters:
+        - {$ref: "#/components/parameters/HostFilter"}
+      responses:
+        "200":
+          description: Networks, as the agents last reported them.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [networks]
+                properties:
+                  networks:
+                    type: array
+                    items: {$ref: "#/components/schemas/Network"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+
+  /api/v1/images/{host}/{name}:
+    delete:
+      operationId: deleteImage
+      x-scope: images:write
+      tags: [docker]
+      summary: Remove an image
+      description: |
+        For administrators. Docker refuses what is still in use (`502`, with its words).
+      parameters:
+        - {$ref: "#/components/parameters/OnHost"}
+        - {$ref: "#/components/parameters/ImageName"}
+      responses:
+        "204":
+          description: Removed.
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "502": {$ref: "#/components/responses/AgentError"}
+        "503": {$ref: "#/components/responses/AgentOffline"}
+        "504": {$ref: "#/components/responses/AgentError"}
+
+  /api/v1/volumes/{host}/{name}:
+    delete:
+      operationId: deleteVolume
+      x-scope: volumes:write
+      tags: [docker]
+      summary: Remove a volume and its data
+      description: |
+        For administrators. Docker refuses what is still in use (`502`, with its words).
+        The data goes with it and cannot be brought back.
+      parameters:
+        - {$ref: "#/components/parameters/OnHost"}
+        - {$ref: "#/components/parameters/VolumeName"}
+      responses:
+        "204":
+          description: Removed.
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "502": {$ref: "#/components/responses/AgentError"}
+        "503": {$ref: "#/components/responses/AgentOffline"}
+        "504": {$ref: "#/components/responses/AgentError"}
+
+  /api/v1/networks/{host}/{name}:
+    delete:
+      operationId: deleteNetwork
+      x-scope: networks:write
+      tags: [docker]
+      summary: Remove a network
+      description: |
+        For administrators. Docker refuses what is still in use (`502`, with its words).
+      parameters:
+        - {$ref: "#/components/parameters/OnHost"}
+        - {$ref: "#/components/parameters/NetworkName"}
+      responses:
+        "204":
+          description: Removed.
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/InsufficientScope"}
         "404": {$ref: "#/components/responses/NotFound"}
@@ -1186,6 +1342,36 @@ components:
       description: The registry's host name, such as `ghcr.io`.
       schema: {type: string}
 
+    HostFilter:
+      name: host
+      in: query
+      description: Only this host's.
+      schema: {type: string}
+    OnHost:
+      name: host
+      in: path
+      required: true
+      description: The id of the host that holds it.
+      schema: {type: string}
+    ImageName:
+      name: name
+      in: path
+      required: true
+      description: The image's `id`, as listed.
+      schema: {type: string}
+    VolumeName:
+      name: name
+      in: path
+      required: true
+      description: The volume's name.
+      schema: {type: string}
+    NetworkName:
+      name: name
+      in: path
+      required: true
+      description: The network's name.
+      schema: {type: string}
+
   responses:
     BadRequest:
       description: "`invalid_request`."
@@ -1281,11 +1467,12 @@ components:
       type: string
       enum: ["hosts:read", "hosts:write", "stacks:read", "stacks:write", "stacks:deploy", "containers:read",
              "containers:logs", "containers:operate", "events:read", "backups:read", "git:read", "git:write",
-             "registries:read", "registries:write"]
+             "registries:read", "registries:write", "containers:write", "images:read", "images:write", "volumes:read",
+             "volumes:write", "networks:read", "networks:write"]
       description: |
         What a token may do; each operation names its own in `x-scope`. The account's role applies on top, so a scope
-        never gives more than the account has (`backups:read`, `git:write` and both `registries` scopes are for
-        administrators). `containers:logs` is apart from `containers:read` because logs can hold secrets. No `:write`
+        never gives more than the account has (`backups:read`, `git:write`, both `registries` scopes and the removal of
+        images, volumes and networks are for administrators). `containers:logs` is apart from `containers:read` because logs can hold secrets. No `:write`
         or `:deploy` scope is ever given by a sign-in.
 
     Enrollment:
@@ -1565,6 +1752,38 @@ components:
         host_name: {type: string}
         stack_id: {type: string}
         service: {type: string}
+
+    Image:
+      type: object
+      required: [id, host_id, repository, tag, size, used_by]
+      properties:
+        id: {type: string}
+        host_id: {type: string}
+        host_name: {type: string}
+        repository: {type: string}
+        tag: {type: string}
+        size: {type: string, examples: ["70.5MB"]}
+        used_by: {type: array, items: {type: string}, description: The containers that run it.}
+    Volume:
+      type: object
+      required: [name, host_id, driver, used_by]
+      properties:
+        name: {type: string}
+        host_id: {type: string}
+        host_name: {type: string}
+        driver: {type: string}
+        fs_type: {type: string, description: "What a `local` volume is made of (`cifs`, `nfs`, …), when known."}
+        used_by: {type: array, items: {type: string}, description: The containers that mount it.}
+    Network:
+      type: object
+      required: [name, host_id, driver, scope, containers]
+      properties:
+        name: {type: string}
+        host_id: {type: string}
+        host_name: {type: string}
+        driver: {type: string}
+        scope: {type: string}
+        containers: {type: array, items: {type: string}}
 
     HostStats:
       type: object

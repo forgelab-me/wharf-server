@@ -57,6 +57,13 @@ func TestAPIEachRouteNeedsItsScope(t *testing.T) {
 		{"GET", "/api/v1/registries", store.ScopeRegistriesRead},
 		{"PUT", "/api/v1/registries/ghcr.io", store.ScopeRegistriesWrite},
 		{"DELETE", "/api/v1/registries/ghcr.io", store.ScopeRegistriesWrite},
+		{"GET", "/api/v1/images", store.ScopeImagesRead},
+		{"GET", "/api/v1/volumes", store.ScopeVolumesRead},
+		{"GET", "/api/v1/networks", store.ScopeNetworksRead},
+		{"DELETE", "/api/v1/images/h/nope", store.ScopeImagesWrite},
+		{"DELETE", "/api/v1/volumes/h/nope", store.ScopeVolumesWrite},
+		{"DELETE", "/api/v1/networks/h/nope", store.ScopeNetworksWrite},
+		{"DELETE", "/api/v1/containers/nope", store.ScopeContainersWrite},
 		{"GET", "/api/v1/stacks", store.ScopeStacksRead},
 		{"GET", "/api/v1/deployments", store.ScopeStacksRead},
 		{"GET", "/api/v1/deployments/nope", store.ScopeStacksRead},
@@ -119,7 +126,7 @@ func TestAPIScopesAskedAtSignIn(t *testing.T) {
 
 	// Asking for nothing gives every read, and no way to act.
 	s := f.loginScopes(t, "alice")
-	reads := []string{"hosts:read", "stacks:read", "containers:read", "containers:logs", "events:read", "backups:read", "git:read", "registries:read"}
+	reads := []string{"hosts:read", "stacks:read", "containers:read", "containers:logs", "events:read", "backups:read", "git:read", "registries:read", "images:read", "volumes:read", "networks:read"}
 	if !slices.Equal(s.Device.Scopes, reads) {
 		t.Errorf("default scopes = %v", s.Device.Scopes)
 	}
@@ -151,7 +158,7 @@ func TestAPIMeReportsWhatTheRoleAllows(t *testing.T) {
 		want []string
 	}{
 		{"root", signInScopes()},
-		{"alice", []string{"hosts:read", "stacks:read", "containers:read", "containers:logs", "containers:operate", "events:read", "git:read"}},
+		{"alice", []string{"hosts:read", "stacks:read", "containers:read", "containers:logs", "containers:operate", "events:read", "git:read", "images:read", "volumes:read", "networks:read"}},
 	} {
 		s := f.loginScopes(t, c.user, store.AllScopes()...)
 		var me struct {
