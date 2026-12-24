@@ -1,11 +1,11 @@
-# Wharf API v1 (mobile app)
+# Wharf API v1
 
-The JSON API an app signs in to. The machine-readable contract is [`openapi.yaml`](openapi.yaml) (OpenAPI 3.1, what a Swift client is generated from); a test keeps it in step with the routes. This page is the reasoning around it. It is a door of its own, next to the web UI and the agent channel:
+The JSON API of the mobile app, and of your scripts. The machine-readable contract is [`openapi.yaml`](openapi.yaml) (OpenAPI 3.1, what a Swift client is generated from); a test keeps it in step with the routes. This page is the reasoning around it. It is a door of its own, next to the web UI and the agent channel:
 
 - **Listener:** `WHARF_API_ADDR` (default `:9444`), HTTPS only, with the controller's own certificate — the same one, and the same fingerprint, as `:9443`. An app that wants to pin it can use the fingerprint shown on the Hosts page. That certificate names only the container's hostname, which a phone cannot validate for the address it types: set `WHARF_API_TLS_CERT_FILE` and `WHARF_API_TLS_KEY_FILE` (PEM files, both or neither) to give the API a certificate of its own, with the names the app uses. The agents and the web UI keep the controller identity.
 - **Authentication:** `Authorization: Bearer …`, with a *device token* obtained by signing in (below), or one made for a [script](#scripts-and-tools). Cookies are ignored and a device token is worth nothing on the UI.
 - **No CSRF token:** nothing here uses a cookie, so there is nothing for a forged request to ride on.
-- Every response is `Cache-Control: no-store`. Bodies are JSON, at most 64 KiB. Times are RFC 3339.
+- Every response is `Cache-Control: no-store`. Bodies are JSON, at most 64 KiB (1 MiB where a compose file or secrets come in). Times are RFC 3339.
 - The API only grows: a new field or endpoint does not change `api_version` (`1`). A change an installed app could not follow would.
 
 ## Errors
@@ -14,7 +14,7 @@ The JSON API an app signs in to. The machine-readable contract is [`openapi.yaml
 {"error": {"code": "invalid_credentials", "message": "invalid username or password"}}
 ```
 
-Branch on `code`, show `message`. Codes: `invalid_request` 400 · `invalid_grant` 400 · `unauthorized` 401 · `invalid_credentials` 401 · `forbidden` 403 · `local_auth_disabled` 403 · `password_change_required` 403 · `insufficient_scope` 403 · `not_found` 404 · `too_many_devices` 409 · `rate_limited` 429 (with `Retry-After`) · `agent_offline` 503 · `agent_error` 502/504 · `internal` 500.
+Branch on `code`, show `message`. Codes: `invalid_request` 400 · `invalid_grant` 400 · `unauthorized` 401 · `invalid_credentials` 401 · `forbidden` 403 · `local_auth_disabled` 403 · `password_change_required` 403 · `insufficient_scope` 403 · `not_found` 404 · `conflict` 409 · `too_many_devices` 409 · `rate_limited` 429 (with `Retry-After`) · `agent_offline` 503 · `agent_error` 502/504 · `internal` 500.
 
 ## What a "device" is
 
@@ -34,6 +34,8 @@ An app asks for the ones it needs and no more: they bound what a stolen token ca
 |---|---|---|
 | `hosts:read` | hosts and their figures | yes |
 | `stacks:read` | stacks, deployments, per-stack figures | yes |
+| `stacks:write` | [create, change and delete stacks](#stacks), and read their definition | never at a sign-in |
+| `stacks:deploy` | deploy, undeploy, and turn on a webhook or polling trigger | never at a sign-in |
 | `containers:read` | containers and their figures | yes |
 | `containers:logs` | logs, apart because they can hold secrets | yes |
 | `events:read` | the events journal | yes |
@@ -44,7 +46,7 @@ An app asks for the ones it needs and no more: they bound what a stolen token ca
 - **Answer.** `device.scopes` is what the token holds. A scope this controller does not know is left out, so a newer app still signs in to an older controller; asking only for unknown ones is `400 invalid_request`.
 - **What it can do today** is `scopes` in `GET /api/v1/me`: the token's, less those the account's role does not reach. A promotion or a demotion shows there without signing in again.
 - **A new scope** needs a new sign-in: a token never gains one.
-- There is no consent screen: at an SSO sign-in the scopes are the ones in the URL the app opened.
+- There is no consent screen: at an SSO sign-in the scopes are the ones in the URL the app opened. That is why `stacks:write` and `stacks:deploy` are **not given by a sign-in**, password or SSO: together they are root on the hosts. Asked for there, they are left out like a scope the controller does not know. Make a [personal access token or an API client](#scripts-and-tools) instead, where somebody ticks them.
 
 `/me` and `logout` need no scope. A route asked without its scope answers `403 insufficient_scope`.
 
@@ -101,7 +103,7 @@ Revokes the device the call came from. `204`.
 
 ## Scripts and tools
 
-Neither needs anybody's password, and both take the same [scopes](#scopes), ticked one by one when they are made. The clear secret is shown once; only its SHA-256 is kept.
+Neither needs anybody's password, and both take the [scopes](#scopes) ticked one by one when they are made, `stacks:write` and `stacks:deploy` included. The clear secret is shown once; only its SHA-256 is kept.
 
 | | Personal access token | API client |
 |---|---|---|
@@ -144,6 +146,7 @@ All need a token, and most a [scope](#scopes).
 | `GET /api/v1/containers/{id}` | one container (`id` is the Docker container id) |
 | `GET /api/v1/containers/{id}/logs?tail=N` | `{container, tail, lines: […]}`; `tail` is `100`, `200`, `500` (default), `1000` or `2000`; unlike the web page there is no `all` |
 | `GET /api/v1/deployments` | the latest deployments across every stack, newest first (the dashboard's feed). `limit` (≤ 100, default 20) |
+| `GET /api/v1/deployments/{id}` | one of them: `status` is `queued`, `running`, `succeeded` or `failed` |
 | `GET /api/v1/events` | the events journal, newest first. Filters `host`, `kind`, `stack`; `limit` (≤ 200, default 100); page with `before=<time_nano of the last item>` |
 | `GET /api/v1/hosts/{id}/stats` | `{cpu_percent, cpu_cores, mem_used_bytes, mem_total_bytes, containers}`: every container added up |
 | `GET /api/v1/containers/{id}/stats` | `{cpu_percent, mem_used_bytes, mem_limit_bytes}` |
@@ -152,7 +155,39 @@ All need a token, and most a [scope](#scopes).
 | `POST /api/v1/containers/{id}/restart` | needs `containers:operate`. `204`. `503 agent_offline` when the host's agent is not connected |
 | `POST /api/v1/containers/{id}/stop` | same |
 
-Nothing here returns what the UI hides: no environment variables, no secrets, no deploy keys. Secrets, users and settings are not in the API; of the backups, only what they did, never where they go.
+Nothing here returns what the UI hides: no environment variables, and no secret is ever read back. Users and settings are not in the API; of the backups, only what they did, never where they go.
+
+## Stacks
+
+The same operations as the web's forms, under the same rules (`openapi.yaml` has the fields). **`stacks:write` with `stacks:deploy` is root on every host**: give the two only to what you would give a root shell.
+
+| | scope | |
+|---|---|---|
+| `POST /api/v1/stacks` | write | create; nothing is deployed |
+| `GET /api/v1/stacks/{id}` | write | the definition: compose file, source, secret **names**, public and deploy keys |
+| `DELETE /api/v1/stacks/{id}` | write | refused while deployed or deploying |
+| `PUT /api/v1/stacks/{id}/compose` | write | local stacks; the former file becomes a revision |
+| `GET /api/v1/stacks/{id}/revisions`, `POST …/revisions/{n}/restore` | write | |
+| `PUT /api/v1/stacks/{id}/secrets`, `DELETE …` | write | local stacks; all of them at once |
+| `POST /api/v1/stacks/{id}/rename` | write | |
+| `POST /api/v1/stacks/{id}/trigger` | write, and deploy for `webhook` or `polling` | Git stacks |
+| `POST /api/v1/stacks/{id}/source` | write, admins | branch and compose paths |
+| `POST /api/v1/stacks/{id}/deploy`, `…/undeploy` | deploy | `202 {deployment_id}` |
+
+A script that creates a stack and deploys it, with a personal access token holding `hosts:read`, `stacks:read`, `stacks:write` and `stacks:deploy`:
+
+```bash
+api() { curl -sS --fail-with-body -H "Authorization: Bearer $WHARF_TOKEN" -H "Content-Type: application/json" "$WHARF_URL/api/v1$1" "${@:2}"; }
+
+host=$(api /hosts | jq -r '.hosts[] | select(.name=="nas") | .id')
+jq -n --arg host "$host" --rawfile compose docker-compose.yml \
+  '{name: "whoami", source: "local", host: $host, compose_content: $compose}' | api /stacks -d @-
+dep=$(api /stacks/whoami/deploy -X POST | jq -r .deployment_id)
+until api "/deployments/$dep" | jq -e '.status == "succeeded" or .status == "failed"' >/dev/null; do sleep 3; done
+api "/deployments/$dep" | jq -r .status
+```
+
+The controller's certificate is its own unless you gave the API one: pass it to `curl` with `--cacert` rather than turning verification off.
 
 The `stats` figures are measured by the host's agent when asked, and nothing is stored: poll them only while they are on screen. CPU is in percent of one core, so it can exceed 100.
 

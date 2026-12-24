@@ -1147,6 +1147,7 @@
       "body": {
         "deployments": [
           {
+            "id": "demo-12",
             "stack_id": "worker",
             "stack": "worker",
             "host": "edge-1",
@@ -1156,6 +1157,7 @@
             "created_at": "2026-12-20T08:35:00Z"
           },
           {
+            "id": "demo-11",
             "stack_id": "web",
             "stack": "web",
             "host": "lab-1",
@@ -1165,6 +1167,7 @@
             "created_at": "2026-12-20T06:40:00Z"
           },
           {
+            "id": "demo-10",
             "stack_id": "monitoring",
             "stack": "monitoring",
             "host": "lab-1",
@@ -1174,6 +1177,7 @@
             "created_at": "2026-12-20T03:00:00Z"
           },
           {
+            "id": "demo-09",
             "stack_id": "media",
             "stack": "media",
             "host": "nas",
@@ -1183,6 +1187,7 @@
             "created_at": "2026-12-20T01:00:00Z"
           },
           {
+            "id": "demo-08",
             "stack_id": "blog",
             "stack": "blog",
             "host": "lab-1",
@@ -1192,6 +1197,7 @@
             "created_at": "2026-12-19T10:00:00Z"
           },
           {
+            "id": "demo-07",
             "stack_id": "web",
             "stack": "web",
             "host": "lab-1",
@@ -1201,6 +1207,7 @@
             "created_at": "2026-12-19T06:00:00Z"
           },
           {
+            "id": "demo-06",
             "stack_id": "backups",
             "stack": "backups",
             "host": "nas",
@@ -1210,6 +1217,7 @@
             "created_at": "2026-12-19T05:00:00Z"
           },
           {
+            "id": "demo-05",
             "stack_id": "blog",
             "stack": "blog",
             "host": "lab-1",
@@ -1219,6 +1227,7 @@
             "created_at": "2026-12-18T08:00:00Z"
           },
           {
+            "id": "demo-04",
             "stack_id": "worker",
             "stack": "worker",
             "host": "edge-1",
@@ -1228,6 +1237,7 @@
             "created_at": "2026-12-18T06:00:00Z"
           },
           {
+            "id": "demo-03",
             "stack_id": "media",
             "stack": "media",
             "host": "nas",
@@ -1237,6 +1247,7 @@
             "created_at": "2026-12-15T12:00:00Z"
           },
           {
+            "id": "demo-02",
             "stack_id": "monitoring",
             "stack": "monitoring",
             "host": "lab-1",
@@ -1246,6 +1257,7 @@
             "created_at": "2026-12-15T02:00:00Z"
           },
           {
+            "id": "demo-01",
             "stack_id": "web",
             "stack": "web",
             "host": "lab-1",
@@ -1263,6 +1275,7 @@
       "body": {
         "deployments": [
           {
+            "id": "demo-12",
             "stack_id": "worker",
             "stack": "worker",
             "host": "edge-1",
@@ -1272,6 +1285,7 @@
             "created_at": "2026-12-20T08:35:00Z"
           },
           {
+            "id": "demo-11",
             "stack_id": "web",
             "stack": "web",
             "host": "lab-1",
@@ -1281,6 +1295,7 @@
             "created_at": "2026-12-20T06:40:00Z"
           },
           {
+            "id": "demo-10",
             "stack_id": "monitoring",
             "stack": "monitoring",
             "host": "lab-1",

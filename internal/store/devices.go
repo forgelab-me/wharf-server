@@ -50,6 +50,8 @@ const deviceTouchEvery = 5 * time.Minute
 const (
 	ScopeHostsRead         = "hosts:read"
 	ScopeStacksRead        = "stacks:read"
+	ScopeStacksWrite       = "stacks:write"  // create, change, delete
+	ScopeStacksDeploy      = "stacks:deploy" // make them run; with write, root on the hosts
 	ScopeContainersRead    = "containers:read"
 	ScopeContainersLogs    = "containers:logs" // apart from read: logs can hold secrets
 	ScopeContainersOperate = "containers:operate"
@@ -71,8 +73,8 @@ func chosenScopes(asked []string) (string, bool) {
 
 // allScopes is every scope, in the order a token lists them.
 var allScopes = []string{
-	ScopeHostsRead, ScopeStacksRead, ScopeContainersRead, ScopeContainersLogs,
-	ScopeContainersOperate, ScopeEventsRead, ScopeBackupsRead,
+	ScopeHostsRead, ScopeStacksRead, ScopeStacksWrite, ScopeStacksDeploy, ScopeContainersRead,
+	ScopeContainersLogs, ScopeContainersOperate, ScopeEventsRead, ScopeBackupsRead,
 }
 
 // AllScopes returns every scope this version knows.

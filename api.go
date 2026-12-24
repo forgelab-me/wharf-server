@@ -34,8 +34,8 @@ import (
 // adding a field or an endpoint does not bump it.
 const apiVersion = 1
 
-// apiMaxBody bounds every request body: the largest thing the API accepts is
-// a sign-in form.
+// apiMaxBody bounds a request body, except where a compose file comes in (cf.
+// apiMaxStackBody): elsewhere the largest thing accepted is a sign-in form.
 const apiMaxBody = 64 << 10
 
 const deviceCtxKey ctxKey = 2
@@ -205,6 +205,22 @@ func (a *app) apiMux(withHooks bool) http.Handler {
 	mux.HandleFunc("GET /api/v1/hosts", a.apiAuth(apiRequireScope(store.ScopeHostsRead, a.apiHostsHandler)))
 	mux.HandleFunc("GET /api/v1/stacks", a.apiAuth(apiRequireScope(store.ScopeStacksRead, a.apiStacksHandler)))
 	mux.HandleFunc("GET /api/v1/deployments", a.apiAuth(apiRequireScope(store.ScopeStacksRead, a.apiDeploymentsHandler)))
+	mux.HandleFunc("GET /api/v1/deployments/{id}", a.apiAuth(apiRequireScope(store.ScopeStacksRead, a.apiDeploymentHandler)))
+
+	// Stacks as something to change (cf. api_stacks.go).
+	mux.HandleFunc("POST /api/v1/stacks", a.apiAuth(apiRequireScope(store.ScopeStacksWrite, a.apiCreateStackHandler)))
+	mux.HandleFunc("GET /api/v1/stacks/{id}", a.apiAuth(apiRequireScope(store.ScopeStacksWrite, a.apiStackHandler)))
+	mux.HandleFunc("DELETE /api/v1/stacks/{id}", a.apiAuth(apiRequireScope(store.ScopeStacksWrite, a.apiDeleteStackHandler)))
+	mux.HandleFunc("PUT /api/v1/stacks/{id}/compose", a.apiAuth(apiRequireScope(store.ScopeStacksWrite, a.apiStackComposeHandler)))
+	mux.HandleFunc("PUT /api/v1/stacks/{id}/secrets", a.apiAuth(apiRequireScope(store.ScopeStacksWrite, a.apiStackSecretsHandler)))
+	mux.HandleFunc("DELETE /api/v1/stacks/{id}/secrets", a.apiAuth(apiRequireScope(store.ScopeStacksWrite, a.apiClearStackSecretsHandler)))
+	mux.HandleFunc("POST /api/v1/stacks/{id}/rename", a.apiAuth(apiRequireScope(store.ScopeStacksWrite, a.apiRenameStackHandler)))
+	mux.HandleFunc("POST /api/v1/stacks/{id}/trigger", a.apiAuth(apiRequireScope(store.ScopeStacksWrite, a.apiStackTriggerHandler)))
+	mux.HandleFunc("POST /api/v1/stacks/{id}/source", a.apiAuth(apiRequireScope(store.ScopeStacksWrite, a.apiStackSourceHandler)))
+	mux.HandleFunc("GET /api/v1/stacks/{id}/revisions", a.apiAuth(apiRequireScope(store.ScopeStacksWrite, a.apiStackRevisionsHandler)))
+	mux.HandleFunc("POST /api/v1/stacks/{id}/revisions/{revision}/restore", a.apiAuth(apiRequireScope(store.ScopeStacksWrite, a.apiRestoreStackRevisionHandler)))
+	mux.HandleFunc("POST /api/v1/stacks/{id}/deploy", a.apiAuth(apiRequireScope(store.ScopeStacksDeploy, a.apiStackActionHandler("deploy"))))
+	mux.HandleFunc("POST /api/v1/stacks/{id}/undeploy", a.apiAuth(apiRequireScope(store.ScopeStacksDeploy, a.apiStackActionHandler("undeploy"))))
 	mux.HandleFunc("GET /api/v1/containers", a.apiAuth(apiRequireScope(store.ScopeContainersRead, a.apiContainersHandler)))
 	mux.HandleFunc("GET /api/v1/containers/{id}", a.apiAuth(apiRequireScope(store.ScopeContainersRead, a.apiContainerHandler)))
 	mux.HandleFunc("GET /api/v1/containers/{id}/logs", a.apiAuth(apiRequireScope(store.ScopeContainersLogs, a.apiContainerLogsHandler)))

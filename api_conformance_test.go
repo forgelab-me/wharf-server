@@ -281,6 +281,23 @@ func TestTheRealAnswersMatchTheContract(t *testing.T) {
 	get("listDeployments", "/api/v1/deployments")
 	get("listEvents", "/api/v1/events")
 
+	if err := f.a.store.ApproveHost(c.HostID, "root"); err != nil {
+		t.Fatal(err)
+	}
+	writer := f.patToken(t, "alice", store.ScopeStacksRead, store.ScopeStacksWrite, store.ScopeStacksDeploy)
+	if resp := f.do(t, "POST", "/api/v1/stacks", writer, map[string]string{"name": "notes", "source": "local", "host": c.HostID, "compose_content": "services: {}"}, nil); resp.StatusCode != 201 {
+		t.Fatalf("createStack = %d", resp.StatusCode)
+	}
+	var queued struct {
+		DeploymentID string `json:"deployment_id"`
+	}
+	f.do(t, "PUT", "/api/v1/stacks/notes/compose", writer, map[string]string{"compose_content": "services: {a: {image: nginx}}"}, nil)
+	f.do(t, "POST", "/api/v1/stacks/notes/deploy", writer, nil, &queued)
+	sess.Token = writer
+	get("getStack", "/api/v1/stacks/notes")
+	get("listStackRevisions", "/api/v1/stacks/notes/revisions")
+	get("getDeployment", "/api/v1/deployments/"+queued.DeploymentID)
+
 	var info json.RawMessage
 	f.do(t, "GET", "/api/v1/info", "", nil, &info)
 	s.conforms(t, "getInfo", info)

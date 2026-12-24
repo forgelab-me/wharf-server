@@ -20,6 +20,8 @@ type scopeChoice struct{ Scope, Label string }
 var scopeLabels = map[string]string{
 	store.ScopeHostsRead:         "Hosts",
 	store.ScopeStacksRead:        "Stacks and deployments",
+	store.ScopeStacksWrite:       "Create, change and delete stacks (with deploy: root on the hosts)",
+	store.ScopeStacksDeploy:      "Deploy and undeploy stacks (with write: root on the hosts)",
 	store.ScopeContainersRead:    "Containers",
 	store.ScopeContainersLogs:    "Container logs (they can hold secrets)",
 	store.ScopeContainersOperate: "Restart and stop containers",

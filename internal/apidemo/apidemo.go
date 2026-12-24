@@ -63,6 +63,7 @@ type Container struct {
 }
 
 type Deployment struct {
+	ID        string `json:"id"`
 	StackID   string `json:"stack_id"`
 	Stack     string `json:"stack"`
 	Host      string `json:"host"`
@@ -303,7 +304,8 @@ func Load(now time.Time) (*Dataset, error) {
 		}})
 	}
 	sort.SliceStable(deps, func(i, j int) bool { return deps[i].at.After(deps[j].at) })
-	for _, x := range deps {
+	for i, x := range deps {
+		x.d.ID = fmt.Sprintf("demo-%02d", len(deps)-i) // counted from the oldest
 		d.Deployments = append(d.Deployments, x.d)
 	}
 
