@@ -15,7 +15,7 @@ All notable changes to `wharf-server` are documented here. Format loosely follow
 
 ### Changed
 - The step from an identity provider's code to a Wharf account (groups, roles, allowlist, first-login provisioning) moved out of `oidcCallbackHandler` into `oidcAuthenticate`, shared by the web sign-in and the app's, so the two cannot drift. The web sign-in behaves as before (tested against a stand-in provider).
-- Restarting or stopping a container is now `runContainerCommand` (`actions_containers.go`), called by both the UI's button and the API; the files named `actions_*.go` may not import `net/http` or use `*app` (checked by a test), so they can become a package later as they are.
+- What restarting, stopping and removing a container do is written once, in `internal/actions`, for both the web buttons and the API. The package knows nothing of HTTP (checked by a test). Nothing changes in use.
 - New table `devices`, created at start-up; nothing to migrate and nothing to undo when going back to 0.36.1.
 
 ### Fixed
