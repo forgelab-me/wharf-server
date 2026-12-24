@@ -17,7 +17,7 @@
       <tr>
         <td>{{.Name}}</td>
         {{if $.All}}<td>{{.Username}}</td>{{end}}
-        <td class="muted" title="{{.Scope}}">{{if or (.Has "stacks:write") (.Has "stacks:deploy")}}Can manage stacks{{else if .Has "containers:operate"}}Can restart and stop{{else}}Read only{{end}}</td>
+        <td class="muted" title="{{.Scope}}">{{if .Configures}}Can configure{{else if .Has "containers:operate"}}Can restart and stop{{else}}Read only{{end}}</td>
         <td class="muted">{{.CreatedAt}}</td>
         <td class="muted">{{if .LastUsedAt}}{{.LastUsedAt}}{{else}}never{{end}}</td>
         <td class="muted">{{.ExpiresAt}}</td>

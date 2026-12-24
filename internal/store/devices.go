@@ -49,6 +49,7 @@ const deviceTouchEvery = 5 * time.Minute
 // scope never gives more than the account has.
 const (
 	ScopeHostsRead         = "hosts:read"
+	ScopeHostsWrite        = "hosts:write" // enroll, approve, name
 	ScopeStacksRead        = "stacks:read"
 	ScopeStacksWrite       = "stacks:write"  // create, change, delete
 	ScopeStacksDeploy      = "stacks:deploy" // make them run; with write, root on the hosts
@@ -57,6 +58,10 @@ const (
 	ScopeContainersOperate = "containers:operate"
 	ScopeEventsRead        = "events:read"
 	ScopeBackupsRead       = "backups:read"
+	ScopeGitRead           = "git:read" // the shared connections, never their secrets
+	ScopeGitWrite          = "git:write"
+	ScopeRegistriesRead    = "registries:read"
+	ScopeRegistriesWrite   = "registries:write"
 )
 
 // NeverExpires is the expiry of a token that only ends when it is revoked.
@@ -73,9 +78,28 @@ func chosenScopes(asked []string) (string, bool) {
 
 // allScopes is every scope, in the order a token lists them.
 var allScopes = []string{
-	ScopeHostsRead, ScopeStacksRead, ScopeStacksWrite, ScopeStacksDeploy, ScopeContainersRead,
-	ScopeContainersLogs, ScopeContainersOperate, ScopeEventsRead, ScopeBackupsRead,
+	ScopeHostsRead, ScopeHostsWrite, ScopeStacksRead, ScopeStacksWrite, ScopeStacksDeploy,
+	ScopeContainersRead, ScopeContainersLogs, ScopeContainersOperate, ScopeEventsRead, ScopeBackupsRead,
+	ScopeGitRead, ScopeGitWrite, ScopeRegistriesRead, ScopeRegistriesWrite,
 }
+
+// AdminScope reports a scope that opens nothing to an operator's account.
+func AdminScope(scope string) bool {
+	switch scope {
+	case ScopeBackupsRead, ScopeGitWrite, ScopeRegistriesRead, ScopeRegistriesWrite:
+		return true
+	}
+	return false
+}
+
+// Configures reports a scope that changes what the controller holds or runs,
+// beyond restarting and stopping a container.
+func Configures(scope string) bool {
+	return strings.HasSuffix(scope, ":write") || strings.HasSuffix(scope, ":deploy")
+}
+
+// Configures reports a token holding any such scope.
+func (d Device) Configures() bool { return slices.ContainsFunc(d.Scopes(), Configures) }
 
 // AllScopes returns every scope this version knows.
 func AllScopes() []string { return slices.Clone(allScopes) }
@@ -88,7 +112,7 @@ func GrantScopes(asked []string) (scope string, ok bool) {
 	if len(asked) == 0 {
 		asked = []string{
 			ScopeHostsRead, ScopeStacksRead, ScopeContainersRead, ScopeContainersLogs,
-			ScopeEventsRead, ScopeBackupsRead,
+			ScopeEventsRead, ScopeBackupsRead, ScopeGitRead, ScopeRegistriesRead,
 		}
 	}
 	var granted []string

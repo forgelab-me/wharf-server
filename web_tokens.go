@@ -18,6 +18,11 @@ import (
 type scopeChoice struct{ Scope, Label string }
 
 var scopeLabels = map[string]string{
+	store.ScopeHostsWrite:        "Enroll, approve and name hosts",
+	store.ScopeGitRead:           "Shared Git connections",
+	store.ScopeGitWrite:          "Change shared Git connections",
+	store.ScopeRegistriesRead:    "Registry credentials (never the passwords)",
+	store.ScopeRegistriesWrite:   "Change registry credentials",
 	store.ScopeHostsRead:         "Hosts",
 	store.ScopeStacksRead:        "Stacks and deployments",
 	store.ScopeStacksWrite:       "Create, change and delete stacks (with deploy: root on the hosts)",
@@ -29,11 +34,11 @@ var scopeLabels = map[string]string{
 	store.ScopeBackupsRead:       "Backups",
 }
 
-// scopeChoices lists what can be ticked: backups are an admin's.
+// scopeChoices lists what can be ticked: some are an admin's.
 func scopeChoices(admin bool) []scopeChoice {
 	var out []scopeChoice
 	for _, s := range store.AllScopes() {
-		if admin || s != store.ScopeBackupsRead {
+		if admin || !store.AdminScope(s) {
 			out = append(out, scopeChoice{Scope: s, Label: scopeLabels[s]})
 		}
 	}
@@ -55,7 +60,7 @@ func (a *app) createAccessTokenHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	var scopes []string
 	for _, s := range r.PostForm["scope"] {
-		if s != store.ScopeBackupsRead || isAdmin(r.Context()) {
+		if !store.AdminScope(s) || isAdmin(r.Context()) {
 			scopes = append(scopes, s)
 		}
 	}
