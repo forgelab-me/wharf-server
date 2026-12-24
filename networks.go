@@ -40,7 +40,11 @@ func (a *app) deleteNetworksHandler(w http.ResponseWriter, r *http.Request) {
 		redirectWithError(w, r, "/networks", "No networks selected.")
 		return
 	}
-	_, failed := a.removeSelected(r.Context(), actions.Network, refs)
+	done, failed := a.removeSelected(r.Context(), actions.Network, refs)
+	// What was removed is in the journal even when something else could not be.
+	if len(done) > 0 {
+		a.audit(r, "network.delete", fmt.Sprintf("%d network(s)", len(done)), strings.Join(done, ", "))
+	}
 	if len(failed) > 0 {
 		redirectWithError(w, r, "/networks", fmt.Sprintf("%d of %d network(s) could not be removed: %s", len(failed), len(refs), strings.Join(failed, "; ")))
 		return
@@ -49,8 +53,7 @@ func (a *app) deleteNetworksHandler(w http.ResponseWriter, r *http.Request) {
 	// already happened on the real daemon, but host_networks only catches
 	// up once the agent's next debounced snapshot arrives, which this
 	// redirect routinely beats. cf. layout.html's poll-and-replace script.
-	a.audit(r, "network.delete", fmt.Sprintf("%d network(s)", len(refs)), strings.Join(refs, ", "))
-	http.Redirect(w, r, appendSavedMessage("/networks?refreshing=1", fmt.Sprintf("%d network(s) deleted", len(refs))), http.StatusSeeOther)
+	http.Redirect(w, r, appendSavedMessage("/networks?refreshing=1", fmt.Sprintf("%d network(s) deleted", len(done))), http.StatusSeeOther)
 }
 
 func (a *app) networksHandler(w http.ResponseWriter, r *http.Request) {

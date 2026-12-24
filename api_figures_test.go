@@ -20,6 +20,12 @@ import (
 // connectFakeAgent opens a tunnel for hostID whose agent answers each command with answer.
 func connectFakeAgent(t *testing.T, a *app, hostID string, answer func(action string) (bool, string)) {
 	t.Helper()
+	connectAgent(t, a, hostID, func(cmd tunnelMessage) (bool, string) { return answer(cmd.Action) })
+}
+
+// connectAgent is connectFakeAgent for an answer that depends on the whole command.
+func connectAgent(t *testing.T, a *app, hostID string, answer func(cmd tunnelMessage) (bool, string)) {
+	t.Helper()
 	ready := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, err := websocket.Accept(w, r, nil)
@@ -55,7 +61,7 @@ func connectFakeAgent(t *testing.T, a *app, hostID string, answer func(action st
 			if wsjson.Read(context.Background(), agent, &cmd) != nil {
 				return
 			}
-			ok, output := answer(cmd.Action)
+			ok, output := answer(cmd)
 			if wsjson.Write(context.Background(), agent, tunnelMessage{Type: "command_result", RequestID: cmd.RequestID, OK: ok, Output: output}) != nil {
 				return
 			}
