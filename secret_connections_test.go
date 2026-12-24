@@ -353,3 +353,18 @@ func TestAgentTooOldForSecretRefs(t *testing.T) {
 		t.Errorf("message = %q", msg)
 	}
 }
+
+func TestARefusedProviderChangeKeepsTheCredentials(t *testing.T) {
+	f := newSecretsFixture(t)
+	f.createGlobal(t, "taken", nil)
+	conn := f.createGlobal(t, "mine", map[string]string{"token": "first"})
+
+	form := url.Values{"name": {"taken"}, "cfg_address": {"https://bao.example.lan:8200"}, "cred_token": {"second"}}
+	code, loc := call(f.a.updateSecretProviderHandler, "/settings/secret-providers/"+conn.ID, form, map[string]string{"id": conn.ID})
+	if code != http.StatusSeeOther || redirectParam(t, loc, "error") == "" {
+		t.Fatalf("a taken name is refused: %d %s", code, loc)
+	}
+	if creds, _ := f.a.keys.SecretCredentials(conn.ID); creds["token"] != "first" {
+		t.Errorf("credentials = %v", creds)
+	}
+}
