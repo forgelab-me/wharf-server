@@ -30,10 +30,13 @@ func (a *app) destinations() actions.Destinations {
 	return actions.Destinations{DB: a.store, Keys: a.keys}
 }
 
-func s3FieldsFromForm(r *http.Request) s3Fields {
-	v := func(k string) string { return strings.TrimSpace(r.FormValue(k)) }
+func s3FieldsFromForm(r *http.Request) s3Fields { return s3FieldsFrom(r.FormValue) }
+
+// s3FieldsFrom reads a bucket's fields by their names, from a form or a body.
+func s3FieldsFrom(value func(string) string) s3Fields {
+	v := func(k string) string { return strings.TrimSpace(value(k)) }
 	return s3Fields{Name: v("name"), Endpoint: strings.TrimRight(v("endpoint"), "/"), Bucket: v("bucket"), Prefix: strings.Trim(v("prefix"), "/"),
-		Region: v("region"), AccessKey: v("access_key"), SecretKey: r.FormValue("secret_key"), CAPEM: v("ca_pem")}
+		Region: v("region"), AccessKey: v("access_key"), SecretKey: value("secret_key"), CAPEM: v("ca_pem")}
 }
 
 // s3Address is what a destination list shows: where the repositories are.
@@ -53,10 +56,13 @@ func destAddress(d store.BackupDestination) string {
 	return smbAddress(d.Config)
 }
 
-func smbFieldsFromForm(r *http.Request) smbFields {
-	v := func(k string) string { return strings.TrimSpace(r.FormValue(k)) }
+func smbFieldsFromForm(r *http.Request) smbFields { return smbFieldsFrom(r.FormValue) }
+
+// smbFieldsFrom is s3FieldsFrom for a share.
+func smbFieldsFrom(value func(string) string) smbFields {
+	v := func(k string) string { return strings.TrimSpace(value(k)) }
 	return smbFields{Name: v("name"), Server: v("server"), Share: v("share"), Folder: strings.Trim(v("folder"), "/"),
-		Version: v("version"), Username: v("username"), Domain: v("domain"), Password: r.FormValue("password")}
+		Version: v("version"), Username: v("username"), Domain: v("domain"), Password: value("password")}
 }
 
 func (a *app) volumeBackupDestinationsHandler(w http.ResponseWriter, r *http.Request) {

@@ -40,7 +40,8 @@ An app asks for the ones it needs and no more: they bound what a stolen token ca
 | `containers:read` | containers and their figures | yes |
 | `containers:logs` | logs, apart because they can hold secrets | yes |
 | `events:read` | the events journal | yes |
-| `backups:read` | what the backups did (administrators) | yes |
+| `backups:read` | [what the backups did, their destinations, jobs and snapshots](#volume-backups) (administrators) | yes |
+| `backups:write` | [change, run and restore volume backups](#volume-backups) (administrators) | never at a sign-in |
 | `containers:operate` | restart and stop | no |
 | `containers:write` | [remove a stopped container](#images-volumes-networks-and-clean-up) | never at a sign-in |
 | `images:read`, `volumes:read`, `networks:read` | what each host holds | yes |
@@ -163,7 +164,7 @@ All need a token, and most a [scope](#scopes).
 | `POST /api/v1/containers/{id}/restart` | needs `containers:operate`. `204`. `503 agent_offline` when the host's agent is not connected |
 | `POST /api/v1/containers/{id}/stop` | same |
 
-Nothing here returns what the UI hides: no environment variables, and no secret is ever read back. Users, sign-in and the controller's other settings are not in the API; of the backups, only what they did, never where they go.
+Nothing here returns what the UI hides: no environment variables, and no secret is ever read back. Users, sign-in and the controller's other settings are not in the API; of the backups, the controller's own backup can only be read.
 
 ## Stacks
 
@@ -253,6 +254,44 @@ A script that removes a host's images that no container runs:
 ```bash
 api "/images?host=$host" | jq -r '.images[] | select(.used_by == []) | .id' | sort -u |
   while read -r id; do api "/images/$host/$id" -X DELETE || true; done
+```
+
+## Volume backups
+
+For administrators, by the rules of the web pages. A password or secret key goes in and never comes out. The repository password is generated with the destination and **is not returned**: show it from the destination's page and keep a copy, restoring without this controller needs it. Browsing the files of a snapshot and the controller's own backup are not in the API.
+
+| | scope | |
+|---|---|---|
+| `GET /api/v1/backup-destinations` | `backups:read` | `{destinations: […]}` |
+| `POST /api/v1/backup-destinations` | `backups:write` | `type` `smb` or `s3`, then its fields |
+| `PUT` / `DELETE /api/v1/backup-destinations/{id}` | `backups:write` | a blank password or secret key keeps the stored one |
+| `POST /api/v1/backup-destinations/{id}/test` | `backups:write` | `{host_id}` → `{message}` |
+| `GET /api/v1/backup-jobs` | `backups:read` | `{jobs: […]}`, with `covers` and `repository` |
+| `POST /api/v1/backup-jobs`, `PUT` / `DELETE …/{id}` | `backups:write` | |
+| `POST /api/v1/backup-jobs/{id}/init` | `backups:write` | once, before the first run |
+| `POST /api/v1/backup-jobs/{id}/unlock` | `backups:write` | `{all}`; stale locks unless true |
+| `POST /api/v1/backup-jobs/{id}/run` | `backups:write` | `202` and the run |
+| `GET /api/v1/backup-jobs/{id}/snapshots?volume=` | `backups:read` | newest first |
+| `POST /api/v1/backup-jobs/{id}/restore` | `backups:write` | `{volume, snapshot, new_volume}`, `202` and the run |
+| `GET /api/v1/backup-runs/{id}` | `backups:read` | `status`: `running`, `success`, `warning` or `error` |
+
+A run that cannot start is refused with the reason (`409`, `502` or `503`) and stays in the job's history, as on the web.
+
+A script that backs up, then restores the latest snapshot of a volume into a new one:
+
+```bash
+follow() {
+  while :; do
+    run=$(api "/backup-runs/$1"); status=$(jq -r .status <<<"$run")
+    [ "$status" != running ] && break; sleep 10
+  done
+  jq -r '"\(.status) \(.message // "")"' <<<"$run"; [ "$status" = success ]
+}
+
+id=$(api "/backup-jobs/$job/run" -X POST | jq -r .id) && follow "$id"
+
+snapshot=$(api "/backup-jobs/$job/snapshots?volume=$volume" | jq -r '.snapshots[0].id')
+id=$(api "/backup-jobs/$job/restore" -d "{\"volume\":\"$volume\",\"snapshot\":\"$snapshot\"}" | jq -r .id) && follow "$id"
 ```
 
 ## Running it behind a proxy
