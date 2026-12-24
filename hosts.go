@@ -9,9 +9,8 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"strings"
-	"time"
 
+	"github.com/forgelab-me/wharf-server/internal/actions"
 	"github.com/forgelab-me/wharf-server/internal/store"
 )
 
@@ -57,9 +56,9 @@ func (a *app) hostsHandler(w http.ResponseWriter, r *http.Request) {
 // docker run command. Rendered directly, not redirected -- the clear value
 // exists only in this response, the store keeps just its hash.
 func (a *app) createEnrollmentTokenHandler(w http.ResponseWriter, r *http.Request) {
-	token, err := a.store.CreateEnrollmentToken(usernameFromContext(r.Context()), time.Hour)
+	token, _, err := a.hosts().EnrollmentToken(usernameFromContext(r.Context()))
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		webError(w, r, err)
 		return
 	}
 	a.audit(r, "host.enrollment_token", "", "")
@@ -134,22 +133,19 @@ func (a *app) hostViewHandler(w http.ResponseWriter, r *http.Request) {
 
 func (a *app) approveHostHandler(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if err := a.store.ApproveHost(id, usernameFromContext(r.Context())); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	if err := a.hosts().Approve(id, usernameFromContext(r.Context())); err != nil {
+		webError(w, r, err)
 		return
 	}
 	a.audit(r, "host.approve", id, "")
 	redirectWithSavedMessage(w, r, "/hosts", "Agent approved")
 }
 
-// rejectHostHandler serves POST /hosts/{id}/reject — the "Reject"
-// button was a disabled placeholder until now; wired straight to
-// RejectPendingHost's own status='pending' guard rather than repeating
-// that check here.
+// rejectHostHandler serves POST /hosts/{id}/reject.
 func (a *app) rejectHostHandler(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if err := a.store.RejectPendingHost(id); err != nil {
-		redirectWithError(w, r, "/hosts", "could not reject this host: "+err.Error())
+	if err := a.hosts().Reject(id); err != nil {
+		webFail(w, r, "/hosts", err)
 		return
 	}
 	a.audit(r, "host.reject", id, "")
@@ -163,9 +159,9 @@ func (a *app) rejectHostHandler(w http.ResponseWriter, r *http.Request) {
 // set or changed any time afterward.
 func (a *app) setHostAddressHandler(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	address := strings.TrimSpace(r.FormValue("address"))
-	if err := a.store.SetHostAddress(id, address); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	address, err := a.hosts().SetAddress(id, r.FormValue("address"))
+	if err != nil {
+		webError(w, r, err)
 		return
 	}
 	a.audit(r, "host.set_address", id, address)
@@ -177,15 +173,14 @@ func (a *app) setHostAddressHandler(w http.ResponseWriter, r *http.Request) {
 // change any time, unlike the id every foreign key actually references.
 func (a *app) setHostNameHandler(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	name := strings.TrimSpace(r.FormValue("name"))
-	if name == "" {
-		redirectWithError(w, r, "/hosts/"+id, "name can't be empty")
-		return
-	}
-	if err := a.store.SetHostName(id, name); err != nil {
-		redirectWithError(w, r, "/hosts/"+id, err.Error())
+	name, err := a.hosts().Rename(id, r.FormValue("name"))
+	if err != nil {
+		webFail(w, r, "/hosts/"+id, err)
 		return
 	}
 	a.audit(r, "host.rename", id, name)
 	redirectWithSaved(w, r, "/hosts/"+id)
 }
+
+// hosts is the host operations (internal/actions) over this controller.
+func (a *app) hosts() actions.Hosts { return actions.Hosts{DB: a.store} }

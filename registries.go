@@ -10,7 +10,8 @@ package main
 
 import (
 	"net/http"
-	"strings"
+
+	"github.com/forgelab-me/wharf-server/internal/actions"
 )
 
 // registryType is one entry in the settings page's "Registry type"
@@ -67,67 +68,36 @@ func (a *app) settingsRegistriesHandler(w http.ResponseWriter, r *http.Request) 
 	render(w, r, "layout", "settings_registries.html", data)
 }
 
-// setRegistryCredentialHandler serves POST /settings/registries. Always
-// an import, same as a Git connection's HTTP credential — Wharf has no
-// way to mint a registry password/PAT itself, only the registry does.
-// host is free text (unlike the old two-option dropdown): any host that
-// speaks the Docker Registry v2 protocol works, cf.
-// internal/registry.Digest's WWW-Authenticate discovery.
-//
-// password is optional when host already has a credential (the
-// settings page's "Edit" action pre-fills name/type/username but never
-// the password back, cf. settings_registries.html) -- blank keeps
-// whatever's already stored instead of forcing it to be re-pasted just
-// to rename an entry or fix a typo'd username. Still required the first
-// time a host is configured.
+// setRegistryCredentialHandler serves POST /settings/registries. Always an
+// import, as for a Git connection's password: only the registry can mint one.
+// The form never carries the stored password back, so a blank one keeps it.
 func (a *app) setRegistryCredentialHandler(w http.ResponseWriter, r *http.Request) {
-	name := strings.TrimSpace(r.FormValue("name"))
-	host := strings.TrimSpace(strings.ToLower(r.FormValue("host")))
-	regType := r.FormValue("type")
-	username := strings.TrimSpace(r.FormValue("username"))
-	password := r.FormValue("password")
-	if host == "" || username == "" {
-		http.Error(w, "host and username are required", http.StatusBadRequest)
-		return
-	}
-	if password == "" {
-		_, existingPassword, ok, err := a.keys.RegistryCredential(host)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		if !ok {
-			http.Error(w, "password/token is required to add a new registry", http.StatusBadRequest)
-			return
-		}
-		password = existingPassword
-	}
-	if name == "" {
-		name = host
-	}
-	if err := a.keys.SetRegistryCredential(name, host, regType, username, password); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	reg, err := a.registries().Set(actions.Registry{
+		Name: r.FormValue("name"), Host: r.FormValue("host"), Type: r.FormValue("type"),
+		Username: r.FormValue("username"), Password: r.FormValue("password"),
+	})
+	if err != nil {
+		webError(w, r, err)
 		return
 	}
 	// Never the password/token -- host/username are already how the
 	// registry itself identifies this credential.
-	a.audit(r, "registry.set", host, "username "+username)
+	a.audit(r, "registry.set", reg.Host, "username "+reg.Username)
 	redirectWithSaved(w, r, "/settings/registries")
 }
 
 // deleteRegistryCredentialHandler serves POST
-// /settings/registries/{host}/delete. Deleting a credential doesn't
-// touch image_digest_cache -- the next poll simply goes back to
-// anonymous access for that host, which fails cleanly (private repos
-// 401/403) rather than serving a stale cached digest as if it were
-// still being checked with authority. It also stops being sent to
-// agents on future deploys.
+// /settings/registries/{host}/delete. The host is then reached anonymously,
+// and the credential stops being sent to agents on later deploys.
 func (a *app) deleteRegistryCredentialHandler(w http.ResponseWriter, r *http.Request) {
 	host := r.PathValue("host")
-	if err := a.keys.DeleteRegistryCredential(host); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	if err := a.registries().Delete(host); err != nil {
+		webError(w, r, err)
 		return
 	}
 	a.audit(r, "registry.delete", host, "")
 	redirectWithSavedMessage(w, r, "/settings/registries", "Registry credential removed")
 }
+
+// registries is the registry credential operations over this controller.
+func (a *app) registries() actions.Registries { return actions.Registries{Keys: a.keys} }
