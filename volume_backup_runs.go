@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/forgelab-me/wharf-server/internal/actions"
 	"github.com/forgelab-me/wharf-server/internal/store"
 	"github.com/robfig/cron/v3"
 )
@@ -30,16 +31,16 @@ func newVolumeBackups() *volumeBackups {
 }
 
 var (
-	safeVolumeName    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
+	safeVolumeName    = actions.VolumeNameRe
 	snapshotIDPattern = regexp.MustCompile(`^[a-f0-9]{8,64}$`)
 )
 
 // Names of what the agent is told, and of the secrets kept for a destination.
 const (
-	backupCredPrefix = "backup-dest-"
-	credSMBPassword  = "smb_password"
-	credS3Secret     = "s3_secret_key"
-	credRepoPassword = "repo_password"
+	backupCredPrefix = actions.BackupCredPrefix
+	credSMBPassword  = actions.CredSMBPassword
+	credS3Secret     = actions.CredS3Secret
+	credRepoPassword = actions.CredRepoPassword
 
 	// An agent gives up on a run after 12 hours; the controller gives up an hour later.
 	backupRunGiveUp = 13 * time.Hour
@@ -52,7 +53,7 @@ func backupRequestFor(dest store.BackupDestination, creds map[string]string, job
 	cfg := dest.Config
 	if dest.Type == destTypeS3 {
 		if creds[credS3Secret] == "" || creds[credRepoPassword] == "" {
-			return agentBackupRequest{}, errors.New("this destination has no secret key stored: edit it and set one")
+			return agentBackupRequest{}, refused(actions.KindConflict, "this destination has no secret key stored: edit it and set one")
 		}
 		return agentBackupRequest{
 			Dest: agentBackupDestination{
@@ -64,7 +65,7 @@ func backupRequestFor(dest store.BackupDestination, creds map[string]string, job
 		}, nil
 	}
 	if creds[credSMBPassword] == "" || creds[credRepoPassword] == "" {
-		return agentBackupRequest{}, errors.New("this destination has no password stored: edit it and set one")
+		return agentBackupRequest{}, refused(actions.KindConflict, "this destination has no password stored: edit it and set one")
 	}
 	return agentBackupRequest{
 		Dest: agentBackupDestination{
@@ -80,13 +81,27 @@ func backupRequestFor(dest store.BackupDestination, creds map[string]string, job
 func (a *app) requestForHost(destID, hostID string) (agentBackupRequest, error) {
 	dest, err := a.store.GetBackupDestination(destID)
 	if err != nil {
-		return agentBackupRequest{}, errors.New("that destination no longer exists")
+		return agentBackupRequest{}, refused(actions.KindNotFound, "that destination no longer exists")
 	}
 	creds, err := a.keys.SecretCredentials(backupCredID(destID))
 	if err != nil {
 		return agentBackupRequest{}, err
 	}
 	return backupRequestFor(dest, creds, store.BackupJob{HostID: hostID})
+}
+
+// refused is a refusal of an operation that is still the controller's own.
+func refused(kind actions.Kind, message string) error {
+	return &actions.Error{Kind: kind, Message: message}
+}
+
+// agentSaid marks an error that came back from the agent, unless it already
+// says what it is.
+func agentSaid(err error) error {
+	if err == nil || actions.KindOf(err) != actions.KindInternal {
+		return err
+	}
+	return refused(actions.KindAgentRefused, err.Error())
 }
 
 // backupAgent is what a backup needs of an agent: the tunnel, or a fake in a test.
@@ -120,23 +135,23 @@ func (a *app) noteRepo(destID, hostID string, initialized bool) {
 func (a *app) connectedAgent(hostID, destKind string) (backupAgent, error) {
 	h, err := a.store.GetHost(hostID)
 	if err != nil {
-		return nil, errors.New("that host no longer exists")
+		return nil, refused(actions.KindNotFound, "that host no longer exists")
 	}
 	if agentCannotBackUp(h.AgentVersion) {
-		return nil, errors.New(agentTooOldForBackups(h.AgentVersion))
+		return nil, refused(actions.KindConflict, agentTooOldForBackups(h.AgentVersion))
 	}
 	if destKind == destTypeS3 && agentCannotUseS3(h.AgentVersion) {
-		return nil, errors.New(agentTooOldForS3(h.AgentVersion))
+		return nil, refused(actions.KindConflict, agentTooOldForS3(h.AgentVersion))
 	}
 	if a.agentHook != nil {
 		if ag, ok := a.agentHook(hostID); ok {
 			return ag, nil
 		}
-		return nil, fmt.Errorf("the host %q is not connected right now", h.Name)
+		return nil, refused(actions.KindAgentOffline, fmt.Sprintf("the host %q is not connected right now", h.Name))
 	}
 	tc, ok := a.tunnels.get(hostID)
 	if !ok {
-		return nil, fmt.Errorf("the host %q is not connected right now", h.Name)
+		return nil, refused(actions.KindAgentOffline, fmt.Sprintf("the host %q is not connected right now", h.Name))
 	}
 	return tc, nil
 }
@@ -356,6 +371,23 @@ func unregisterVolumeBackup(a *app, jobID string) {
 	}
 }
 
+// backupJobs is the job operations over this controller.
+func (a *app) backupJobs() actions.BackupJobs {
+	return actions.BackupJobs{DB: a.store, Schedules: backupSchedules{a}}
+}
+
+// backupSchedules is the app's side of actions.BackupSchedules.
+type backupSchedules struct{ a *app }
+
+func (s backupSchedules) Check(schedule string) error {
+	_, err := cronParser.Parse(schedule)
+	return err
+}
+
+func (s backupSchedules) Start(job store.BackupJob) error { return registerVolumeBackup(s.a, job) }
+
+func (s backupSchedules) Stop(jobID string) { unregisterVolumeBackup(s.a, jobID) }
+
 // runScheduledVolumeBackup reloads the job at fire time: it may have been edited or disabled since.
 func runScheduledVolumeBackup(a *app, jobID string) {
 	job, err := a.store.GetBackupJob(jobID)
@@ -395,18 +427,4 @@ func giveUpOnLostRuns(a *app) {
 	} else if n > 0 {
 		log.Printf("backup: %d run(s) never reported and were marked lost", n)
 	}
-}
-
-// ---- small helpers shared by the pages
-
-func isAnonymousVolume(name string) bool {
-	if len(name) != 64 {
-		return false
-	}
-	for _, r := range name {
-		if !(r >= '0' && r <= '9' || r >= 'a' && r <= 'f') {
-			return false
-		}
-	}
-	return true
 }

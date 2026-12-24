@@ -3,15 +3,16 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"html/template"
 	"net/http"
+	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/forgelab-me/wharf-server/internal/actions"
 	"github.com/forgelab-me/wharf-server/internal/store"
 )
 
@@ -189,169 +190,64 @@ func (a *app) volumeBackupJobFormHandler(w http.ResponseWriter, r *http.Request)
 	render(w, r, "layout", "volume_backup_job.html", data)
 }
 
-// jobFromForm validates a job form against what exists now.
-func (a *app) jobFromForm(r *http.Request, existing *store.BackupJob) (store.BackupJob, error) {
-	job := store.BackupJob{}
-	if existing != nil {
-		job = *existing
-	}
-	job.Name = strings.TrimSpace(r.FormValue("name"))
-	if job.Name == "" || len(job.Name) > 80 {
-		return job, errors.New("give the job a name (80 characters at most)")
-	}
-	if existing == nil {
-		job.HostID = r.FormValue("host_id")
-	}
-	if _, err := a.store.GetHost(job.HostID); err != nil {
-		return job, errors.New("pick a host")
-	}
-	job.DestinationID = r.FormValue("destination_id")
-	if _, err := a.store.GetBackupDestination(job.DestinationID); err != nil {
-		return job, errors.New("pick a destination")
-	}
-
+// jobSpecFromForm reads the job form. What a job may say is checked in
+// internal/actions.
+func jobSpecFromForm(r *http.Request) actions.JobSpec {
 	r.ParseForm()
-	vols, _ := a.store.ListHostVolumes()
-	choices := hostVolumeChoices(vols, job.HostID)
-	known, projects := map[string]bool{}, map[string]bool{}
-	for _, c := range choices {
-		known[c.Name] = true
-		if c.Project != "" {
-			projects[c.Project] = true
-		}
-	}
-	const maxPicks = 500
-	job.Volumes, job.Stacks, job.Excluded = nil, nil, nil
-	for _, v := range r.Form["volumes"] {
-		if !known[v] && !(existing != nil && contains(existing.Volumes, v)) {
-			return job, fmt.Errorf("%q is not a named volume of this host", v)
-		}
-		job.Volumes = append(job.Volumes, v)
-	}
-	for _, s := range r.Form["stacks"] {
-		if !projectNameRe.MatchString(s) {
-			return job, fmt.Errorf("%q is not a stack name", s)
-		}
-		if !projects[s] && !(existing != nil && contains(existing.Stacks, s)) {
-			return job, fmt.Errorf("this host has no volume of the stack %q", s)
-		}
-		job.Stacks = append(job.Stacks, s)
-	}
-	for _, v := range r.Form["excluded"] {
-		if !safeVolumeName.MatchString(v) {
-			return job, fmt.Errorf("%q is not a volume name", v)
-		}
-		job.Excluded = append(job.Excluded, v)
-	}
-	if len(job.Volumes) > maxPicks || len(job.Stacks) > maxPicks || len(job.Excluded) > maxPicks {
-		return job, errors.New("too many volumes selected")
-	}
-	rules, err := parseLabelRules(r.FormValue("label_rules"))
-	if err != nil {
-		return job, err
-	}
-	job.LabelRules = rules
-	if len(job.Volumes)+len(job.Stacks)+len(job.LabelRules) == 0 {
-		return job, errors.New("pick at least one volume, one stack, or a label")
-	}
-
-	job.Schedule = strings.TrimSpace(r.FormValue("schedule"))
-	if job.Schedule != "" {
-		if _, err := cronParser.Parse(job.Schedule); err != nil {
-			return job, fmt.Errorf("the schedule is not a 5-field cron expression: %v", err)
-		}
-	}
-	job.Mode = r.FormValue("mode")
-	if job.Mode != "live" && job.Mode != "stop" {
-		return job, errors.New("pick a consistency mode")
-	}
-	ret := func(field string) (int, error) {
+	// a count that is no number is refused like one out of range
+	count := func(field string) int {
 		v := strings.TrimSpace(r.FormValue(field))
 		if v == "" {
-			return 0, nil
+			return 0
 		}
 		n, err := strconv.Atoi(v)
-		if err != nil || n < 0 || n > 9999 {
-			return 0, errors.New("retention counts are whole numbers from 0 to 9999")
+		if err != nil {
+			return -1
 		}
-		return n, nil
+		return n
 	}
-	if job.Retention.KeepLast, err = ret("keep_last"); err != nil {
-		return job, err
+	return actions.JobSpec{
+		Name: r.FormValue("name"), HostID: r.FormValue("host_id"), DestinationID: r.FormValue("destination_id"),
+		Volumes: r.Form["volumes"], Stacks: r.Form["stacks"], Excluded: r.Form["excluded"],
+		LabelRules: strings.Split(r.FormValue("label_rules"), "\n"),
+		Schedule:   r.FormValue("schedule"), Mode: r.FormValue("mode"),
+		Retention: store.BackupRetention{KeepLast: count("keep_last"), KeepDaily: count("keep_daily"), KeepWeekly: count("keep_weekly"), KeepMonthly: count("keep_monthly")},
+		Enabled:   r.FormValue("enabled") != "",
 	}
-	if job.Retention.KeepDaily, err = ret("keep_daily"); err != nil {
-		return job, err
-	}
-	if job.Retention.KeepWeekly, err = ret("keep_weekly"); err != nil {
-		return job, err
-	}
-	if job.Retention.KeepMonthly, err = ret("keep_monthly"); err != nil {
-		return job, err
-	}
-	job.Enabled = r.FormValue("enabled") != ""
-	return job, nil
 }
 
 func (a *app) saveVolumeBackupJobHandler(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	var existing *store.BackupJob
-	back := "/backups/jobs/new"
-	if id != "" {
-		j, err := a.store.GetBackupJob(id)
-		if err != nil {
-			http.NotFound(w, r)
-			return
+	spec := jobSpecFromForm(r)
+	var job store.BackupJob
+	var err error
+	event, back := "volume_backup.job_create", "/backups/jobs/new"
+	if id == "" {
+		if spec.HostID != "" {
+			back += "?host=" + url.QueryEscape(spec.HostID)
 		}
-		existing, back = &j, "/backups/jobs/"+id
-	} else if h := r.FormValue("host_id"); h != "" {
-		back += "?host=" + h
+		job, err = a.backupJobs().Create(spec)
+	} else {
+		event, back = "volume_backup.job_update", "/backups/jobs/"+id
+		job, err = a.backupJobs().Update(id, spec)
 	}
-	job, err := a.jobFromForm(r, existing)
-	if err != nil {
-		redirectWithError(w, r, back, err.Error())
+	if job.ID == "" {
+		webFail(w, r, back, err)
 		return
 	}
-	if existing == nil {
-		if job.ID, err = randomHex(8); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		if err := a.store.CreateBackupJob(job); err != nil {
-			redirectWithError(w, r, back, "could not create the job (name already taken?)")
-			return
-		}
-		a.audit(r, "volume_backup.job_create", job.Name, selectionSummary(job))
-	} else {
-		if err := a.store.UpdateBackupJob(job); err != nil {
-			redirectWithError(w, r, back, "could not save the job (name already taken?)")
-			return
-		}
-		a.audit(r, "volume_backup.job_update", job.Name, selectionSummary(job))
-	}
-	if err := registerVolumeBackup(a, job); err != nil {
-		redirectWithError(w, r, "/backups/jobs/"+job.ID, "saved, but the schedule could not be registered: "+err.Error())
+	a.audit(r, event, job.Name, selectionSummary(job))
+	if err != nil {
+		redirectWithError(w, r, "/backups/jobs/"+job.ID, err.Error())
 		return
 	}
 	redirectWithSavedMessage(w, r, "/backups/jobs/"+job.ID, "Job saved")
 }
 
 func (a *app) deleteVolumeBackupJobHandler(w http.ResponseWriter, r *http.Request) {
-	job, err := a.store.GetBackupJob(r.PathValue("id"))
+	id := r.PathValue("id")
+	job, err := a.backupJobs().Delete(id)
 	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	if running, _ := a.store.RunningBackupRuns(); len(running) > 0 {
-		for _, run := range running {
-			if run.JobID == job.ID {
-				redirectWithError(w, r, "/backups/jobs/"+job.ID, "a run of this job is in progress")
-				return
-			}
-		}
-	}
-	unregisterVolumeBackup(a, job.ID)
-	if err := a.store.DeleteBackupJob(job.ID); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		webFail(w, r, "/backups/jobs/"+id, err)
 		return
 	}
 	a.audit(r, "volume_backup.job_delete", job.Name, "")
@@ -408,6 +304,19 @@ func (a *app) testVolumeBackupJobHandler(w http.ResponseWriter, r *http.Request)
 	redirectWithSavedMessage(w, r, back, msg)
 }
 
+// initRepository creates the repository of a job's host on its destination.
+// already reports that there was one.
+func (a *app) initRepository(ctx context.Context, job store.BackupJob) (already bool, err error) {
+	if _, err := a.jobAgentAction(ctx, job, "backup_init"); err != nil {
+		if !strings.Contains(err.Error(), "already initialized") {
+			return false, agentSaid(err)
+		}
+		already = true
+	}
+	a.noteRepo(job.DestinationID, job.HostID, true)
+	return already, nil
+}
+
 func (a *app) initVolumeBackupJobHandler(w http.ResponseWriter, r *http.Request) {
 	job, err := a.store.GetBackupJob(r.PathValue("id"))
 	if err != nil {
@@ -415,23 +324,58 @@ func (a *app) initVolumeBackupJobHandler(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	back := "/backups/jobs/" + job.ID
-	if _, err := a.jobAgentAction(r.Context(), job, "backup_init"); err != nil {
-		if strings.Contains(err.Error(), "already initialized") {
-			a.noteRepo(job.DestinationID, job.HostID, true)
-			redirectWithSavedMessage(w, r, back, "The repository was already initialized: it is ready")
-			return
-		}
+	already, err := a.initRepository(r.Context(), job)
+	if err != nil {
 		redirectWithError(w, r, back, err.Error())
 		return
 	}
-	a.noteRepo(job.DestinationID, job.HostID, true)
+	if already {
+		redirectWithSavedMessage(w, r, back, "The repository was already initialized: it is ready")
+		return
+	}
 	a.audit(r, "volume_backup.repository_init", job.Name, "host "+a.hostName(job.HostID))
 	redirectWithSavedMessage(w, r, back, "The repository is initialized for this host")
 }
 
-// unlockVolumeBackupJobHandler removes the locks an interrupted run left in the
-// job's repository. Only the stale ones by default; with all=1 the live ones too,
-// which is refused while a run of this host and destination is in progress.
+// unlockRepository removes the locks an interrupted run left in the job's
+// repository. Only the stale ones by default; with all the live ones too, which
+// is refused while a run of this host and destination is in progress.
+func (a *app) unlockRepository(ctx context.Context, job store.BackupJob, all bool) error {
+	if h, err := a.store.GetHost(job.HostID); err == nil && agentCannotUnlock(h.AgentVersion) {
+		return refused(actions.KindConflict, "removing locks needs agent "+minAgentForUnlock+" or later (this host runs "+h.AgentVersion+"): update the agent first")
+	}
+	if all {
+		running, _ := a.store.RunningBackupRuns()
+		for _, run := range running {
+			if other, err := a.store.GetBackupJob(run.JobID); err == nil && other.HostID == job.HostID && other.DestinationID == job.DestinationID {
+				return refused(actions.KindConflict, "a run on this host and destination is in progress: removing every lock now would break it. Wait for it to finish, or use Remove stale locks")
+			}
+		}
+	}
+
+	req, err := a.requestForHost(job.DestinationID, job.HostID)
+	if err != nil {
+		return err
+	}
+	req.UnlockAll = all
+	tc, err := a.connectedAgent(job.HostID, req.Dest.Kind)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, backupQuickWait+10*time.Second)
+	defer cancel()
+	_, err = tc.backupCommand(ctx, "backup_unlock", req)
+	return agentSaid(err)
+}
+
+// unlockDetail is what the audit log says an unlock removed.
+func (a *app) unlockDetail(job store.BackupJob, all bool) string {
+	if all {
+		return "all locks, host " + a.hostName(job.HostID)
+	}
+	return "stale locks, host " + a.hostName(job.HostID)
+}
+
 func (a *app) unlockVolumeBackupJobHandler(w http.ResponseWriter, r *http.Request) {
 	job, err := a.store.GetBackupJob(r.PathValue("id"))
 	if err != nil {
@@ -440,45 +384,15 @@ func (a *app) unlockVolumeBackupJobHandler(w http.ResponseWriter, r *http.Reques
 	}
 	back := "/backups/jobs/" + job.ID
 	all := r.FormValue("all") == "1"
-
-	if h, err := a.store.GetHost(job.HostID); err == nil && agentCannotUnlock(h.AgentVersion) {
-		redirectWithError(w, r, back, "removing locks needs agent "+minAgentForUnlock+" or later (this host runs "+h.AgentVersion+"): update the agent first")
-		return
-	}
-	if all {
-		running, _ := a.store.RunningBackupRuns()
-		for _, run := range running {
-			if other, err := a.store.GetBackupJob(run.JobID); err == nil && other.HostID == job.HostID && other.DestinationID == job.DestinationID {
-				redirectWithError(w, r, back, "a run on this host and destination is in progress: removing every lock now would break it. Wait for it to finish, or use Remove stale locks")
-				return
-			}
-		}
-	}
-
-	req, err := a.requestForHost(job.DestinationID, job.HostID)
-	if err != nil {
+	if err := a.unlockRepository(r.Context(), job, all); err != nil {
 		redirectWithError(w, r, back, err.Error())
 		return
 	}
-	req.UnlockAll = all
-	tc, err := a.connectedAgent(job.HostID, req.Dest.Kind)
-	if err != nil {
-		redirectWithError(w, r, back, err.Error())
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), backupQuickWait+10*time.Second)
-	defer cancel()
-	if _, err := tc.backupCommand(ctx, "backup_unlock", req); err != nil {
-		redirectWithError(w, r, back, err.Error())
-		return
-	}
-	detail := "stale locks, host " + a.hostName(job.HostID)
 	msg := "Stale locks removed from the repository. Test the destination to check it is free"
 	if all {
-		detail = "all locks, host " + a.hostName(job.HostID)
 		msg = "Every lock removed from the repository. Test the destination to check it is free"
 	}
-	a.audit(r, "volume_backup.repository_unlock", job.Name, detail)
+	a.audit(r, "volume_backup.repository_unlock", job.Name, a.unlockDetail(job, all))
 	redirectWithSavedMessage(w, r, back, msg)
 }
 
@@ -500,6 +414,32 @@ type snapshotRow struct {
 	ID, ShortID, Time string
 }
 
+// listSnapshots asks the host what the repository holds of one volume, newest
+// first.
+func (a *app) listSnapshots(ctx context.Context, job store.BackupJob, volume string) ([]snapshotInfo, error) {
+	req, err := a.requestForHost(job.DestinationID, job.HostID)
+	if err != nil {
+		return nil, err
+	}
+	tc, err := a.connectedAgent(job.HostID, req.Dest.Kind)
+	if err != nil {
+		return nil, err
+	}
+	req.Volume = volume
+	ctx, cancel := context.WithTimeout(ctx, backupQuickWait+10*time.Second)
+	defer cancel()
+	raw, err := tc.backupCommand(ctx, "backup_snapshots", req)
+	if err != nil {
+		return nil, agentSaid(err)
+	}
+	snaps, err := parseSnapshotList(raw)
+	if err != nil {
+		return nil, agentSaid(err)
+	}
+	sort.Slice(snaps, func(i, j int) bool { return snaps[i].Time > snaps[j].Time })
+	return snaps, nil
+}
+
 func (a *app) volumeBackupRestoreFormHandler(w http.ResponseWriter, r *http.Request) {
 	job, err := a.store.GetBackupJob(r.PathValue("id"))
 	if err != nil {
@@ -511,36 +451,22 @@ func (a *app) volumeBackupRestoreFormHandler(w http.ResponseWriter, r *http.Requ
 	if volume == "" && len(restorable) > 0 {
 		volume = restorable[0]
 	}
-	if !contains(restorable, volume) {
+	if !slices.Contains(restorable, volume) {
 		http.NotFound(w, r)
 		return
 	}
 	data := map[string]any{"Title": "Restore " + volume, "Nav": "backups", "Job": job, "Volume": volume,
 		"NewVolume": volume + "-restored", "Volumes": restorable}
 
-	req, err := a.requestForHost(job.DestinationID, job.HostID)
-	if err == nil {
-		var tc backupAgent
-		if tc, err = a.connectedAgent(job.HostID, req.Dest.Kind); err == nil {
-			req.Volume = volume
-			ctx, cancel := context.WithTimeout(r.Context(), backupQuickWait+10*time.Second)
-			defer cancel()
-			var raw []byte
-			if raw, err = tc.backupCommand(ctx, "backup_snapshots", req); err == nil {
-				var snaps []snapshotInfo
-				if snaps, err = parseSnapshotList(raw); err == nil {
-					sort.Slice(snaps, func(i, j int) bool { return snaps[i].Time > snaps[j].Time })
-					rows := make([]snapshotRow, 0, len(snaps))
-					for _, s := range snaps {
-						rows = append(rows, snapshotRow{ID: s.ID, ShortID: s.ShortID, Time: snapshotTime(s.Time)})
-					}
-					data["Snapshots"] = rows
-				}
-			}
-		}
-	}
+	snaps, err := a.listSnapshots(r.Context(), job, volume)
 	if err != nil {
 		data["LoadError"] = err.Error()
+	} else {
+		rows := make([]snapshotRow, 0, len(snaps))
+		for _, s := range snaps {
+			rows = append(rows, snapshotRow{ID: s.ID, ShortID: s.ShortID, Time: snapshotTime(s.Time)})
+		}
+		data["Snapshots"] = rows
 	}
 	render(w, r, "layout", "volume_backup_restore.html", data)
 }
@@ -553,6 +479,26 @@ func snapshotTime(raw string) string {
 	return t.UTC().Format("2006-01-02 15:04:05") // UTC, converted in the browser (data-utc)
 }
 
+// restoreVolume checks a restore that was asked for and starts it, into a new
+// volume. As for any run, a returned run with an error was recorded and did not
+// start.
+func (a *app) restoreVolume(job store.BackupJob, volume, newVolume, snapshot, actor string) (store.BackupRun, error) {
+	switch {
+	case !slices.Contains(a.restorableVolumes(job), volume):
+		return store.BackupRun{}, refused(actions.KindNotFound, "this job has no backup of that volume")
+	case !safeVolumeName.MatchString(newVolume):
+		return store.BackupRun{}, refused(actions.KindInvalid, "the new volume's name must start with a letter or digit and use only letters, digits, . _ -")
+	case !snapshotIDPattern.MatchString(snapshot):
+		return store.BackupRun{}, refused(actions.KindInvalid, "pick a snapshot")
+	}
+	return a.startVolumeRestore(job, snapshot, volume, newVolume, actor)
+}
+
+// restoreDetail is what the audit log says a restore brought back.
+func restoreDetail(volume, newVolume, snapshot string) string {
+	return volume + " → " + newVolume + " from " + snapshot[:8]
+}
+
 func (a *app) volumeBackupRestoreHandler(w http.ResponseWriter, r *http.Request) {
 	job, err := a.store.GetBackupJob(r.PathValue("id"))
 	if err != nil {
@@ -562,24 +508,15 @@ func (a *app) volumeBackupRestoreHandler(w http.ResponseWriter, r *http.Request)
 	volume := r.FormValue("volume")
 	newVolume := strings.TrimSpace(r.FormValue("new_volume"))
 	snapshot := strings.TrimSpace(r.FormValue("snapshot"))
-	back := "/backups/jobs/" + job.ID + "/restore?volume=" + volume
-	if !contains(a.restorableVolumes(job), volume) {
-		http.NotFound(w, r)
-		return
-	}
-	if !safeVolumeName.MatchString(newVolume) {
-		redirectWithError(w, r, back, "the new volume's name must start with a letter or digit and use only letters, digits, . _ -")
-		return
-	}
-	if !snapshotIDPattern.MatchString(snapshot) {
-		redirectWithError(w, r, back, "pick a snapshot")
-		return
-	}
-	run, err := a.startVolumeRestore(job, snapshot, volume, newVolume, usernameFromContext(r.Context()))
+	run, err := a.restoreVolume(job, volume, newVolume, snapshot, usernameFromContext(r.Context()))
 	if run.ID == "" && err != nil {
-		redirectWithError(w, r, back, err.Error())
+		if actions.KindOf(err) == actions.KindNotFound {
+			http.NotFound(w, r)
+			return
+		}
+		redirectWithError(w, r, "/backups/jobs/"+job.ID+"/restore?volume="+url.QueryEscape(volume), err.Error())
 		return
 	}
-	a.audit(r, "volume_backup.restore", job.Name, volume+" → "+newVolume+" from "+snapshot[:8])
+	a.audit(r, "volume_backup.restore", job.Name, restoreDetail(volume, newVolume, snapshot))
 	http.Redirect(w, r, "/backups/runs/"+run.ID, http.StatusSeeOther)
 }

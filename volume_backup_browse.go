@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -223,7 +224,7 @@ func (a *app) volumeBackupBrowseHandler(w http.ResponseWriter, r *http.Request) 
 	if volume == "" && len(volumes) > 0 {
 		volume = volumes[0]
 	}
-	if !contains(volumes, volume) {
+	if !slices.Contains(volumes, volume) {
 		http.NotFound(w, r)
 		return
 	}
@@ -363,7 +364,7 @@ func (a *app) volumeBackupDownloadHandler(w http.ResponseWriter, r *http.Request
 	snapshot := r.FormValue("snapshot")
 	archive := r.FormValue("archive")
 	p, perr := cleanSnapshotPath(r.FormValue("path"))
-	if !contains(a.restorableVolumes(job), volume) || perr != nil || !snapshotIDPattern.MatchString(snapshot) ||
+	if !slices.Contains(a.restorableVolumes(job), volume) || perr != nil || !snapshotIDPattern.MatchString(snapshot) ||
 		(archive != "" && archive != "tar" && archive != "zip") {
 		http.NotFound(w, r)
 		return

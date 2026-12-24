@@ -1,12 +1,11 @@
 package main
 
 import (
-	"errors"
 	"fmt"
-	"regexp"
 	"sort"
 	"strings"
 
+	"github.com/forgelab-me/wharf-server/internal/actions"
 	"github.com/forgelab-me/wharf-server/internal/store"
 )
 
@@ -16,16 +15,7 @@ import (
 // never taken, whatever else selects it. Cf. ARCHITECTURE.md, "Choisir les
 // volumes d'un job par stack et par label".
 
-// composeProjectLabel is the label Docker Compose puts on a volume it creates:
-// the project's name, which for a stack Wharf deployed is the stack's id.
-const composeProjectLabel = "com.docker.compose.project"
-
-var (
-	labelKeyRe    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$`)
-	projectNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)
-)
-
-const maxLabelRules = 20
+const composeProjectLabel = actions.ComposeProjectLabel
 
 // volumeChoice is a named volume of a host, with what its selection depends on.
 type volumeChoice struct {
@@ -34,14 +24,10 @@ type volumeChoice struct {
 	Labels  map[string]string `json:"l"`
 }
 
-// hostVolumeChoices lists the volumes of a host that a person made: no anonymous
-// volume, none of the temporary share volumes, only the local driver.
+// hostVolumeChoices lists the volumes of a host a job can take.
 func hostVolumeChoices(vols []store.HostVolume, hostID string) []volumeChoice {
 	var out []volumeChoice
-	for _, v := range vols {
-		if v.HostID != hostID || v.Driver != "local" || isAnonymousVolume(v.Name) || strings.HasPrefix(v.Name, "wharf-bk-") {
-			continue
-		}
+	for _, v := range actions.BackupVolumes(vols, hostID) {
 		out = append(out, volumeChoice{Name: v.Name, Project: v.Labels[composeProjectLabel], Labels: v.Labels})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
@@ -153,29 +139,9 @@ func (a *app) restorableVolumes(job store.BackupJob) []string {
 	return out
 }
 
-// parseLabelRules reads the textarea of a job: one rule per line, "key" or "key=value".
+// parseLabelRules reads the textarea of a job: one rule per line.
 func parseLabelRules(text string) ([]string, error) {
-	var rules []string
-	seen := map[string]bool{}
-	for _, line := range strings.Split(text, "\n") {
-		rule := strings.TrimSpace(line)
-		if rule == "" || seen[rule] {
-			continue
-		}
-		key, value, _ := strings.Cut(rule, "=")
-		switch {
-		case !labelKeyRe.MatchString(key):
-			return nil, fmt.Errorf("%q is not a label name: use letters, digits, . _ - and /", key)
-		case len(value) > 256 || strings.ContainsAny(value, "\r\x00"):
-			return nil, fmt.Errorf("the value of %q is not valid", key)
-		}
-		seen[rule] = true
-		rules = append(rules, rule)
-	}
-	if len(rules) > maxLabelRules {
-		return nil, errors.New("at most 20 label rules")
-	}
-	return rules, nil
+	return actions.LabelRules(strings.Split(text, "\n"))
 }
 
 // emptySelectionMessage says why a job covers nothing, in the words of what it selects.
