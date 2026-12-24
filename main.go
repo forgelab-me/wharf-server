@@ -146,7 +146,7 @@ func render(w http.ResponseWriter, r *http.Request, layoutTmpl, page string, dat
 			m["ServerUpdateAvailable"] = latestServer != "" && semverLess(version, latestServer)
 		}
 	}
-	tmpl, err := template.ParseFS(templatesFS, "web/templates/layout.html", "web/templates/"+page)
+	tmpl, err := template.New("layout.html").Funcs(templateFuncs).ParseFS(templatesFS, "web/templates/layout.html", "web/templates/"+page)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

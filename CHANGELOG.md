@@ -18,6 +18,9 @@ All notable changes to `wharf-server` are documented here. Format loosely follow
 - Restarting or stopping a container is now `runContainerCommand` (`actions_containers.go`), called by both the UI's button and the API; the files named `actions_*.go` may not import `net/http` or use `*app` (checked by a test), so they can become a package later as they are.
 - New table `devices`, created at start-up; nothing to migrate and nothing to undo when going back to 0.36.1.
 
+### Fixed
+- **An upgrade no longer shows new pages with the old stylesheet.** The stylesheet was always asked for at the same address, so a browser or a proxy (Cloudflare keeps a `.css` for four hours) could still hold the previous release's file: after 0.36.0 that showed as a *Skip to content* link at the top of every page. The address now carries a fingerprint of the file (`/static/style.css?v=…`), so it changes whenever the file does.
+
 ### Security
 - **A wrong password is in the audit log**, for an account that exists, from the web page as from the app, with the address it came from. Names that are no account are not kept.
 - **A sign-in through the identity provider no longer shows the provider's error.** Anyone could read it, address included; it is in the server's log now.
