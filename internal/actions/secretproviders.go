@@ -149,24 +149,22 @@ func (p SecretProviders) Update(id, name string, config, creds map[string]string
 	if err := connector.ValidateConfig(config); err != nil {
 		return conn, refuse(KindInvalid, err.Error())
 	}
-	// The credential group is replaced as a whole.
-	switch {
-	case clear:
-		if err := p.Keys.DeleteSecretCredentials(conn.ID); err != nil {
-			return conn, err
-		}
-	case len(creds) > 0:
+	if !clear && len(creds) > 0 {
 		if err := connector.ValidateCredentials(creds); err != nil {
 			return conn, refuse(KindInvalid, err.Error())
 		}
-		if err := p.Keys.SetSecretCredentials(conn.ID, creds); err != nil {
-			return conn, err
-		}
 	}
+	// The name first: a refused change leaves the stored credentials as they were.
 	if err := p.DB.UpdateSecretConnection(conn.ID, name, config); err != nil {
 		return conn, &Error{Kind: KindConflict, Message: "could not save (name already taken?)", cause: err}
 	}
 	conn.Name, conn.Config = name, config
+	switch {
+	case clear:
+		return conn, p.Keys.DeleteSecretCredentials(conn.ID)
+	case len(creds) > 0:
+		return conn, p.Keys.SetSecretCredentials(conn.ID, creds)
+	}
 	return conn, nil
 }
 
