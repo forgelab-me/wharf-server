@@ -71,7 +71,8 @@ type ImageChange struct {
 	Policy, Window, Block *string
 }
 
-// SetImage changes a service's update policy and returns what changed.
+// SetImage changes a service's update policy and returns what changed. All of
+// it is checked first: a refused change changes nothing.
 func (u UpdatePolicies) SetImage(stackID, service string, c ImageChange) ([]string, error) {
 	current, err := u.Image(stackID, service)
 	if err != nil {
@@ -84,7 +85,8 @@ func (u UpdatePolicies) SetImage(stackID, service string, c ImageChange) ([]stri
 		return refuse(KindConflict, "this setting is defined by the compose file ("+label+"): change it there")
 	}
 
-	var changes []string
+	var window, mode string
+	setWindow, setMode := false, false
 	if c.Policy != nil {
 		if !slices.Contains(UpdatePolicyNames, *c.Policy) {
 			return nil, refuse(KindInvalid, "invalid policy")
@@ -92,45 +94,53 @@ func (u UpdatePolicies) SetImage(stackID, service string, c ImageChange) ([]stri
 		if err := managed("policy", LabelUpdatePolicy); err != nil {
 			return nil, err
 		}
-		if err := u.DB.SetImagePolicy(stackID, service, *c.Policy); err != nil {
-			return nil, err
-		}
-		changes = append(changes, "policy -> "+*c.Policy)
 	}
 	if c.Window != nil {
-		window := strings.Join(strings.Fields(*c.Window), " ")
+		window = strings.Join(strings.Fields(*c.Window), " ")
 		if window != "" {
 			if err := u.CheckWindow(window); err != nil {
 				return nil, refuse(KindInvalid, "invalid window: "+err.Error())
 			}
 		}
-		if window != current.Window {
+		if setWindow = window != current.Window; setWindow {
 			if err := managed("window", LabelUpdateWindow); err != nil {
 				return nil, err
 			}
-			if err := u.DB.SetImageWindow(stackID, service, window); err != nil {
-				return nil, err
-			}
-			changes = append(changes, "window -> "+u.DescribeWindow(window))
 		}
 	}
 	if c.Block != nil {
-		mode := *c.Block
+		mode = *c.Block
 		if mode != "never" && mode != "worse" {
 			return nil, refuse(KindInvalid, "invalid gate")
 		}
-		if mode != current.BlockMode && !(mode == "never" && current.BlockMode == "") {
+		if setMode = mode != current.BlockMode && !(mode == "never" && current.BlockMode == ""); setMode {
 			if err := managed("block", LabelUpdateBlock); err != nil {
 				return nil, err
 			}
-			if err := u.DB.SetImageBlockMode(stackID, service, mode); err != nil {
-				return nil, err
-			}
-			if mode != "worse" {
-				_ = u.DB.ClearImageBlocked(stackID, service)
-			}
-			changes = append(changes, "gate -> "+mode)
 		}
+	}
+
+	var changes []string
+	if c.Policy != nil {
+		if err := u.DB.SetImagePolicy(stackID, service, *c.Policy); err != nil {
+			return nil, err
+		}
+		changes = append(changes, "policy -> "+*c.Policy)
+	}
+	if setWindow {
+		if err := u.DB.SetImageWindow(stackID, service, window); err != nil {
+			return changes, err
+		}
+		changes = append(changes, "window -> "+u.DescribeWindow(window))
+	}
+	if setMode {
+		if err := u.DB.SetImageBlockMode(stackID, service, mode); err != nil {
+			return changes, err
+		}
+		if mode != "worse" {
+			_ = u.DB.ClearImageBlocked(stackID, service)
+		}
+		changes = append(changes, "gate -> "+mode)
 	}
 	return changes, nil
 }
