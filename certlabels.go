@@ -11,13 +11,15 @@ import (
 	"strings"
 
 	"github.com/goccy/go-yaml"
+
+	"github.com/forgelab-me/wharf-server/internal/actions"
 )
 
 // labelCertPolicy is "pinned", "auto" or "propose". A stack's certificates are
 // read through its secrets.refs.yaml, not by one service, so the label is the
 // stack's: it applies to every certificate the stack reads, whichever service
 // carries it. Put it on the service that uses the certificates.
-const labelCertPolicy = "wharf.cert.policy"
+const labelCertPolicy = actions.LabelCertPolicy
 
 // parseCertLabel returns the policy the compose file declares ("" when none
 // does, or when what it says cannot be used) and why a label was not used. A

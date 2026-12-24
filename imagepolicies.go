@@ -7,11 +7,13 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/forgelab-me/wharf-server/internal/actions"
 	"github.com/forgelab-me/wharf-server/internal/registry"
 	"github.com/forgelab-me/wharf-server/internal/store"
 	"github.com/goccy/go-yaml"
@@ -207,101 +209,44 @@ func imagePolicyViewRows(a *app, stackID string) ([]imagePolicyViewRow, error) {
 	return rows, nil
 }
 
+// updatePolicies is the update policy operations over this controller.
+func (a *app) updatePolicies() actions.UpdatePolicies {
+	return actions.UpdatePolicies{
+		DB:             a.store,
+		CheckWindow:    func(spec string) error { _, err := parseUpdateWindow(spec); return err },
+		DescribeWindow: describeUpdateWindow,
+	}
+}
+
+// imagePolicyOf returns one service's policy row.
+func (a *app) imagePolicyOf(stackID, service string) (store.ImagePolicy, bool) {
+	p, err := a.updatePolicies().Image(stackID, service)
+	return p, err == nil
+}
+
 // setImagePolicyHandler serves POST /stacks/{id}/images/{service}/policy —
 // the pinned/auto/propose selector on the stack page.
 func (a *app) setImagePolicyHandler(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	service := r.PathValue("service")
 	r.ParseForm()
-
-	current, ok := a.imagePolicyOf(id, service)
-	if !ok {
-		http.NotFound(w, r)
-		return
+	// Only the fields the form carries are changed.
+	field := func(name string) *string {
+		if _, has := r.Form[name]; !has {
+			return nil
+		}
+		v := r.FormValue(name)
+		return &v
 	}
-	// A setting the compose file declares (wharf.update.* labels) is not the
-	// UI's to change: the file is what gets reviewed.
-	managed := func(key, label string) bool {
-		if !current.IsManaged(key) {
-			return false
-		}
-		http.Error(w, "this setting is defined by the compose file ("+label+"): change it there", http.StatusConflict)
-		return true
-	}
-
-	var changes []string
-	if _, has := r.Form["policy"]; has {
-		policy := r.FormValue("policy")
-		if policy != "pinned" && policy != "auto" && policy != "propose" {
-			http.Error(w, "invalid policy", http.StatusBadRequest)
-			return
-		}
-		if managed("policy", labelPolicy) {
-			return
-		}
-		if err := a.store.SetImagePolicy(id, service, policy); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		changes = append(changes, "policy -> "+policy)
-	}
-	if _, has := r.Form["window"]; has {
-		window := strings.Join(strings.Fields(r.FormValue("window")), " ")
-		if window != "" {
-			if _, err := parseUpdateWindow(window); err != nil {
-				http.Error(w, "invalid window: "+err.Error(), http.StatusBadRequest)
-				return
-			}
-		}
-		if window != current.Window {
-			if managed("window", labelWindow) {
-				return
-			}
-			if err := a.store.SetImageWindow(id, service, window); err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
-				return
-			}
-			changes = append(changes, "window -> "+describeUpdateWindow(window))
-		}
-	}
-	if _, has := r.Form["block"]; has {
-		mode := r.FormValue("block")
-		if mode != "never" && mode != "worse" {
-			http.Error(w, "invalid gate", http.StatusBadRequest)
-			return
-		}
-		if mode != current.BlockMode && !(mode == "never" && current.BlockMode == "") {
-			if managed("block", labelBlock) {
-				return
-			}
-			if err := a.store.SetImageBlockMode(id, service, mode); err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
-				return
-			}
-			if mode != "worse" {
-				_ = a.store.ClearImageBlocked(id, service)
-			}
-			changes = append(changes, "gate -> "+mode)
-		}
-	}
+	changes, err := a.updatePolicies().SetImage(id, service, actions.ImageChange{Policy: field("policy"), Window: field("window"), Block: field("block")})
 	if len(changes) > 0 {
 		a.audit(r, "stack.image_policy_change", id, service+" "+strings.Join(changes, ", "))
 	}
-	redirectWithSaved(w, r, "/stacks/"+id)
-}
-
-// imagePolicyOf returns one service's policy row.
-func (a *app) imagePolicyOf(stackID, service string) (store.ImagePolicy, bool) {
-	policies, err := a.store.ListImagePoliciesForStack(stackID)
 	if err != nil {
-		return store.ImagePolicy{}, false
+		webError(w, r, err)
+		return
 	}
-	for _, p := range policies {
-		if p.ServiceName == service {
-			return p, true
-		}
-	}
-	return store.ImagePolicy{}, false
+	redirectWithSaved(w, r, "/stacks/"+id)
 }
 
 // applyImageUpdateHandler serves POST /stacks/{id}/images/{service}/apply
@@ -310,30 +255,14 @@ func (a *app) imagePolicyOf(stackID, service string) (store.ImagePolicy, bool) {
 // for, whether or not it would have happened on its own).
 func (a *app) applyImageUpdateHandler(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	st, err := a.store.GetStack(id)
+	st, _, detail, err := a.updatePolicies().ApplyImage(id, r.PathValue("service"))
+	if errors.Is(err, actions.ErrDeployBusy) {
+		http.Redirect(w, r, "/stacks/"+id, http.StatusSeeOther)
+		return
+	}
 	if err != nil {
-		http.NotFound(w, r)
+		webError(w, r, err)
 		return
-	}
-	if st.Host == "" {
-		http.Error(w, "this stack has no target host assigned", http.StatusBadRequest)
-		return
-	}
-	if dep, ok, err := a.store.LatestDeploymentForStack(id); err == nil && ok {
-		if dep.Status == "queued" || dep.Status == "running" {
-			http.Redirect(w, r, "/stacks/"+id, http.StatusSeeOther)
-			return
-		}
-	}
-	if _, err := a.store.EnqueueDeployment(st.ID, st.Host, "image-update", "up"); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	detail := r.PathValue("service")
-	if p, ok := a.imagePolicyOf(id, detail); ok && p.BlockedDigest != "" {
-		// the gate holds this update back and a person chose to apply it anyway:
-		// the audit log says so, with what the gate had found
-		detail += " (applied anyway: " + p.BlockedReason + ")"
 	}
 	a.audit(r, "stack.image_update_apply", st.Name, detail)
 	redirectWithSavedMessage(w, r, "/stacks/"+id, "Update queued")

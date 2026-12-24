@@ -10,12 +10,14 @@ import (
 	"strings"
 
 	"github.com/goccy/go-yaml"
+
+	"github.com/forgelab-me/wharf-server/internal/actions"
 )
 
 const (
-	labelPolicy = "wharf.update.policy"
-	labelWindow = "wharf.update.window"
-	labelBlock  = "wharf.update.block"
+	labelPolicy = actions.LabelUpdatePolicy
+	labelWindow = actions.LabelUpdateWindow
+	labelBlock  = actions.LabelUpdateBlock
 )
 
 // serviceLabels is what one service's wharf.update.* labels say. A field is

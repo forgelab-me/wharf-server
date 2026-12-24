@@ -17,9 +17,10 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"strings"
 	"sync"
 	"time"
+
+	"github.com/forgelab-me/wharf-server/internal/actions"
 )
 
 // notificationCheckInterval covers the two periodic events (host
@@ -234,6 +235,11 @@ func (a *app) settingsNotificationsHandler(w http.ResponseWriter, r *http.Reques
 	render(w, r, "layout", "settings_notifications.html", data)
 }
 
+// notifications is the notification target operations over this controller.
+func (a *app) notifications() actions.Notifications {
+	return actions.Notifications{Keys: a.keys}
+}
+
 // setNotificationTargetHandler serves POST /settings/notifications. A
 // blank URL on a replace keeps the existing one, same "don't force
 // re-pasting a credential just to change something else" pattern as the
@@ -241,25 +247,8 @@ func (a *app) settingsNotificationsHandler(w http.ResponseWriter, r *http.Reques
 // here yet, but the convention stays consistent for when there is.
 func (a *app) setNotificationTargetHandler(w http.ResponseWriter, r *http.Request) {
 	kind := r.FormValue("kind")
-	if kind != "slack" && kind != "discord" && kind != "ntfy" && kind != "generic" {
-		http.Error(w, "invalid kind", http.StatusBadRequest)
-		return
-	}
-	url := strings.TrimSpace(r.FormValue("url"))
-	if url == "" {
-		existing, ok, err := a.keys.GetNotificationTarget()
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		if !ok {
-			http.Error(w, "a URL is required to configure a target for the first time", http.StatusBadRequest)
-			return
-		}
-		url = existing.URL
-	}
-	if err := a.keys.SetNotificationTarget(kind, url); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	if err := a.notifications().SetTarget(kind, r.FormValue("url")); err != nil {
+		webError(w, r, err)
 		return
 	}
 	// Never the URL -- it's the credential-shaped half of this, same
@@ -277,22 +266,26 @@ func (a *app) deleteNotificationTargetHandler(w http.ResponseWriter, r *http.Req
 	redirectWithSavedMessage(w, r, "/settings/notifications", "Notification target removed")
 }
 
+// testNotification sends a message to the configured target and waits for
+// its answer.
+func (a *app) testNotification() error {
+	target, err := a.notifications().Target()
+	if err != nil {
+		return err
+	}
+	if err := sendNotification(target.Kind, target.URL, "Wharf: test notification — if you can see this, it works."); err != nil {
+		return refused(actions.KindConflict, "test failed: "+err.Error())
+	}
+	return nil
+}
+
 // testNotificationHandler serves POST /settings/notifications/test --
 // synchronous, unlike a.notify's fire-and-forget: an admin clicking
 // "Send test" wants to know right away whether it actually worked, not
 // have a failure quietly logged server-side.
 func (a *app) testNotificationHandler(w http.ResponseWriter, r *http.Request) {
-	target, ok, err := a.keys.GetNotificationTarget()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	if !ok {
-		redirectWithError(w, r, "/settings/notifications", "configure a target first")
-		return
-	}
-	if err := sendNotification(target.Kind, target.URL, "Wharf: test notification — if you can see this, it works."); err != nil {
-		redirectWithError(w, r, "/settings/notifications", "test failed: "+err.Error())
+	if err := a.testNotification(); err != nil {
+		webFail(w, r, "/settings/notifications", err)
 		return
 	}
 	redirectWithSavedMessage(w, r, "/settings/notifications", "Test notification sent")
