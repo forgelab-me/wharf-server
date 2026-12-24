@@ -39,6 +39,7 @@ var scopeLabels = map[string]string{
 	store.ScopeContainersOperate: "Restart and stop containers",
 	store.ScopeEventsRead:        "Events",
 	store.ScopeBackupsRead:       "Backups",
+	store.ScopeBackupsWrite:      "Change, run and restore volume backups",
 }
 
 // scopeChoices lists what can be ticked: some are an admin's.

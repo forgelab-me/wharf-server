@@ -35,6 +35,12 @@ tags:
     description: |
       What Docker keeps on the hosts, and removing what is left over. The scopes that remove are `containers:write`,
       `images:write`, `volumes:write` and `networks:write`; like every `:write` scope, a sign-in never gives them.
+  - name: backups
+    description: |
+      Volume backups: destinations, jobs, runs and restores, for administrators, by the rules of the web pages.
+      `backups:write` is never given by a sign-in. A password or secret key goes in and never comes out, the
+      repository password included: show it once from the destination's page and keep a copy, a restore without
+      the controller needs it.
   - name: stacks
     description: |
       What describes a stack (scope `stacks:write`) and makes it run (`stacks:deploy`). Either scope alone is
@@ -1210,7 +1216,7 @@ paths:
       summary: What the backups did
       description: |
         The controller's own backup and every volume backup job, each with its latest runs (5 at most, restores
-        left out). Administrators only, like the web pages. Destinations and credentials are not part of the API.
+        left out). Administrators only, like the web pages. Where they go is in `listBackupDestinations` and `listBackupJobs`.
       responses:
         "200":
           description: The backups.
@@ -1219,6 +1225,331 @@ paths:
               schema: {$ref: "#/components/schemas/Backups"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/InsufficientScope"}
+
+  /api/v1/backup-destinations:
+    get:
+      operationId: listBackupDestinations
+      x-scope: backups:read
+      tags: [backups]
+      summary: Where volume backups can go
+      responses:
+        "200":
+          description: The destinations.
+          content:
+            application/json:
+              schema: {type: object, required: [destinations], properties: {destinations: {type: array, items: {$ref: "#/components/schemas/BackupDestination"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+    post:
+      operationId: createBackupDestination
+      x-scope: backups:write
+      tags: [backups]
+      summary: Add a share or a bucket
+      description: |
+        The repository password is generated and not returned.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/BackupDestinationInput"}
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/BackupDestination"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /api/v1/backup-destinations/{id}:
+    put:
+      operationId: updateBackupDestination
+      x-scope: backups:write
+      tags: [backups]
+      summary: Change a destination
+      description: |
+        Send every field. A blank `password` or `secret_key` keeps the stored one; the type cannot change.
+      parameters:
+        - {$ref: "#/components/parameters/DestinationId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/BackupDestinationInput"}
+      responses:
+        "200":
+          description: Saved.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/BackupDestination"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+    delete:
+      operationId: deleteBackupDestination
+      x-scope: backups:write
+      tags: [backups]
+      summary: Remove a destination no job writes to
+      description: |
+        What is stored there stays.
+      parameters:
+        - {$ref: "#/components/parameters/DestinationId"}
+      responses:
+        "204":
+          description: Removed.
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /api/v1/backup-destinations/{id}/test:
+    post:
+      operationId: testBackupDestination
+      x-scope: backups:write
+      tags: [backups]
+      summary: What a host sees of a destination
+      parameters:
+        - {$ref: "#/components/parameters/DestinationId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [host_id], properties: {host_id: {type: string}}}
+      responses:
+        "200":
+          description: It can be used; the message says how far.
+          content:
+            application/json:
+              schema: {type: object, required: [message], properties: {message: {type: string}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "502": {$ref: "#/components/responses/AgentError"}
+        "503": {$ref: "#/components/responses/AgentOffline"}
+
+  /api/v1/backup-jobs:
+    get:
+      operationId: listBackupJobs
+      x-scope: backups:read
+      tags: [backups]
+      summary: The volume backup jobs, and what each covers
+      responses:
+        "200":
+          description: The jobs.
+          content:
+            application/json:
+              schema: {type: object, required: [jobs], properties: {jobs: {type: array, items: {$ref: "#/components/schemas/VolumeJob"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+    post:
+      operationId: createBackupJob
+      x-scope: backups:write
+      tags: [backups]
+      summary: Create a job
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/VolumeJobInput"}
+      responses:
+        "201":
+          description: Created and scheduled.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/VolumeJob"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /api/v1/backup-jobs/{id}:
+    put:
+      operationId: updateBackupJob
+      x-scope: backups:write
+      tags: [backups]
+      summary: Replace what a job says
+      description: |
+        Send every field; the job stays on its host.
+      parameters:
+        - {$ref: "#/components/parameters/JobId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/VolumeJobInput"}
+      responses:
+        "200":
+          description: Saved.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/VolumeJob"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+    delete:
+      operationId: deleteBackupJob
+      x-scope: backups:write
+      tags: [backups]
+      summary: Remove a job and its history
+      description: |
+        Its snapshots stay on the destination.
+      parameters:
+        - {$ref: "#/components/parameters/JobId"}
+      responses:
+        "204":
+          description: Removed.
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /api/v1/backup-jobs/{id}/init:
+    post:
+      operationId: initBackupRepository
+      x-scope: backups:write
+      tags: [backups]
+      summary: Create the repository of the job's host on its destination
+      description: |
+        Needed once before the first run. Also `204` when there already is one.
+      parameters:
+        - {$ref: "#/components/parameters/JobId"}
+      responses:
+        "204":
+          description: The repository is ready.
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "502": {$ref: "#/components/responses/AgentError"}
+        "503": {$ref: "#/components/responses/AgentOffline"}
+
+  /api/v1/backup-jobs/{id}/unlock:
+    post:
+      operationId: unlockBackupRepository
+      x-scope: backups:write
+      tags: [backups]
+      summary: Remove the locks an interrupted run left
+      description: |
+        Only stale ones, unless `all` is true, which is refused while a run of this host and destination is in progress.
+      parameters:
+        - {$ref: "#/components/parameters/JobId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, properties: {all: {type: boolean}}}
+      responses:
+        "204":
+          description: Removed.
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "502": {$ref: "#/components/responses/AgentError"}
+        "503": {$ref: "#/components/responses/AgentOffline"}
+
+  /api/v1/backup-jobs/{id}/run:
+    post:
+      operationId: runBackupJob
+      x-scope: backups:write
+      tags: [backups]
+      summary: Back up now
+      description: |
+        Follow it with `getBackupRun`. A run that cannot start is refused here and kept in the history.
+      parameters:
+        - {$ref: "#/components/parameters/JobId"}
+      responses:
+        "202":
+          description: Started.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/VolumeRun"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "502": {$ref: "#/components/responses/AgentError"}
+        "503": {$ref: "#/components/responses/AgentOffline"}
+
+  /api/v1/backup-jobs/{id}/snapshots:
+    get:
+      operationId: listSnapshots
+      x-scope: backups:read
+      tags: [backups]
+      summary: What can be restored of one volume
+      description: |
+        Asked to the host's agent, newest first.
+      parameters:
+        - {$ref: "#/components/parameters/JobId"}
+        - {name: volume, in: query, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: The snapshots.
+          content:
+            application/json:
+              schema: {type: object, required: [snapshots], properties: {snapshots: {type: array, items: {$ref: "#/components/schemas/Snapshot"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "502": {$ref: "#/components/responses/AgentError"}
+        "503": {$ref: "#/components/responses/AgentOffline"}
+
+  /api/v1/backup-jobs/{id}/restore:
+    post:
+      operationId: restoreVolume
+      x-scope: backups:write
+      tags: [backups]
+      summary: Restore a snapshot into a new volume
+      description: |
+        The volume it comes from is not touched. `new_volume` is `<volume>-restored` when left out.
+      parameters:
+        - {$ref: "#/components/parameters/JobId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [volume, snapshot], properties: {volume: {type: string}, snapshot: {type: string}, new_volume: {type: string}}}
+      responses:
+        "202":
+          description: Started.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/VolumeRun"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "502": {$ref: "#/components/responses/AgentError"}
+        "503": {$ref: "#/components/responses/AgentOffline"}
+
+  /api/v1/backup-runs/{id}:
+    get:
+      operationId: getBackupRun
+      x-scope: backups:read
+      tags: [backups]
+      summary: One run or restore
+      parameters:
+        - {$ref: "#/components/parameters/RunId"}
+      responses:
+        "200":
+          description: The run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/VolumeRun"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
 
   /api/v1/containers/{id}/restart:
     post:
@@ -1371,6 +1702,24 @@ components:
       required: true
       description: The network's name.
       schema: {type: string}
+    DestinationId:
+      name: id
+      in: path
+      required: true
+      description: The destination's id.
+      schema: {type: string}
+    JobId:
+      name: id
+      in: path
+      required: true
+      description: The job's id, as in the list of jobs.
+      schema: {type: string}
+    RunId:
+      name: id
+      in: path
+      required: true
+      description: The run's id.
+      schema: {type: string}
 
   responses:
     BadRequest:
@@ -1468,10 +1817,10 @@ components:
       enum: ["hosts:read", "hosts:write", "stacks:read", "stacks:write", "stacks:deploy", "containers:read",
              "containers:logs", "containers:operate", "events:read", "backups:read", "git:read", "git:write",
              "registries:read", "registries:write", "containers:write", "images:read", "images:write", "volumes:read",
-             "volumes:write", "networks:read", "networks:write"]
+             "volumes:write", "networks:read", "networks:write", "backups:write"]
       description: |
         What a token may do; each operation names its own in `x-scope`. The account's role applies on top, so a scope
-        never gives more than the account has (`backups:read`, `git:write`, both `registries` scopes and the removal of
+        never gives more than the account has (both `backups` scopes, `git:write`, both `registries` scopes and the removal of
         images, volumes and networks are for administrators). `containers:logs` is apart from `containers:read` because logs can hold secrets. No `:write`
         or `:deploy` scope is ever given by a sign-in.
 
@@ -1857,6 +2206,132 @@ components:
         finished_at: {type: string, format: date-time}
         message: {type: string}
         size: {type: integer, format: int64, description: The size of the controller's archive.}
+
+    BackupDestination:
+      type: object
+      required: [id, name, type, address]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        type: {type: string, enum: [smb, s3]}
+        address: {type: string, description: Where the repositories are.}
+        server: {type: string}
+        share: {type: string}
+        folder: {type: string}
+        version: {type: string}
+        username: {type: string}
+        domain: {type: string}
+        endpoint: {type: string}
+        bucket: {type: string}
+        prefix: {type: string}
+        region: {type: string}
+        access_key: {type: string}
+        ca_pem: {type: string}
+
+    BackupDestinationInput:
+      type: object
+      description: An SMB share (`server`, `share`, `username`, `password`) or an S3 bucket (`endpoint`, `bucket`, `access_key`, `secret_key`).
+      required: [name]
+      properties:
+        type: {type: string, enum: [smb, s3], description: Required to create.}
+        name: {type: string}
+        server: {type: string}
+        share: {type: string}
+        folder: {type: string}
+        version: {type: string, description: "SMB version, `3.0` when left out."}
+        username: {type: string}
+        domain: {type: string}
+        password: {type: string, writeOnly: true}
+        endpoint: {type: string, description: "`https://host[:port]`, no path."}
+        bucket: {type: string}
+        prefix: {type: string}
+        region: {type: string}
+        access_key: {type: string}
+        secret_key: {type: string, writeOnly: true}
+        ca_pem: {type: string, description: PEM certificates for an https endpoint of a private CA.}
+
+    Retention:
+      type: object
+      description: How many snapshots of each volume to keep. All zero keeps everything.
+      properties:
+        keep_last: {type: integer, minimum: 0, maximum: 9999}
+        keep_daily: {type: integer, minimum: 0, maximum: 9999}
+        keep_weekly: {type: integer, minimum: 0, maximum: 9999}
+        keep_monthly: {type: integer, minimum: 0, maximum: 9999}
+
+    VolumeJob:
+      type: object
+      required: [id, name, host_id, destination_id, volumes, stacks, excluded, label_rules, schedule, mode, retention, enabled, covers, repository]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        host_id: {type: string}
+        destination_id: {type: string}
+        volumes: {type: array, items: {type: string}}
+        stacks: {type: array, items: {type: string}}
+        excluded: {type: array, items: {type: string}}
+        label_rules: {type: array, items: {type: string}}
+        schedule: {type: string}
+        mode: {type: string, enum: [live, stop]}
+        retention: {$ref: "#/components/schemas/Retention"}
+        enabled: {type: boolean}
+        covers: {type: array, items: {type: string}, description: The volumes a run would take now.}
+        repository: {type: string, enum: [ready, missing, unknown]}
+
+    VolumeJobInput:
+      type: object
+      required: [name, destination_id]
+      properties:
+        name: {type: string}
+        host_id: {type: string, description: Required to create; a job stays on its host.}
+        destination_id: {type: string}
+        volumes: {type: array, items: {type: string}, description: Named one by one.}
+        stacks: {type: array, items: {type: string}, description: Every volume of these stacks, now and later.}
+        excluded: {type: array, items: {type: string}, description: Left out, whatever else takes them.}
+        label_rules: {type: array, items: {type: string}, description: "`key` or `key=value`."}
+        schedule: {type: string, description: "A five-field cron expression; empty: run by hand only."}
+        mode: {type: string, enum: [live, stop], description: "`live` when left out."}
+        retention: {$ref: "#/components/schemas/Retention"}
+        enabled: {type: boolean, description: "True when left out."}
+
+    VolumeRun:
+      type: object
+      required: [id, job_id, kind, trigger, status, volumes, started_at]
+      properties:
+        id: {type: string}
+        job_id: {type: string}
+        kind: {type: string, enum: [backup, restore]}
+        trigger: {type: string, description: "`manual` or `schedule`."}
+        status: {type: string, enum: [running, success, warning, error]}
+        code: {type: string}
+        message: {type: string}
+        volumes:
+          type: array
+          items:
+            type: object
+            required: [volume, status]
+            properties:
+              volume: {type: string}
+              status: {type: string}
+              snapshot_id: {type: string}
+              files_new: {type: integer}
+              files_changed: {type: integer}
+              files_unmodified: {type: integer}
+              data_added: {type: integer, format: int64}
+              total_bytes: {type: integer, format: int64}
+              message: {type: string}
+              retention: {type: string}
+        new_volume: {type: string, description: What a restore created.}
+        started_at: {type: string, format: date-time}
+        finished_at: {type: string, format: date-time}
+
+    Snapshot:
+      type: object
+      required: [id, short_id, time]
+      properties:
+        id: {type: string}
+        short_id: {type: string}
+        time: {type: string, format: date-time}
 
     Logs:
       type: object

@@ -39,7 +39,7 @@ var scopeConstants = map[string]string{
 	"ScopeNetworksRead": store.ScopeNetworksRead, "ScopeNetworksWrite": store.ScopeNetworksWrite,
 	"ScopeContainersRead": store.ScopeContainersRead, "ScopeContainersLogs": store.ScopeContainersLogs,
 	"ScopeContainersOperate": store.ScopeContainersOperate, "ScopeEventsRead": store.ScopeEventsRead,
-	"ScopeBackupsRead": store.ScopeBackupsRead,
+	"ScopeBackupsRead": store.ScopeBackupsRead, "ScopeBackupsWrite": store.ScopeBackupsWrite,
 }
 
 // apiRoutes reads the "METHOD /path" patterns registered in apiMux. What is

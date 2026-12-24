@@ -65,7 +65,8 @@ const (
 	ScopeNetworksWrite     = "networks:write" // remove
 	ScopeEventsRead        = "events:read"
 	ScopeBackupsRead       = "backups:read"
-	ScopeGitRead           = "git:read" // the shared connections, never their secrets
+	ScopeBackupsWrite      = "backups:write" // destinations, jobs, run, restore
+	ScopeGitRead           = "git:read"      // the shared connections, never their secrets
 	ScopeGitWrite          = "git:write"
 	ScopeRegistriesRead    = "registries:read"
 	ScopeRegistriesWrite   = "registries:write"
@@ -89,14 +90,14 @@ var allScopes = []string{
 	ScopeContainersRead, ScopeContainersLogs, ScopeContainersOperate, ScopeEventsRead, ScopeBackupsRead,
 	ScopeGitRead, ScopeGitWrite, ScopeRegistriesRead, ScopeRegistriesWrite,
 	ScopeContainersWrite, ScopeImagesRead, ScopeImagesWrite, ScopeVolumesRead, ScopeVolumesWrite,
-	ScopeNetworksRead, ScopeNetworksWrite,
+	ScopeNetworksRead, ScopeNetworksWrite, ScopeBackupsWrite,
 }
 
 // AdminScope reports a scope that opens nothing to an operator's account.
 func AdminScope(scope string) bool {
 	switch scope {
 	case ScopeBackupsRead, ScopeGitWrite, ScopeRegistriesRead, ScopeRegistriesWrite,
-		ScopeImagesWrite, ScopeVolumesWrite, ScopeNetworksWrite:
+		ScopeImagesWrite, ScopeVolumesWrite, ScopeNetworksWrite, ScopeBackupsWrite:
 		return true
 	}
 	return false
