@@ -28,6 +28,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 
+	"github.com/forgelab-me/wharf-server/internal/actions"
 	"github.com/forgelab-me/wharf-server/internal/store"
 )
 
@@ -423,4 +424,17 @@ var busyBackoff = func(attempt int) { time.Sleep(time.Duration(attempt+1) * 250 
 func isBusy(err error) bool {
 	msg := err.Error()
 	return strings.Contains(msg, "SQLITE_BUSY") || strings.Contains(msg, "database is locked")
+}
+
+// Command is *tunnelRegistry's side of actions.Agents.
+func (r *tunnelRegistry) Command(ctx context.Context, hostID, action, containerID string) (actions.Result, error) {
+	tc, ok := r.get(hostID)
+	if !ok {
+		return actions.Result{}, actions.ErrAgentOffline
+	}
+	reply, err := tc.sendCommand(ctx, action, containerID)
+	if err != nil {
+		return actions.Result{}, err
+	}
+	return actions.Result{OK: reply.OK, Output: reply.Output}, nil
 }

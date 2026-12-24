@@ -9,8 +9,8 @@
 //
 // What an endpoint *does* is not decided here: the handlers in api_*.go are
 // thin adapters, and anything with a rule in it (restarting a container, say)
-// lives in an actions_*.go file that knows nothing about HTTP, so the UI and
-// the API cannot disagree about it. api_architecture_test.go keeps it so.
+// lives in internal/actions, which knows nothing about HTTP, so the UI and the
+// API cannot disagree about it. A test in that package keeps it so.
 //
 // The contract (paths, bodies, error codes) is written in docs/api-v1.md.
 package main
@@ -20,11 +20,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/forgelab-me/wharf-server/internal/actions"
 	"github.com/forgelab-me/wharf-server/internal/store"
 )
 
@@ -126,6 +128,31 @@ func apiFail(w http.ResponseWriter, status int, code, message string) {
 	b.Error.Code = code
 	b.Error.Message = message
 	apiWriteJSON(w, status, b)
+}
+
+// apiFailAction words a refused operation (cf. internal/actions) as the API's
+// status and code. A fault that is not a refusal is logged, not described.
+func apiFailAction(w http.ResponseWriter, err error) {
+	status, code := http.StatusInternalServerError, "internal"
+	switch actions.KindOf(err) {
+	case actions.KindNotFound:
+		status, code = http.StatusNotFound, "not_found"
+	case actions.KindInvalid:
+		status, code = http.StatusBadRequest, "invalid_request"
+	case actions.KindConflict:
+		status, code = http.StatusConflict, "conflict"
+	case actions.KindAgentOffline:
+		status, code = http.StatusServiceUnavailable, "agent_offline"
+	case actions.KindAgentRefused:
+		status, code = http.StatusBadGateway, "agent_error"
+	case actions.KindAgentFailed:
+		status, code = http.StatusGatewayTimeout, "agent_error"
+	default:
+		log.Println("api:", err)
+		apiFail(w, status, code, "something went wrong")
+		return
+	}
+	apiFail(w, status, code, err.Error())
 }
 
 // apiDecode reads a JSON body into v. A body that is too large or not JSON is

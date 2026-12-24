@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
@@ -110,5 +111,61 @@ func TestRemoveContainerHandlerReachesTunnelLookupWhenAllowed(t *testing.T) {
 	}
 	if !strings.Contains(msg, "not currently connected") {
 		t.Fatalf("Location = %q, want the agent-not-connected error, not one of the earlier guards", msg)
+	}
+}
+
+// The restart and stop buttons, up to the agent and back: what is sent, where
+// the browser lands, and what the audit log keeps.
+func TestRestartAndStopButtons(t *testing.T) {
+	for name, c := range map[string]struct {
+		action, referer, lands, says, audited string
+		ok                                    bool
+		output                                string
+	}{
+		"restart from the list": {action: "restart", referer: "http://wharf/containers", lands: "/containers?", says: "Container restarted", audited: "container.restart", ok: true},
+		"stop from its page":    {action: "stop", lands: "/containers/" + removeTestContainerID + "?", says: "Container stopped", audited: "container.stop", ok: true},
+		"docker says no":        {action: "stop", lands: "/containers/" + removeTestContainerID + "?", says: "permission denied", output: "permission denied"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := removeTestFixture(t, "running", "")
+			container, err := a.store.GetHostContainerByID(removeTestContainerID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			asked := make(chan string, 1)
+			connectFakeAgent(t, a, container.HostID, func(action string) (bool, string) {
+				asked <- action
+				return c.ok, c.output
+			})
+
+			req := httptest.NewRequest("POST", "/containers/"+removeTestContainerID+"/"+c.action, nil)
+			req.SetPathValue("id", removeTestContainerID)
+			req.Header.Set("Referer", c.referer)
+			w := httptest.NewRecorder()
+			if c.action == "stop" {
+				a.stopContainerHandler(w, req)
+			} else {
+				a.restartContainerHandler(w, req)
+			}
+
+			if got := <-asked; got != c.action {
+				t.Errorf("the agent was asked to %q, want %q", got, c.action)
+			}
+			loc, _ := url.QueryUnescape(w.Header().Get("Location"))
+			if w.Code != http.StatusSeeOther || !strings.HasPrefix(loc, c.lands) || !strings.Contains(loc, c.says) {
+				t.Errorf("answered %d to %q, want %s...%s", w.Code, loc, c.lands, c.says)
+			}
+			entries, err := a.store.ListAudit(1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := ""
+			if len(entries) > 0 {
+				got = entries[0].Action
+			}
+			if got != c.audited {
+				t.Errorf("audit log has %q, want %q", got, c.audited)
+			}
+		})
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/forgelab-me/wharf-server/internal/actions"
 	"github.com/forgelab-me/wharf-server/internal/store"
 )
 
@@ -165,7 +166,7 @@ func (a *app) apiContainerLogsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	tc, ok := a.tunnels.get(c.HostID)
 	if !ok {
-		apiFail(w, http.StatusServiceUnavailable, "agent_offline", errAgentOffline.Error())
+		apiFail(w, http.StatusServiceUnavailable, "agent_offline", actions.ErrAgentOffline.Error())
 		return
 	}
 	tail := apiLogTail(r)

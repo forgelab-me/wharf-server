@@ -6,6 +6,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/forgelab-me/wharf-server/internal/actions"
 )
 
 // CPU and memory for the app, measured on demand by the hosts' agents: the same
@@ -38,7 +40,7 @@ type apiStackStats struct {
 func (a *app) apiAgentStats(w http.ResponseWriter, r *http.Request, hostID, action, containerID string) (string, bool) {
 	tc, ok := a.tunnels.get(hostID)
 	if !ok {
-		apiFail(w, http.StatusServiceUnavailable, "agent_offline", errAgentOffline.Error())
+		apiFail(w, http.StatusServiceUnavailable, "agent_offline", actions.ErrAgentOffline.Error())
 		return "", false
 	}
 	result, err := tc.sendCommand(r.Context(), action, containerID)

@@ -5,9 +5,12 @@
 package main
 
 import (
+	"log"
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/forgelab-me/wharf-server/internal/actions"
 )
 
 // appendQuery joins a query fragment ("k=v" or "k1=v1&k2=v2") onto path
@@ -74,4 +77,18 @@ func redirectWithSavedMessage(w http.ResponseWriter, r *http.Request, path, mess
 // its own query string.
 func appendSavedMessage(path, message string) string {
 	return appendQuery(path, "saved=1&saved_msg="+url.QueryEscape(message))
+}
+
+// webFail words a refused operation (cf. internal/actions) on a page: a 404 for
+// what does not exist, otherwise the banner on the page the form came from.
+func webFail(w http.ResponseWriter, r *http.Request, back string, err error) {
+	switch actions.KindOf(err) {
+	case actions.KindNotFound:
+		http.NotFound(w, r)
+	case actions.KindInternal:
+		log.Println("ui:", err)
+		http.Error(w, "something went wrong", http.StatusInternalServerError)
+	default:
+		redirectWithError(w, r, back, err.Error())
+	}
 }
