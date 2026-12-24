@@ -35,9 +35,7 @@ func (f *apiFixture) patToken(t *testing.T, user string, scopes ...string) strin
 
 // signInScopes is every scope a sign-in can give.
 func signInScopes() []string {
-	return slices.DeleteFunc(store.AllScopes(), func(s string) bool {
-		return s == store.ScopeStacksWrite || s == store.ScopeStacksDeploy
-	})
+	return slices.DeleteFunc(store.AllScopes(), store.Configures)
 }
 
 // Every route behind a token opens for its own scope and for no other.
@@ -45,6 +43,20 @@ func TestAPIEachRouteNeedsItsScope(t *testing.T) {
 	routes := []struct{ method, path, scope string }{
 		{"GET", "/api/v1/hosts", store.ScopeHostsRead},
 		{"GET", "/api/v1/hosts/nope/stats", store.ScopeHostsRead},
+		{"POST", "/api/v1/hosts/enrollment-token", store.ScopeHostsWrite},
+		{"POST", "/api/v1/hosts/nope/approve", store.ScopeHostsWrite},
+		{"POST", "/api/v1/hosts/nope/reject", store.ScopeHostsWrite},
+		{"POST", "/api/v1/hosts/nope/rename", store.ScopeHostsWrite},
+		{"POST", "/api/v1/hosts/nope/address", store.ScopeHostsWrite},
+		{"GET", "/api/v1/git-connections", store.ScopeGitRead},
+		{"POST", "/api/v1/git-connections", store.ScopeGitWrite},
+		{"DELETE", "/api/v1/git-connections/nope", store.ScopeGitWrite},
+		{"POST", "/api/v1/git-connections/nope/rename", store.ScopeGitWrite},
+		{"PUT", "/api/v1/git-connections/nope/credential", store.ScopeGitWrite},
+		{"POST", "/api/v1/git-connections/nope/regenerate-key", store.ScopeGitWrite},
+		{"GET", "/api/v1/registries", store.ScopeRegistriesRead},
+		{"PUT", "/api/v1/registries/ghcr.io", store.ScopeRegistriesWrite},
+		{"DELETE", "/api/v1/registries/ghcr.io", store.ScopeRegistriesWrite},
 		{"GET", "/api/v1/stacks", store.ScopeStacksRead},
 		{"GET", "/api/v1/deployments", store.ScopeStacksRead},
 		{"GET", "/api/v1/deployments/nope", store.ScopeStacksRead},
@@ -107,7 +119,7 @@ func TestAPIScopesAskedAtSignIn(t *testing.T) {
 
 	// Asking for nothing gives every read, and no way to act.
 	s := f.loginScopes(t, "alice")
-	reads := []string{"hosts:read", "stacks:read", "containers:read", "containers:logs", "events:read", "backups:read"}
+	reads := []string{"hosts:read", "stacks:read", "containers:read", "containers:logs", "events:read", "backups:read", "git:read", "registries:read"}
 	if !slices.Equal(s.Device.Scopes, reads) {
 		t.Errorf("default scopes = %v", s.Device.Scopes)
 	}
@@ -139,7 +151,7 @@ func TestAPIMeReportsWhatTheRoleAllows(t *testing.T) {
 		want []string
 	}{
 		{"root", signInScopes()},
-		{"alice", []string{"hosts:read", "stacks:read", "containers:read", "containers:logs", "containers:operate", "events:read"}},
+		{"alice", []string{"hosts:read", "stacks:read", "containers:read", "containers:logs", "containers:operate", "events:read", "git:read"}},
 	} {
 		s := f.loginScopes(t, c.user, store.AllScopes()...)
 		var me struct {

@@ -27,6 +27,10 @@ tags:
     description: What the app shows.
   - name: actions
     description: What acts on a container (scope `containers:operate`).
+  - name: setup
+    description: |
+      Hosts, and what they reach Git and registries with. Like every `:write` scope, `hosts:write`, `git:write` and
+      `registries:write` are never given by a sign-in. No key or password is ever read back.
   - name: stacks
     description: |
       What describes a stack (scope `stacks:write`) and makes it run (`stacks:deploy`). Either scope alone is
@@ -587,6 +591,290 @@ paths:
         "403": {$ref: "#/components/responses/InsufficientScope"}
         "404": {$ref: "#/components/responses/NotFound"}
 
+  /api/v1/hosts/enrollment-token:
+    post:
+      operationId: createEnrollmentToken
+      x-scope: hosts:write
+      tags: [setup]
+      summary: A token for one new agent
+      description: |
+        For administrators. The token is for one agent and lasts an hour. The agent then appears in `listHosts` as
+        `pending`, to approve.
+      responses:
+        "201":
+          description: The token, shown this once.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Enrollment"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+
+  /api/v1/hosts/{id}/approve:
+    post:
+      operationId: approveHost
+      x-scope: hosts:write
+      tags: [setup]
+      summary: Let a pending agent in
+      parameters:
+        - {$ref: "#/components/parameters/HostId"}
+      responses:
+        "204":
+          description: Approved.
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /api/v1/hosts/{id}/reject:
+    post:
+      operationId: rejectHost
+      x-scope: hosts:write
+      tags: [setup]
+      summary: Forget a pending agent
+      description: |
+        Only a `pending` host: an approved one is not removed this way (`409`).
+      parameters:
+        - {$ref: "#/components/parameters/HostId"}
+      responses:
+        "204":
+          description: Forgotten.
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /api/v1/hosts/{id}/rename:
+    post:
+      operationId: renameHost
+      x-scope: hosts:write
+      tags: [setup]
+      summary: Change a host's display name
+      description: |
+        The id does not change.
+      parameters:
+        - {$ref: "#/components/parameters/HostId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Rename"}
+      responses:
+        "204":
+          description: Renamed.
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /api/v1/hosts/{id}/address:
+    post:
+      operationId: setHostAddress
+      x-scope: hosts:write
+      tags: [setup]
+      summary: Where a host's published ports are reached
+      parameters:
+        - {$ref: "#/components/parameters/HostId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/HostAddress"}
+      responses:
+        "204":
+          description: Stored.
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /api/v1/git-connections:
+    get:
+      operationId: listGitConnections
+      x-scope: git:read
+      tags: [setup]
+      summary: The shared Git connections
+      responses:
+        "200":
+          description: Connections, without any private key or password.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [connections]
+                properties:
+                  connections:
+                    type: array
+                    items: {$ref: "#/components/schemas/GitConnection"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+    post:
+      operationId: createGitConnection
+      x-scope: git:write
+      tags: [setup]
+      summary: Add a shared Git connection
+      description: |
+        For administrators.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/NewGitConnection"}
+      responses:
+        "201":
+          description: Created. For `ssh_key`, add `public_key` to the repositories.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GitConnection"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /api/v1/git-connections/{id}:
+    delete:
+      operationId: deleteGitConnection
+      x-scope: git:write
+      tags: [setup]
+      summary: Remove a connection and its credential
+      description: |
+        For administrators. `409` while a stack uses it.
+      parameters:
+        - {$ref: "#/components/parameters/GitConnectionId"}
+      responses:
+        "204":
+          description: Removed.
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /api/v1/git-connections/{id}/rename:
+    post:
+      operationId: renameGitConnection
+      x-scope: git:write
+      tags: [setup]
+      summary: Change a connection's display name
+      description: |
+        For administrators. The id does not change.
+      parameters:
+        - {$ref: "#/components/parameters/GitConnectionId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Rename"}
+      responses:
+        "204":
+          description: Renamed.
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /api/v1/git-connections/{id}/credential:
+    put:
+      operationId: setGitCredential
+      x-scope: git:write
+      tags: [setup]
+      summary: Replace a username and password
+      description: |
+        For administrators, on an `http_password` connection. Without a `password`, the stored one stays.
+      parameters:
+        - {$ref: "#/components/parameters/GitConnectionId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/GitCredential"}
+      responses:
+        "204":
+          description: Stored.
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /api/v1/git-connections/{id}/regenerate-key:
+    post:
+      operationId: regenerateGitKey
+      x-scope: git:write
+      tags: [setup]
+      summary: Give an SSH connection a new key
+      description: |
+        For administrators. The old key stops working at once: every repository that had it needs the new one.
+      parameters:
+        - {$ref: "#/components/parameters/GitConnectionId"}
+      responses:
+        "200":
+          description: The connection, with its new `public_key`.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GitConnection"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /api/v1/registries:
+    get:
+      operationId: listRegistries
+      x-scope: registries:read
+      tags: [setup]
+      summary: The registry credentials
+      description: |
+        For administrators.
+      responses:
+        "200":
+          description: Credentials, without any password.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [registries]
+                properties:
+                  registries:
+                    type: array
+                    items: {$ref: "#/components/schemas/Registry"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+
+  /api/v1/registries/{host}:
+    put:
+      operationId: setRegistry
+      x-scope: registries:write
+      tags: [setup]
+      summary: Add or replace a registry's credential
+      description: |
+        For administrators. One credential per host name.
+        Without a `password`, the stored one stays.
+      parameters:
+        - {$ref: "#/components/parameters/RegistryHost"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/NewRegistry"}
+      responses:
+        "204":
+          description: Stored. It is sent to agents from the next deployment on.
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+    delete:
+      operationId: deleteRegistry
+      x-scope: registries:write
+      tags: [setup]
+      summary: Forget a registry's credential
+      description: |
+        For administrators.
+      parameters:
+        - {$ref: "#/components/parameters/RegistryHost"}
+      responses:
+        "204":
+          description: Removed. The registry is reached anonymously again.
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
   /api/v1/containers:
     get:
       operationId: listContainers
@@ -879,6 +1167,25 @@ components:
       description: The stack's id, as in the list of stacks.
       schema: {type: string}
 
+    HostId:
+      name: id
+      in: path
+      required: true
+      description: The host's id, as in the list of hosts.
+      schema: {type: string}
+    GitConnectionId:
+      name: id
+      in: path
+      required: true
+      description: The connection's id.
+      schema: {type: string}
+    RegistryHost:
+      name: host
+      in: path
+      required: true
+      description: The registry's host name, such as `ghcr.io`.
+      schema: {type: string}
+
   responses:
     BadRequest:
       description: "`invalid_request`."
@@ -972,13 +1279,68 @@ components:
 
     Scope:
       type: string
-      enum: ["hosts:read", "stacks:read", "stacks:write", "stacks:deploy", "containers:read", "containers:logs",
-             "containers:operate", "events:read", "backups:read"]
+      enum: ["hosts:read", "hosts:write", "stacks:read", "stacks:write", "stacks:deploy", "containers:read",
+             "containers:logs", "containers:operate", "events:read", "backups:read", "git:read", "git:write",
+             "registries:read", "registries:write"]
       description: |
         What a token may do; each operation names its own in `x-scope`. The account's role applies on top, so a scope
-        never gives more than the account has (`backups:read` is for administrators). `containers:logs` is apart from
-        `containers:read` because logs can hold secrets. `stacks:write` and `stacks:deploy` are never given by a
-        sign-in.
+        never gives more than the account has (`backups:read`, `git:write` and both `registries` scopes are for
+        administrators). `containers:logs` is apart from `containers:read` because logs can hold secrets. No `:write`
+        or `:deploy` scope is ever given by a sign-in.
+
+    Enrollment:
+      type: object
+      required: [token, expires_at, controller_fingerprint]
+      properties:
+        token: {type: string, description: "`wet_…`, for the agent's `--enrollment-token`."}
+        expires_at: {type: string, format: date-time}
+        controller_fingerprint: {type: string, description: "For the agent's `--controller-fingerprint`."}
+    HostAddress:
+      type: object
+      required: [address]
+      properties:
+        address: {type: string, description: A name or an IP address. Empty removes it.}
+    GitConnection:
+      type: object
+      required: [id, name, auth_kind, in_use]
+      properties:
+        id: {type: string, description: "What a stack's `git_connection_id` names."}
+        name: {type: string}
+        auth_kind: {type: string, enum: [ssh_key, http_password]}
+        in_use: {type: boolean}
+        public_key: {type: string, description: "`ssh_key` only: to add to the repositories."}
+        username: {type: string, description: "`http_password` only."}
+    NewGitConnection:
+      type: object
+      required: [name, auth_kind]
+      properties:
+        name: {type: string, description: The id is made from it.}
+        auth_kind: {type: string, enum: [ssh_key, http_password]}
+        private_key: {type: string, description: "`ssh_key`: a PEM key to import. Left out, one is generated."}
+        username: {type: string, description: "`http_password`: required."}
+        password: {type: string, format: password, description: "`http_password`: required. A token works."}
+    GitCredential:
+      type: object
+      required: [username]
+      properties:
+        username: {type: string}
+        password: {type: string, format: password}
+    Registry:
+      type: object
+      required: [host, name, type, username]
+      properties:
+        host: {type: string, examples: [ghcr.io]}
+        name: {type: string}
+        type: {type: string, description: "A label for the web page: `dockerhub`, `ghcr`, `gitlab`, `acr` or `custom`."}
+        username: {type: string}
+    NewRegistry:
+      type: object
+      required: [username]
+      properties:
+        username: {type: string}
+        password: {type: string, format: password, description: Required the first time for this host.}
+        name: {type: string, description: Left out, the host name.}
+        type: {type: string, default: custom}
 
     Info:
       type: object

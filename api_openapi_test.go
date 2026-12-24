@@ -31,6 +31,8 @@ type routeInfo struct {
 var scopeConstants = map[string]string{
 	"ScopeHostsRead": store.ScopeHostsRead, "ScopeStacksRead": store.ScopeStacksRead,
 	"ScopeStacksWrite": store.ScopeStacksWrite, "ScopeStacksDeploy": store.ScopeStacksDeploy,
+	"ScopeHostsWrite": store.ScopeHostsWrite, "ScopeGitRead": store.ScopeGitRead, "ScopeGitWrite": store.ScopeGitWrite,
+	"ScopeRegistriesRead": store.ScopeRegistriesRead, "ScopeRegistriesWrite": store.ScopeRegistriesWrite,
 	"ScopeContainersRead": store.ScopeContainersRead, "ScopeContainersLogs": store.ScopeContainersLogs,
 	"ScopeContainersOperate": store.ScopeContainersOperate, "ScopeEventsRead": store.ScopeEventsRead,
 	"ScopeBackupsRead": store.ScopeBackupsRead,

@@ -228,6 +228,22 @@ func (a *app) apiMux(withHooks bool) http.Handler {
 	mux.HandleFunc("GET /api/v1/hosts/{id}/stats", a.apiAuth(apiRequireScope(store.ScopeHostsRead, a.apiHostStatsHandler)))
 	mux.HandleFunc("GET /api/v1/containers/{id}/stats", a.apiAuth(apiRequireScope(store.ScopeContainersRead, a.apiContainerStatsHandler)))
 	mux.HandleFunc("GET /api/v1/stats/stacks", a.apiAuth(apiRequireScope(store.ScopeStacksRead, a.apiStackStatsHandler)))
+	// Hosts and what they reach Git and registries with (cf. api_hosts.go,
+	// api_git_connections.go, api_registries.go).
+	mux.HandleFunc("POST /api/v1/hosts/enrollment-token", a.apiAuth(apiRequireScope(store.ScopeHostsWrite, apiRequireAdmin(a.apiEnrollmentTokenHandler))))
+	mux.HandleFunc("POST /api/v1/hosts/{id}/approve", a.apiAuth(apiRequireScope(store.ScopeHostsWrite, a.apiApproveHostHandler)))
+	mux.HandleFunc("POST /api/v1/hosts/{id}/reject", a.apiAuth(apiRequireScope(store.ScopeHostsWrite, a.apiRejectHostHandler)))
+	mux.HandleFunc("POST /api/v1/hosts/{id}/rename", a.apiAuth(apiRequireScope(store.ScopeHostsWrite, a.apiRenameHostHandler)))
+	mux.HandleFunc("POST /api/v1/hosts/{id}/address", a.apiAuth(apiRequireScope(store.ScopeHostsWrite, a.apiHostAddressHandler)))
+	mux.HandleFunc("GET /api/v1/git-connections", a.apiAuth(apiRequireScope(store.ScopeGitRead, a.apiGitConnectionsHandler)))
+	mux.HandleFunc("POST /api/v1/git-connections", a.apiAuth(apiRequireScope(store.ScopeGitWrite, apiRequireAdmin(a.apiCreateGitConnectionHandler))))
+	mux.HandleFunc("DELETE /api/v1/git-connections/{id}", a.apiAuth(apiRequireScope(store.ScopeGitWrite, apiRequireAdmin(a.apiDeleteGitConnectionHandler))))
+	mux.HandleFunc("POST /api/v1/git-connections/{id}/rename", a.apiAuth(apiRequireScope(store.ScopeGitWrite, apiRequireAdmin(a.apiRenameGitConnectionHandler))))
+	mux.HandleFunc("PUT /api/v1/git-connections/{id}/credential", a.apiAuth(apiRequireScope(store.ScopeGitWrite, apiRequireAdmin(a.apiGitConnectionCredentialHandler))))
+	mux.HandleFunc("POST /api/v1/git-connections/{id}/regenerate-key", a.apiAuth(apiRequireScope(store.ScopeGitWrite, apiRequireAdmin(a.apiRegenerateGitKeyHandler))))
+	mux.HandleFunc("GET /api/v1/registries", a.apiAuth(apiRequireScope(store.ScopeRegistriesRead, apiRequireAdmin(a.apiRegistriesHandler))))
+	mux.HandleFunc("PUT /api/v1/registries/{host}", a.apiAuth(apiRequireScope(store.ScopeRegistriesWrite, apiRequireAdmin(a.apiSetRegistryHandler))))
+	mux.HandleFunc("DELETE /api/v1/registries/{host}", a.apiAuth(apiRequireScope(store.ScopeRegistriesWrite, apiRequireAdmin(a.apiDeleteRegistryHandler))))
 	mux.HandleFunc("GET /api/v1/backups", a.apiAuth(apiRequireScope(store.ScopeBackupsRead, a.apiBackupsHandler)))
 	mux.HandleFunc("POST /api/v1/containers/{id}/restart", a.apiAuth(apiRequireScope(store.ScopeContainersOperate, a.apiContainerActionHandler("restart"))))
 	mux.HandleFunc("POST /api/v1/containers/{id}/stop", a.apiAuth(apiRequireScope(store.ScopeContainersOperate, a.apiContainerActionHandler("stop"))))
@@ -308,6 +324,18 @@ func (a *app) apiAuth(next http.HandlerFunc) http.HandlerFunc {
 
 // apiRequireScope refuses a token that does not hold scope. The account's role
 // still applies on top of it, by the same checks the UI uses.
+// apiRequireAdmin is requireAdmin in the API's own shape: what an operator
+// cannot do on the web, no token of theirs can do here.
+func apiRequireAdmin(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !isAdmin(r.Context()) {
+			apiFail(w, http.StatusForbidden, "forbidden", "admin role required")
+			return
+		}
+		next(w, r)
+	}
+}
+
 func apiRequireScope(scope string, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if d, _ := deviceFromContext(r); !d.Has(scope) {

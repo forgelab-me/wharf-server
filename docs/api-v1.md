@@ -33,6 +33,7 @@ An app asks for the ones it needs and no more: they bound what a stolen token ca
 | scope | opens | by default |
 |---|---|---|
 | `hosts:read` | hosts and their figures | yes |
+| `hosts:write` | [enroll, approve and name hosts](#hosts-git-connections-and-registries) | never at a sign-in |
 | `stacks:read` | stacks, deployments, per-stack figures | yes |
 | `stacks:write` | [create, change and delete stacks](#stacks), and read their definition | never at a sign-in |
 | `stacks:deploy` | deploy, undeploy, and turn on a webhook or polling trigger | never at a sign-in |
@@ -41,12 +42,16 @@ An app asks for the ones it needs and no more: they bound what a stolen token ca
 | `events:read` | the events journal | yes |
 | `backups:read` | what the backups did (administrators) | yes |
 | `containers:operate` | restart and stop | no |
+| `git:read` | the shared Git connections, never their keys or passwords | yes |
+| `git:write` | change them (administrators) | never at a sign-in |
+| `registries:read` | the registry credentials, never the passwords (administrators) | yes |
+| `registries:write` | change them (administrators) | never at a sign-in |
 
 - **Asking.** `scopes` in the sign-in body (a list), or `scopes=` on the SSO start URL (separated by spaces). Left out, the token gets every scope marked *yes*: it can only read.
 - **Answer.** `device.scopes` is what the token holds. A scope this controller does not know is left out, so a newer app still signs in to an older controller; asking only for unknown ones is `400 invalid_request`.
 - **What it can do today** is `scopes` in `GET /api/v1/me`: the token's, less those the account's role does not reach. A promotion or a demotion shows there without signing in again.
 - **A new scope** needs a new sign-in: a token never gains one.
-- There is no consent screen: at an SSO sign-in the scopes are the ones in the URL the app opened. That is why `stacks:write` and `stacks:deploy` are **not given by a sign-in**, password or SSO: together they are root on the hosts. Asked for there, they are left out like a scope the controller does not know. Make a [personal access token or an API client](#scripts-and-tools) instead, where somebody ticks them.
+- There is no consent screen: at an SSO sign-in the scopes are the ones in the URL the app opened. That is why no `:write` or `:deploy` scope is **given by a sign-in**, password or SSO: they configure the controller, and `stacks:write` with `stacks:deploy` is root on the hosts. Asked for there, they are left out like a scope the controller does not know. Make a [personal access token or an API client](#scripts-and-tools) instead, where somebody ticks them.
 
 `/me` and `logout` need no scope. A route asked without its scope answers `403 insufficient_scope`.
 
@@ -103,7 +108,7 @@ Revokes the device the call came from. `204`.
 
 ## Scripts and tools
 
-Neither needs anybody's password, and both take the [scopes](#scopes) ticked one by one when they are made, `stacks:write` and `stacks:deploy` included. The clear secret is shown once; only its SHA-256 is kept.
+Neither needs anybody's password, and both take the [scopes](#scopes) ticked one by one when they are made, the `:write` and `:deploy` ones included. The clear secret is shown once; only its SHA-256 is kept.
 
 | | Personal access token | API client |
 |---|---|---|
@@ -155,7 +160,7 @@ All need a token, and most a [scope](#scopes).
 | `POST /api/v1/containers/{id}/restart` | needs `containers:operate`. `204`. `503 agent_offline` when the host's agent is not connected |
 | `POST /api/v1/containers/{id}/stop` | same |
 
-Nothing here returns what the UI hides: no environment variables, and no secret is ever read back. Users and settings are not in the API; of the backups, only what they did, never where they go.
+Nothing here returns what the UI hides: no environment variables, and no secret is ever read back. Users, sign-in and the controller's other settings are not in the API; of the backups, only what they did, never where they go.
 
 ## Stacks
 
@@ -190,6 +195,39 @@ api "/deployments/$dep" | jq -r .status
 The controller's certificate is its own unless you gave the API one: pass it to `curl` with `--cacert` rather than turning verification off.
 
 The `stats` figures are measured by the host's agent when asked, and nothing is stored: poll them only while they are on screen. CPU is in percent of one core, so it can exceed 100.
+
+## Hosts, Git connections and registries
+
+What a fleet needs before its first stack. The rules are the web's: an operator may approve and name hosts, the rest is for administrators. A private key or a password goes in and never comes out.
+
+| | scope | |
+|---|---|---|
+| `POST /api/v1/hosts/enrollment-token` | `hosts:write`, admins | `201 {token, expires_at, controller_fingerprint}`: one agent, within the hour |
+| `POST /api/v1/hosts/{id}/approve`, `…/reject` | `hosts:write` | a `pending` host |
+| `POST /api/v1/hosts/{id}/rename`, `…/address` | `hosts:write` | `{name}`, `{address}` |
+| `GET /api/v1/git-connections` | `git:read` | `{connections: […]}`, with each public key or user name |
+| `POST /api/v1/git-connections`, `DELETE …/{id}` | `git:write`, admins | the SSH key is generated unless `private_key` is given |
+| `POST …/{id}/rename`, `PUT …/{id}/credential`, `POST …/{id}/regenerate-key` | `git:write`, admins | |
+| `GET /api/v1/registries` | `registries:read`, admins | `{registries: [{host, name, type, username}]}` |
+| `PUT /api/v1/registries/{host}`, `DELETE …` | `registries:write`, admins | one credential per host name |
+
+A script that prepares a host and its accesses, with an administrator's token holding `hosts:read`, `hosts:write`, `git:write` and `registries:write`, and the `api` function of the script above:
+
+```bash
+# A token for the agent: give both values to its `docker run` (the command is on the Hosts page).
+api /hosts/enrollment-token -X POST | jq -r '"--controller-fingerprint=\(.controller_fingerprint) --enrollment-token=\(.token)"'
+
+# Once the agent has started, it waits to be let in.
+until host=$(api /hosts | jq -re '.hosts[] | select(.name=="nas" and .status=="pending") | .id'); do sleep 3; done
+api "/hosts/$host/approve" -X POST
+api "/hosts/$host/address" -d '{"address":"192.0.2.10"}'
+
+# Git: add this public key to the repositories, then use "forge" as a stack's git_connection_id.
+api /git-connections -d '{"name":"forge","auth_kind":"ssh_key"}' | jq -r .public_key
+
+# A private registry.
+jq -n --arg p "$REGISTRY_TOKEN" '{username: "me", password: $p}' | api /registries/ghcr.io -X PUT -d @-
+```
 
 ## Running it behind a proxy
 

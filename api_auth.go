@@ -32,6 +32,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -170,13 +171,30 @@ func (a *app) apiIssueSession(w http.ResponseWriter, user store.User, deviceName
 
 const apiNoKnownScope = "none of the scopes asked for is known to this controller"
 
+// apiSignInScopes is what a sign-in may ask for: the reads, and restarting or
+// stopping a container. Nothing shows the user what an app asks before the
+// password or the identity provider's answer turns it into a token, so the
+// scopes that configure the controller (some of which are root on the hosts)
+// are given on the web only, to a personal access token or an API client, by
+// someone who ticked them.
+func apiSignInScopes(asked []string) (string, bool) {
+	if len(asked) == 0 {
+		return store.GrantScopes(nil)
+	}
+	kept := slices.DeleteFunc(slices.Clone(asked), store.Configures)
+	if len(kept) == 0 {
+		return "", false
+	}
+	return store.GrantScopes(kept)
+}
+
 // apiUsableScopes is what the token can do today: its scopes, less those the
 // account's role does not reach. It is worked out at each request, as the role
 // is, so a promotion or a demotion shows without signing in again.
 func apiUsableScopes(d store.Device, admin bool) []string {
 	out := []string{}
 	for _, s := range d.Scopes() {
-		if !admin && s == store.ScopeBackupsRead {
+		if !admin && store.AdminScope(s) {
 			continue
 		}
 		out = append(out, s)

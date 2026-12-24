@@ -13,7 +13,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -356,22 +355,4 @@ func (a *app) apiStackActionHandler(action string) http.HandlerFunc {
 		a.auditAPI(r, "stack."+action, st.Name, "")
 		apiWriteJSON(w, http.StatusAccepted, map[string]string{"deployment_id": dep.ID})
 	}
-}
-
-// apiSignInScopes is what a sign-in may ask for: everything but the right to
-// change and deploy stacks. Nothing shows the user what an app asks before the
-// password or the identity provider's answer turns it into a token, and those
-// two together are root on the hosts. They are given on the web only, to a
-// personal access token or an API client, by someone who ticked them.
-func apiSignInScopes(asked []string) (string, bool) {
-	if len(asked) == 0 {
-		return store.GrantScopes(nil)
-	}
-	kept := slices.DeleteFunc(slices.Clone(asked), func(s string) bool {
-		return s == store.ScopeStacksWrite || s == store.ScopeStacksDeploy
-	})
-	if len(kept) == 0 {
-		return "", false
-	}
-	return store.GrantScopes(kept)
 }
