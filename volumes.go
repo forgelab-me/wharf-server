@@ -44,7 +44,11 @@ func (a *app) deleteVolumesHandler(w http.ResponseWriter, r *http.Request) {
 		redirectWithError(w, r, "/volumes", "No volumes selected.")
 		return
 	}
-	_, failed := a.removeSelected(r.Context(), actions.Volume, refs)
+	done, failed := a.removeSelected(r.Context(), actions.Volume, refs)
+	// What was removed is in the journal even when something else could not be.
+	if len(done) > 0 {
+		a.audit(r, "volume.delete", fmt.Sprintf("%d volume(s)", len(done)), strings.Join(done, ", "))
+	}
 	if len(failed) > 0 {
 		redirectWithError(w, r, "/volumes", fmt.Sprintf("%d of %d volume(s) could not be removed: %s", len(failed), len(refs), strings.Join(failed, "; ")))
 		return
@@ -53,8 +57,7 @@ func (a *app) deleteVolumesHandler(w http.ResponseWriter, r *http.Request) {
 	// already happened on the real daemon, but host_volumes only catches
 	// up once the agent's next debounced snapshot arrives, which this
 	// redirect routinely beats. cf. layout.html's poll-and-replace script.
-	a.audit(r, "volume.delete", fmt.Sprintf("%d volume(s)", len(refs)), strings.Join(refs, ", "))
-	http.Redirect(w, r, appendSavedMessage("/volumes?refreshing=1", fmt.Sprintf("%d volume(s) deleted", len(refs))), http.StatusSeeOther)
+	http.Redirect(w, r, appendSavedMessage("/volumes?refreshing=1", fmt.Sprintf("%d volume(s) deleted", len(done))), http.StatusSeeOther)
 }
 
 // volumeUsers names the containers on the volume's host that mount it.

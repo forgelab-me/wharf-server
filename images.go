@@ -113,7 +113,11 @@ func (a *app) deleteImagesHandler(w http.ResponseWriter, r *http.Request) {
 		redirectWithError(w, r, "/images", "No images selected.")
 		return
 	}
-	_, failed := a.removeSelected(r.Context(), actions.Image, refs)
+	done, failed := a.removeSelected(r.Context(), actions.Image, refs)
+	// What was removed is in the journal even when something else could not be.
+	if len(done) > 0 {
+		a.audit(r, "image.delete", fmt.Sprintf("%d image(s)", len(done)), strings.Join(done, ", "))
+	}
 	if len(failed) > 0 {
 		redirectWithError(w, r, "/images", fmt.Sprintf("%d of %d image(s) could not be removed: %s", len(failed), len(refs), strings.Join(failed, "; ")))
 		return
@@ -127,8 +131,7 @@ func (a *app) deleteImagesHandler(w http.ResponseWriter, r *http.Request) {
 	// layout.html's poll-and-replace script. The toast fires immediately
 	// regardless -- the deletion itself already succeeded above, only the
 	// table's own refresh is what's still catching up.
-	a.audit(r, "image.delete", fmt.Sprintf("%d image(s)", len(refs)), strings.Join(refs, ", "))
-	http.Redirect(w, r, appendSavedMessage("/images?refreshing=1", fmt.Sprintf("%d image(s) deleted", len(refs))), http.StatusSeeOther)
+	http.Redirect(w, r, appendSavedMessage("/images?refreshing=1", fmt.Sprintf("%d image(s) deleted", len(done))), http.StatusSeeOther)
 }
 
 func (a *app) imagesHandler(w http.ResponseWriter, r *http.Request) {
