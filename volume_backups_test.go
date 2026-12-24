@@ -630,3 +630,19 @@ func TestAFailedRunOnAnUninitializedRepositoryOffersToInitializeIt(t *testing.T)
 		t.Error("only a missing repository offers to create one")
 	}
 }
+
+func TestARefusedDestinationChangeKeepsThePassword(t *testing.T) {
+	f := newVBFixture(t)
+	dest, _ := f.createDest(t, "nas")
+	f.createDest(t, "other")
+	form := smbForm("other")
+	form.Set("password", "another-pw")
+	_, loc := call(f.a.updateVolumeBackupDestinationHandler, "/settings/backup-destinations/"+dest.ID, form, map[string]string{"id": dest.ID})
+	if got := redirectParam(t, loc, "error"); !strings.Contains(got, "name already taken") {
+		t.Errorf("error = %q", got)
+	}
+	creds, err := f.a.keys.SecretCredentials(backupCredID(dest.ID))
+	if err != nil || creds[credSMBPassword] != "s3cret-pw" {
+		t.Errorf("password = %q, %v", creds[credSMBPassword], err)
+	}
+}
