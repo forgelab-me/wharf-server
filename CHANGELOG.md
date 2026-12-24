@@ -22,6 +22,7 @@ All notable changes to `wharf-server` are documented here. Format loosely follow
 - **An upgrade no longer shows new pages with the old stylesheet.** The stylesheet was always asked for at the same address, so a browser or a proxy (Cloudflare keeps a `.css` for four hours) could still hold the previous release's file: after 0.36.0 that showed as a *Skip to content* link at the top of every page. The address now carries a fingerprint of the file (`/static/style.css?v=…`), so it changes whenever the file does.
 
 ### Security
+- **A Git stack's repository address could run commands on the controller.** Anyone who could create a Git stack, operators included, could have the controller run a program of their choosing through that field. Such an address is now refused, and the controller only ever passes it to Git as an address. Every released version with Git stacks is affected: after upgrading, look for a stack whose repository address starts with `-`.
 - **A wrong password is in the audit log**, for an account that exists, from the web page as from the app, with the address it came from. Names that are no account are not kept.
 - **A sign-in through the identity provider no longer shows the provider's error.** Anyone could read it, address included; it is in the server's log now.
 - **The app's host figures are measured at most every 15 seconds per host**, however many times they are asked for.
