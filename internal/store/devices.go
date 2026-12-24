@@ -56,6 +56,13 @@ const (
 	ScopeContainersRead    = "containers:read"
 	ScopeContainersLogs    = "containers:logs" // apart from read: logs can hold secrets
 	ScopeContainersOperate = "containers:operate"
+	ScopeContainersWrite   = "containers:write" // remove a stopped one
+	ScopeImagesRead        = "images:read"
+	ScopeImagesWrite       = "images:write" // remove
+	ScopeVolumesRead       = "volumes:read"
+	ScopeVolumesWrite      = "volumes:write" // remove, data included
+	ScopeNetworksRead      = "networks:read"
+	ScopeNetworksWrite     = "networks:write" // remove
 	ScopeEventsRead        = "events:read"
 	ScopeBackupsRead       = "backups:read"
 	ScopeGitRead           = "git:read" // the shared connections, never their secrets
@@ -81,12 +88,15 @@ var allScopes = []string{
 	ScopeHostsRead, ScopeHostsWrite, ScopeStacksRead, ScopeStacksWrite, ScopeStacksDeploy,
 	ScopeContainersRead, ScopeContainersLogs, ScopeContainersOperate, ScopeEventsRead, ScopeBackupsRead,
 	ScopeGitRead, ScopeGitWrite, ScopeRegistriesRead, ScopeRegistriesWrite,
+	ScopeContainersWrite, ScopeImagesRead, ScopeImagesWrite, ScopeVolumesRead, ScopeVolumesWrite,
+	ScopeNetworksRead, ScopeNetworksWrite,
 }
 
 // AdminScope reports a scope that opens nothing to an operator's account.
 func AdminScope(scope string) bool {
 	switch scope {
-	case ScopeBackupsRead, ScopeGitWrite, ScopeRegistriesRead, ScopeRegistriesWrite:
+	case ScopeBackupsRead, ScopeGitWrite, ScopeRegistriesRead, ScopeRegistriesWrite,
+		ScopeImagesWrite, ScopeVolumesWrite, ScopeNetworksWrite:
 		return true
 	}
 	return false
@@ -113,6 +123,7 @@ func GrantScopes(asked []string) (scope string, ok bool) {
 		asked = []string{
 			ScopeHostsRead, ScopeStacksRead, ScopeContainersRead, ScopeContainersLogs,
 			ScopeEventsRead, ScopeBackupsRead, ScopeGitRead, ScopeRegistriesRead,
+			ScopeImagesRead, ScopeVolumesRead, ScopeNetworksRead,
 		}
 	}
 	var granted []string
