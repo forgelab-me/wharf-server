@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/forgelab-me/wharf-server/internal/actions"
 	"github.com/forgelab-me/wharf-server/internal/store"
 )
 
@@ -60,15 +61,19 @@ func withDefaultTag(ref string) string {
 	return ref + ":latest"
 }
 
-// imageUsedBy lists, comma-separated, the containers on img's host that
-// run it. The authoritative link is the image id the agent reports for
+// imageUsedBy is imageUsers as the pages show it.
+func imageUsedBy(img store.HostImage, containers []store.HostContainer) string {
+	return strings.Join(imageUsers(img, containers), ", ")
+}
+
+// imageUsers names the containers on img's host that run it. The authoritative link is the image id the agent reports for
 // each container: matching on the repository:tag string alone misses a
 // container started from an untagged reference ("nginx"), one whose tag
 // has since moved to a newer build (it keeps running the old, now
 // "<none>" image), one started from an id or digest, and every extra tag
 // of an image. The string match remains as a fallback for a container
 // whose agent predates ImageID.
-func imageUsedBy(img store.HostImage, containers []store.HostContainer) string {
+func imageUsers(img store.HostImage, containers []store.HostContainer) []string {
 	imgID := shortImageID(img.ImageID)
 	ref := withDefaultTag(familiarImageRef(img.Repository + ":" + img.Tag))
 	var names []string
@@ -86,7 +91,7 @@ func imageUsedBy(img store.HostImage, containers []store.HostContainer) string {
 			names = append(names, c.Name)
 		}
 	}
-	return strings.Join(names, ", ")
+	return names
 }
 
 // deleteImagesHandler serves POST /images/delete -- bulk "ids" form
@@ -108,25 +113,7 @@ func (a *app) deleteImagesHandler(w http.ResponseWriter, r *http.Request) {
 		redirectWithError(w, r, "/images", "No images selected.")
 		return
 	}
-	var failed []string
-	for _, ref := range refs {
-		hostID, imageID, ok := strings.Cut(ref, "|")
-		if !ok {
-			continue
-		}
-		tc, connected := a.tunnels.get(hostID)
-		if !connected {
-			failed = append(failed, imageID+" (host not connected)")
-			continue
-		}
-		result, err := tc.sendCommand(r.Context(), "image_remove", imageID)
-		switch {
-		case err != nil:
-			failed = append(failed, imageID+" ("+err.Error()+")")
-		case !result.OK:
-			failed = append(failed, imageID+" ("+strings.TrimSpace(result.Output)+")")
-		}
-	}
+	_, failed := a.removeSelected(r.Context(), actions.Image, refs)
 	if len(failed) > 0 {
 		redirectWithError(w, r, "/images", fmt.Sprintf("%d of %d image(s) could not be removed: %s", len(failed), len(refs), strings.Join(failed, "; ")))
 		return

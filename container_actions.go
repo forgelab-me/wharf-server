@@ -7,8 +7,11 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/forgelab-me/wharf-server/internal/actions"
 )
@@ -61,6 +64,26 @@ func (a *app) runContainerAction(w http.ResponseWriter, r *http.Request, action 
 	}
 	a.audit(r, "container."+action, c.Name, "host "+c.HostID)
 	redirectWithSavedMessage(w, r, target, msg)
+}
+
+// removeSelected removes each "hostID|name" a list page posted, one failure not
+// stopping the others. It says what was removed, and why the rest was not.
+func (a *app) removeSelected(ctx context.Context, kind string, refs []string) (done, failed []string) {
+	for _, ref := range refs {
+		hostID, name, ok := strings.Cut(ref, "|")
+		if !ok {
+			continue
+		}
+		switch err := actions.RemoveFromHost(ctx, a.store, a.tunnels, kind, hostID, name); {
+		case errors.Is(err, actions.ErrAgentOffline):
+			failed = append(failed, name+" (host not connected)")
+		case err != nil:
+			failed = append(failed, name+" ("+err.Error()+")")
+		default:
+			done = append(done, ref)
+		}
+	}
+	return done, failed
 }
 
 // containerPageOrList is where to go back to. Both the containers list and a
