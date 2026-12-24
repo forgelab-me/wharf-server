@@ -48,28 +48,34 @@ const deviceTouchEvery = 5 * time.Minute
 // Device scopes: what a token may do. The account's role applies on top, so a
 // scope never gives more than the account has.
 const (
-	ScopeHostsRead         = "hosts:read"
-	ScopeHostsWrite        = "hosts:write" // enroll, approve, name
-	ScopeStacksRead        = "stacks:read"
-	ScopeStacksWrite       = "stacks:write"  // create, change, delete
-	ScopeStacksDeploy      = "stacks:deploy" // make them run; with write, root on the hosts
-	ScopeContainersRead    = "containers:read"
-	ScopeContainersLogs    = "containers:logs" // apart from read: logs can hold secrets
-	ScopeContainersOperate = "containers:operate"
-	ScopeContainersWrite   = "containers:write" // remove a stopped one
-	ScopeImagesRead        = "images:read"
-	ScopeImagesWrite       = "images:write" // remove
-	ScopeVolumesRead       = "volumes:read"
-	ScopeVolumesWrite      = "volumes:write" // remove, data included
-	ScopeNetworksRead      = "networks:read"
-	ScopeNetworksWrite     = "networks:write" // remove
-	ScopeEventsRead        = "events:read"
-	ScopeBackupsRead       = "backups:read"
-	ScopeBackupsWrite      = "backups:write" // destinations, jobs, run, restore
-	ScopeGitRead           = "git:read"      // the shared connections, never their secrets
-	ScopeGitWrite          = "git:write"
-	ScopeRegistriesRead    = "registries:read"
-	ScopeRegistriesWrite   = "registries:write"
+	ScopeHostsRead            = "hosts:read"
+	ScopeHostsWrite           = "hosts:write" // enroll, approve, name
+	ScopeStacksRead           = "stacks:read"
+	ScopeStacksWrite          = "stacks:write"  // create, change, delete
+	ScopeStacksDeploy         = "stacks:deploy" // make them run; with write, root on the hosts
+	ScopeContainersRead       = "containers:read"
+	ScopeContainersLogs       = "containers:logs" // apart from read: logs can hold secrets
+	ScopeContainersOperate    = "containers:operate"
+	ScopeContainersWrite      = "containers:write" // remove a stopped one
+	ScopeImagesRead           = "images:read"
+	ScopeImagesWrite          = "images:write" // remove
+	ScopeVolumesRead          = "volumes:read"
+	ScopeVolumesWrite         = "volumes:write" // remove, data included
+	ScopeNetworksRead         = "networks:read"
+	ScopeNetworksWrite        = "networks:write" // remove
+	ScopeEventsRead           = "events:read"
+	ScopeBackupsRead          = "backups:read"
+	ScopeBackupsWrite         = "backups:write" // destinations, jobs, run, restore
+	ScopeGitRead              = "git:read"      // the shared connections, never their secrets
+	ScopeGitWrite             = "git:write"
+	ScopeRegistriesRead       = "registries:read"
+	ScopeRegistriesWrite      = "registries:write"
+	ScopeNotificationsRead    = "notifications:read"
+	ScopeNotificationsWrite   = "notifications:write"
+	ScopeScansRead            = "scans:read" // vulnerability scanning's settings
+	ScopeScansWrite           = "scans:write"
+	ScopeSecretProvidersRead  = "secret-providers:read" // never their credentials
+	ScopeSecretProvidersWrite = "secret-providers:write"
 )
 
 // NeverExpires is the expiry of a token that only ends when it is revoked.
@@ -91,13 +97,17 @@ var allScopes = []string{
 	ScopeGitRead, ScopeGitWrite, ScopeRegistriesRead, ScopeRegistriesWrite,
 	ScopeContainersWrite, ScopeImagesRead, ScopeImagesWrite, ScopeVolumesRead, ScopeVolumesWrite,
 	ScopeNetworksRead, ScopeNetworksWrite, ScopeBackupsWrite,
+	ScopeNotificationsRead, ScopeNotificationsWrite, ScopeScansRead, ScopeScansWrite,
+	ScopeSecretProvidersRead, ScopeSecretProvidersWrite,
 }
 
 // AdminScope reports a scope that opens nothing to an operator's account.
 func AdminScope(scope string) bool {
 	switch scope {
 	case ScopeBackupsRead, ScopeGitWrite, ScopeRegistriesRead, ScopeRegistriesWrite,
-		ScopeImagesWrite, ScopeVolumesWrite, ScopeNetworksWrite, ScopeBackupsWrite:
+		ScopeImagesWrite, ScopeVolumesWrite, ScopeNetworksWrite, ScopeBackupsWrite,
+		ScopeNotificationsRead, ScopeNotificationsWrite, ScopeScansRead, ScopeScansWrite,
+		ScopeSecretProvidersRead, ScopeSecretProvidersWrite:
 		return true
 	}
 	return false
@@ -125,6 +135,7 @@ func GrantScopes(asked []string) (scope string, ok bool) {
 			ScopeHostsRead, ScopeStacksRead, ScopeContainersRead, ScopeContainersLogs,
 			ScopeEventsRead, ScopeBackupsRead, ScopeGitRead, ScopeRegistriesRead,
 			ScopeImagesRead, ScopeVolumesRead, ScopeNetworksRead,
+			ScopeNotificationsRead, ScopeScansRead, ScopeSecretProvidersRead,
 		}
 	}
 	var granted []string

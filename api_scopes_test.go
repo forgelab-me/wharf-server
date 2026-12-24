@@ -41,6 +41,32 @@ func signInScopes() []string {
 // Every route behind a token opens for its own scope and for no other.
 func TestAPIEachRouteNeedsItsScope(t *testing.T) {
 	routes := []struct{ method, path, scope string }{
+		{"GET", "/api/v1/notifications", store.ScopeNotificationsRead},
+		{"PUT", "/api/v1/notifications/target", store.ScopeNotificationsWrite},
+		{"DELETE", "/api/v1/notifications/target", store.ScopeNotificationsWrite},
+		{"POST", "/api/v1/notifications/test", store.ScopeNotificationsWrite},
+		{"PUT", "/api/v1/notifications/alerts", store.ScopeNotificationsWrite},
+		{"GET", "/api/v1/vulnerability-scanning", store.ScopeScansRead},
+		{"PUT", "/api/v1/vulnerability-scanning", store.ScopeScansWrite},
+		{"POST", "/api/v1/vulnerability-scanning/scan", store.ScopeScansWrite},
+		{"POST", "/api/v1/vulnerability-scanning/update-database", store.ScopeScansWrite},
+		{"DELETE", "/api/v1/vulnerability-scanning/data", store.ScopeScansWrite},
+		{"PUT", "/api/v1/vulnerability-scanning/threat-intel", store.ScopeScansWrite},
+		{"POST", "/api/v1/vulnerability-scanning/threat-intel/refresh", store.ScopeScansWrite},
+		{"GET", "/api/v1/secret-providers", store.ScopeSecretProvidersRead},
+		{"POST", "/api/v1/secret-providers", store.ScopeSecretProvidersWrite},
+		{"PUT", "/api/v1/secret-providers/nope", store.ScopeSecretProvidersWrite},
+		{"DELETE", "/api/v1/secret-providers/nope", store.ScopeSecretProvidersWrite},
+		{"POST", "/api/v1/secret-providers/nope/test", store.ScopeSecretProvidersWrite},
+		{"GET", "/api/v1/stacks/nope/secret-bindings", store.ScopeSecretProvidersRead},
+		{"PUT", "/api/v1/stacks/nope/secret-bindings/vault", store.ScopeSecretProvidersWrite},
+		{"DELETE", "/api/v1/stacks/nope/secret-bindings/vault", store.ScopeSecretProvidersWrite},
+		{"POST", "/api/v1/stacks/nope/secret-bindings/vault/test", store.ScopeSecretProvidersWrite},
+		{"GET", "/api/v1/stacks/nope/updates", store.ScopeStacksRead},
+		{"PUT", "/api/v1/stacks/nope/images/web/policy", store.ScopeStacksWrite},
+		{"POST", "/api/v1/stacks/nope/images/web/apply", store.ScopeStacksDeploy},
+		{"PUT", "/api/v1/stacks/nope/certificates/policy", store.ScopeStacksWrite},
+		{"POST", "/api/v1/stacks/nope/certificates/apply", store.ScopeStacksDeploy},
 		{"GET", "/api/v1/hosts", store.ScopeHostsRead},
 		{"GET", "/api/v1/hosts/nope/stats", store.ScopeHostsRead},
 		{"POST", "/api/v1/hosts/enrollment-token", store.ScopeHostsWrite},
@@ -141,7 +167,7 @@ func TestAPIScopesAskedAtSignIn(t *testing.T) {
 
 	// Asking for nothing gives every read, and no way to act.
 	s := f.loginScopes(t, "alice")
-	reads := []string{"hosts:read", "stacks:read", "containers:read", "containers:logs", "events:read", "backups:read", "git:read", "registries:read", "images:read", "volumes:read", "networks:read"}
+	reads := []string{"hosts:read", "stacks:read", "containers:read", "containers:logs", "events:read", "backups:read", "git:read", "registries:read", "images:read", "volumes:read", "networks:read", "notifications:read", "scans:read", "secret-providers:read"}
 	if !slices.Equal(s.Device.Scopes, reads) {
 		t.Errorf("default scopes = %v", s.Device.Scopes)
 	}

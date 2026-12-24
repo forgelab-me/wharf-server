@@ -43,6 +43,8 @@ An app asks for the ones it needs and no more: they bound what a stolen token ca
 | `backups:read` | [what the backups did, their destinations, jobs and snapshots](#volume-backups) (administrators) | yes |
 | `backups:write` | [change, run and restore volume backups](#volume-backups) (administrators) | never at a sign-in |
 | `containers:operate` | restart and stop | no |
+| `notifications:read`, `scans:read`, `secret-providers:read` | [the settings](#settings), never the webhook URL nor a credential (administrators) | yes |
+| `notifications:write`, `scans:write`, `secret-providers:write` | [change them](#settings) (administrators) | never at a sign-in |
 | `containers:write` | [remove a stopped container](#images-volumes-networks-and-clean-up) | never at a sign-in |
 | `images:read`, `volumes:read`, `networks:read` | what each host holds | yes |
 | `images:write`, `volumes:write`, `networks:write` | remove them (administrators) | never at a sign-in |
@@ -255,6 +257,51 @@ A script that removes a host's images that no container runs:
 api "/images?host=$host" | jq -r '.images[] | select(.used_by == []) | .id' | sort -u |
   while read -r id; do api "/images/$host/$id" -X DELETE || true; done
 ```
+
+## Settings
+
+Notifications, vulnerability scanning and secret providers are an administrator's, as on the web. The webhook URL and
+a provider's credentials go in and never come out.
+
+| Route | Scope | Does |
+|---|---|---|
+| `GET /api/v1/notifications` | `notifications:read` | `{configured, kind, alerts: {oom, unhealthy, crash_loop, heal}}` |
+| `PUT` / `DELETE /api/v1/notifications/target` | `notifications:write` | `{kind, url}`: `slack`, `discord`, `ntfy` or `generic`; no `url` keeps the stored one |
+| `POST /api/v1/notifications/test` | `notifications:write` | waits for the webhook's answer |
+| `PUT /api/v1/notifications/alerts` | `notifications:write` | the four container alerts together: one left out is turned off |
+| `GET /api/v1/vulnerability-scanning` | `scans:read` | the scanner, the task running (`busy`, `phase`, `task_error`), the last pass, the exploitation data |
+| `PUT /api/v1/vulnerability-scanning` | `scans:write` | `{enabled, scanner}`: `202` while the scanner is set up |
+| `POST …/scan`, `…/update-database` | `scans:write` | `202`; follow `busy` |
+| `DELETE …/data` | `scans:write` | turns scanning off and deletes what was downloaded |
+| `PUT …/threat-intel`, `POST …/threat-intel/refresh` | `scans:write` | `{enabled}`; the CISA KEV and FIRST EPSS data |
+| `GET /api/v1/secret-providers` | `secret-providers:read` | `{providers, types}`; `types` says which fields each type takes |
+| `POST /api/v1/secret-providers` | `secret-providers:write` | `{type, name, settings, credentials}` |
+| `PUT` / `DELETE /api/v1/secret-providers/{id}` | `secret-providers:write` | a connection still used by a stack is not deleted |
+| `POST /api/v1/secret-providers/{id}/test` | `secret-providers:write` | signs in with the default credentials |
+| `GET /api/v1/stacks/{id}/secret-bindings` | `secret-providers:read` | how a Git stack connects to each provider |
+| `PUT` / `DELETE …/secret-bindings/{type}` | `secret-providers:write` | `{mode, connection_id, prefixes, settings, credentials}`; `mode` is `shared`, `own` or `separate` |
+| `POST …/secret-bindings/{type}/test` | `secret-providers:write` | signs in as the stack would |
+
+One rule is stricter than the web's: **stored credentials are never carried over to other settings.** Changing a
+connection's address means sending its credentials again, and a connection that stacks sign in to with their own
+credentials has its settings changed on the web. A token cannot send a password to another server that way.
+
+The Bitwarden tool is installed from the web: it means accepting Bitwarden's licence.
+
+## Update policies
+
+What a stack does about a newer image or a renewed certificate. As on the web, an operator may.
+
+| Route | Scope | Does |
+|---|---|---|
+| `GET /api/v1/stacks/{id}/updates` | `stacks:read` | `{images: […], certificates: […]}`: each policy, and whether an update waits |
+| `PUT /api/v1/stacks/{id}/images/{service}/policy` | `stacks:write` | `{policy, window, block}`; a field left out stays |
+| `POST /api/v1/stacks/{id}/images/{service}/apply` | `stacks:deploy` | `202 {deployment_id}` |
+| `PUT /api/v1/stacks/{id}/certificates/policy` | `stacks:write` | `{application, common_name, policy}` |
+| `POST /api/v1/stacks/{id}/certificates/apply` | `stacks:deploy` | `202 {deployment_id}` |
+
+Setting a policy to `auto` also needs `stacks:deploy`, since updates then deploy by themselves. A setting the compose
+file declares (`wharf.update.*`, `wharf.cert.policy`) is refused with `409`: change it in the file.
 
 ## Volume backups
 
