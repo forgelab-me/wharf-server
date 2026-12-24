@@ -6,7 +6,6 @@ package main
 
 import (
 	"net/http"
-	"strings"
 
 	"github.com/forgelab-me/wharf-server/internal/actions"
 )
@@ -74,17 +73,9 @@ func (a *app) gitConnectionViewHandler(w http.ResponseWriter, r *http.Request) {
 // than anywhere else.
 func (a *app) regenerateGitConnectionKeyHandler(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	conn, err := a.store.GetGitConnection(id)
+	conn, err := a.gitConnections().RegenerateKey(id)
 	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	if conn.AuthKind != "ssh_key" {
-		http.Error(w, "this connection does not use an SSH key", http.StatusBadRequest)
-		return
-	}
-	if _, err := a.keys.GenerateConnectionSSHKeypair(id); err != nil {
-		http.Error(w, "could not regenerate key: "+err.Error(), http.StatusInternalServerError)
+		webError(w, r, err)
 		return
 	}
 	a.audit(r, "git_connection.regenerate_key", conn.Name, "")
@@ -94,13 +85,9 @@ func (a *app) regenerateGitConnectionKeyHandler(w http.ResponseWriter, r *http.R
 // renameGitConnectionHandler serves POST /git-connections/{id}/rename.
 func (a *app) renameGitConnectionHandler(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	name := strings.TrimSpace(r.FormValue("name"))
-	if name == "" {
-		redirectWithError(w, r, "/git-connections/"+id, "name can't be empty")
-		return
-	}
-	if err := a.store.RenameGitConnection(id, name); err != nil {
-		redirectWithError(w, r, "/git-connections/"+id, err.Error())
+	name, err := a.gitConnections().Rename(id, r.FormValue("name"))
+	if err != nil {
+		webFail(w, r, "/git-connections/"+id, err)
 		return
 	}
 	a.audit(r, "git_connection.rename", id, name)
@@ -108,69 +95,24 @@ func (a *app) renameGitConnectionHandler(w http.ResponseWriter, r *http.Request)
 }
 
 // updateGitConnectionCredentialHandler serves POST
-// /git-connections/{id}/credential -- replaces an http_password
-// connection's username/password. Blank password keeps the existing
-// one, same "re-typing the username shouldn't force re-typing an
-// unchanged secret" pattern as the registry credential edit form.
+// /git-connections/{id}/credential.
 func (a *app) updateGitConnectionCredentialHandler(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	conn, err := a.store.GetGitConnection(id)
+	conn, username, err := a.gitConnections().SetCredential(id, r.FormValue("username"), r.FormValue("password"))
 	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	if conn.AuthKind != "http_password" {
-		redirectWithError(w, r, "/git-connections/"+id, "this connection does not use a username/password credential")
-		return
-	}
-	username := strings.TrimSpace(r.FormValue("username"))
-	password := r.FormValue("password")
-	if username == "" {
-		redirectWithError(w, r, "/git-connections/"+id, "username can't be empty")
-		return
-	}
-	if password == "" {
-		_, existing, err := a.keys.ConnectionHTTPCredential(id)
-		if err != nil {
-			redirectWithError(w, r, "/git-connections/"+id, "could not load the existing credential: "+err.Error())
-			return
-		}
-		password = existing
-	}
-	if err := a.keys.ImportConnectionHTTPCredential(id, username, password); err != nil {
-		redirectWithError(w, r, "/git-connections/"+id, "could not store credential: "+err.Error())
+		webFail(w, r, "/git-connections/"+id, err)
 		return
 	}
 	a.audit(r, "git_connection.update_credential", conn.Name, "username "+username)
 	redirectWithSaved(w, r, "/git-connections/"+id)
 }
 
-// deleteGitConnectionHandler serves POST /git-connections/{id}/delete --
-// guarded by GitConnectionInUse the same way deleteStackHandler guards
-// against deleting a still-deployed stack, so a connection several
-// stacks share can't be pulled out from under them by mistake.
+// deleteGitConnectionHandler serves POST /git-connections/{id}/delete.
 func (a *app) deleteGitConnectionHandler(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	conn, err := a.store.GetGitConnection(id)
+	conn, err := a.gitConnections().Delete(id)
 	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	inUse, err := a.store.GitConnectionInUse(id)
-	if err != nil {
-		redirectWithError(w, r, "/git-connections/"+id, err.Error())
-		return
-	}
-	if inUse {
-		redirectWithError(w, r, "/git-connections/"+id, "one or more stacks still use this connection — repoint them first")
-		return
-	}
-	if err := a.keys.DeleteConnectionKeys(id); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	if err := a.store.DeleteGitConnection(id); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		webFail(w, r, "/git-connections/"+id, err)
 		return
 	}
 	a.audit(r, "git_connection.delete", conn.Name, "")
@@ -184,58 +126,31 @@ func (a *app) newGitConnectionFormHandler(w http.ResponseWriter, r *http.Request
 	})
 }
 
-// createGitConnectionHandler covers all three credential-creation paths
-// for a shared connection: generate an SSH key, import an existing SSH
-// key, or import an HTTP username/password. Cf. ARCHITECTURE.md,
-// "Séparation des rôles" — meant to be admin-only, but there is no real
-// session/auth system yet to actually enforce that; stated here rather
-// than pretended.
+// createGitConnectionHandler covers the three ways to make a shared
+// connection: generate an SSH key, import one, or give a username and password.
 func (a *app) createGitConnectionHandler(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "invalid form: "+err.Error(), http.StatusBadRequest)
 		return
 	}
-	name := strings.TrimSpace(r.FormValue("name"))
-	id := actions.Slugify(name)
-	if id == "" {
-		http.Error(w, "missing or invalid connection name", http.StatusBadRequest)
-		return
-	}
-
 	authKind := r.FormValue("auth_kind")
 	if authKind != "http_password" {
 		authKind = "ssh_key"
 	}
-
-	if err := a.store.CreateGitConnection(id, name, authKind); err != nil {
-		http.Error(w, "could not create connection (name already taken?): "+err.Error(), http.StatusConflict)
+	conn, err := a.gitConnections().Create(actions.NewGitConnection{
+		Name: r.FormValue("name"), AuthKind: authKind,
+		Import: r.FormValue("key_source") == "import", PrivateKey: r.FormValue("private_key"),
+		Username: r.FormValue("username"), Password: r.FormValue("password"),
+	})
+	if err != nil {
+		webError(w, r, err)
 		return
 	}
+	a.audit(r, "git_connection.create", conn.Name, conn.AuthKind)
+	http.Redirect(w, r, "/git-connections/"+conn.ID, http.StatusSeeOther)
+}
 
-	switch authKind {
-	case "http_password":
-		username := r.FormValue("username")
-		password := r.FormValue("password")
-		if username == "" || password == "" {
-			http.Error(w, "username and password are required", http.StatusBadRequest)
-			return
-		}
-		if err := a.keys.ImportConnectionHTTPCredential(id, username, password); err != nil {
-			http.Error(w, "could not store credential: "+err.Error(), http.StatusInternalServerError)
-			return
-		}
-	default:
-		if r.FormValue("key_source") == "import" {
-			if _, err := a.keys.ImportConnectionSSHKey(id, r.FormValue("private_key")); err != nil {
-				http.Error(w, "could not import key: "+err.Error(), http.StatusBadRequest)
-				return
-			}
-		} else if _, err := a.keys.GenerateConnectionSSHKeypair(id); err != nil {
-			http.Error(w, "could not generate key: "+err.Error(), http.StatusInternalServerError)
-			return
-		}
-	}
-
-	a.audit(r, "git_connection.create", name, authKind)
-	http.Redirect(w, r, "/git-connections/"+id, http.StatusSeeOther)
+// gitConnections is the shared Git credential operations over this controller.
+func (a *app) gitConnections() actions.GitConnections {
+	return actions.GitConnections{DB: a.store, Keys: a.keys}
 }

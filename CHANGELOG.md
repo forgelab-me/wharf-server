@@ -4,6 +4,9 @@ All notable changes to `wharf-server` are documented here. Format loosely follow
 
 ## [Unreleased]
 
+### Changed
+- The host, Git connection and registry operations are written once, in `internal/actions`, for both the web pages and the API.
+
 ## [0.37.0] - 2026-12-24
 
 ### Added

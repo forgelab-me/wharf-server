@@ -51,7 +51,7 @@ func TestApproveAndRejectAnAgent(t *testing.T) {
 	f.refused(t, f.post(f.alice, "/hosts/nas/reject", nil), "could not reject")
 	f.storedHost(t, "nas")
 
-	if rec := f.post(f.alice, "/hosts/ghost/approve", nil); rec.Code != 500 {
+	if rec := f.post(f.alice, "/hosts/ghost/approve", nil); rec.Code != 404 {
 		t.Errorf("approving a host nobody knows = %d", rec.Code)
 	}
 }
