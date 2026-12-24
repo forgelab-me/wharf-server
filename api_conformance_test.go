@@ -63,7 +63,7 @@ func (s specDoc) schema(name string) any {
 var supportedKeywords = map[string]bool{
 	"type": true, "properties": true, "required": true, "items": true, "enum": true, "format": true,
 	"$ref": true, "description": true, "examples": true, "default": true, "minimum": true, "maximum": true,
-	"pattern": true, "title": true,
+	"pattern": true, "title": true, "additionalProperties": true,
 }
 
 // check appends what is wrong with value, a decoded JSON value, against schema.
@@ -120,6 +120,9 @@ func (s specDoc) check(schema, value any, path string, errs *[]string) {
 		sort.Strings(keys)
 		for _, k := range keys {
 			p, declared := props[k]
+			if other, open := sc["additionalProperties"].(map[string]any); open && !declared {
+				p, declared = other, true // a map: any key, one kind of value
+			}
 			if !declared {
 				*errs = append(*errs, fmt.Sprintf("%s: %q is not in the contract", path, k))
 				continue

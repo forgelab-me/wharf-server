@@ -46,6 +46,11 @@ tags:
       What describes a stack (scope `stacks:write`) and makes it run (`stacks:deploy`). Either scope alone is
       harmless; **the two together are root on the hosts**, as creating and deploying a stack on the web is. A
       sign-in never gives them: only a personal access token or an API client, made on the web.
+  - name: settings
+    description: |
+      Notifications, vulnerability scanning and secret providers, for administrators, by the rules of the web
+      pages. The `:write` scopes are never given by a sign-in. The webhook URL and provider credentials go in and
+      never come out. Installing the Bitwarden tool, which means accepting its licence, stays on the web.
 
 security:
   - bearerAuth: []
@@ -1552,6 +1557,492 @@ paths:
         "403": {$ref: "#/components/responses/InsufficientScope"}
         "404": {$ref: "#/components/responses/NotFound"}
 
+  /api/v1/notifications:
+    get:
+      operationId: getNotifications
+      x-scope: notifications:read
+      tags: [settings]
+      summary: Where notifications go, and which container alerts are on
+      responses:
+        "200":
+          description: The settings. The webhook URL is never given.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Notifications"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+
+  /api/v1/notifications/target:
+    put:
+      operationId: setNotificationTarget
+      x-scope: notifications:write
+      tags: [settings]
+      summary: Set the webhook notifications are sent to
+      description: |
+        Left out, `url` keeps the stored one.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/NotificationTarget"}
+      responses:
+        "204":
+          description: Saved.
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+    delete:
+      operationId: deleteNotificationTarget
+      x-scope: notifications:write
+      tags: [settings]
+      summary: Stop sending notifications
+      responses:
+        "204":
+          description: Removed.
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+
+  /api/v1/notifications/test:
+    post:
+      operationId: testNotification
+      x-scope: notifications:write
+      tags: [settings]
+      summary: Send a test notification and wait for the webhook's answer
+      responses:
+        "204":
+          description: Sent.
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /api/v1/notifications/alerts:
+    put:
+      operationId: setAlerts
+      x-scope: notifications:write
+      tags: [settings]
+      summary: Choose the container alerts
+      description: |
+        The four are set together: one left out is turned off.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Alerts"}
+      responses:
+        "204":
+          description: Saved.
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+
+  /api/v1/vulnerability-scanning:
+    get:
+      operationId: getVulnerabilityScanning
+      x-scope: scans:read
+      tags: [settings]
+      summary: The scanner, its task and the exploitation data
+      responses:
+        "200":
+          description: The settings and the state.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Scanning"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+    put:
+      operationId: setVulnerabilityScanning
+      x-scope: scans:write
+      tags: [settings]
+      summary: Turn scanning on or off and choose the scanner
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ScanningChoice"}
+      responses:
+        "200":
+          description: Off.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Scanning"}
+        "202":
+          description: Turned on, the scanner is being set up. A 200 answers turning it off.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Scanning"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /api/v1/vulnerability-scanning/scan:
+    post:
+      operationId: scanImages
+      x-scope: scans:write
+      tags: [settings]
+      summary: Scan the images now
+      responses:
+        "202":
+          description: Started.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Scanning"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /api/v1/vulnerability-scanning/update-database:
+    post:
+      operationId: updateScannerDatabase
+      x-scope: scans:write
+      tags: [settings]
+      summary: Download the vulnerability database again
+      responses:
+        "202":
+          description: Started.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Scanning"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /api/v1/vulnerability-scanning/data:
+    delete:
+      operationId: deleteScannerData
+      x-scope: scans:write
+      tags: [settings]
+      summary: Turn scanning off and delete what the scanner downloaded
+      responses:
+        "204":
+          description: Deleted.
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /api/v1/vulnerability-scanning/threat-intel:
+    put:
+      operationId: setExploitationData
+      x-scope: scans:write
+      tags: [settings]
+      summary: Turn the CISA KEV and FIRST EPSS data on or off
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Switch"}
+      responses:
+        "200":
+          description: Saved.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Scanning"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+
+  /api/v1/vulnerability-scanning/threat-intel/refresh:
+    post:
+      operationId: refreshExploitationData
+      x-scope: scans:write
+      tags: [settings]
+      summary: Download the exploitation data again and wait for it
+      responses:
+        "200":
+          description: Refreshed.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Scanning"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /api/v1/secret-providers:
+    get:
+      operationId: listSecretProviders
+      x-scope: secret-providers:read
+      tags: [settings]
+      summary: The shared connections, and what each provider type asks for
+      responses:
+        "200":
+          description: The connections and the types. Credentials are never given.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SecretProviders"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+    post:
+      operationId: createSecretProvider
+      x-scope: secret-providers:write
+      tags: [settings]
+      summary: Create a shared connection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/NewSecretProvider"}
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SecretProvider"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /api/v1/secret-providers/{id}:
+    put:
+      operationId: updateSecretProvider
+      x-scope: secret-providers:write
+      tags: [settings]
+      summary: Change a shared connection
+      description: |
+        Send every setting. Credentials left out stay, **but only while the settings do not change**: they are
+        never carried over to another address. Stacks that sign in with their own credentials keep the settings
+        from being changed here.
+      parameters:
+        - {$ref: "#/components/parameters/ProviderId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/SecretProviderChange"}
+      responses:
+        "200":
+          description: Saved.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SecretProvider"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+    delete:
+      operationId: deleteSecretProvider
+      x-scope: secret-providers:write
+      tags: [settings]
+      summary: Delete a connection no stack uses
+      parameters:
+        - {$ref: "#/components/parameters/ProviderId"}
+      responses:
+        "204":
+          description: Deleted.
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /api/v1/secret-providers/{id}/test:
+    post:
+      operationId: testSecretProvider
+      x-scope: secret-providers:write
+      tags: [settings]
+      summary: Sign in with the connection's default credentials
+      parameters:
+        - {$ref: "#/components/parameters/ProviderId"}
+      responses:
+        "200":
+          description: It works.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ConnectionCheck"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /api/v1/stacks/{id}/secret-bindings:
+    get:
+      operationId: listSecretBindings
+      x-scope: secret-providers:read
+      tags: [settings]
+      summary: How a stack connects to each provider it reads from
+      parameters:
+        - {$ref: "#/components/parameters/StackId"}
+      responses:
+        "200":
+          description: The bindings.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SecretBindings"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /api/v1/stacks/{id}/secret-bindings/{type}:
+    put:
+      operationId: setSecretBinding
+      x-scope: secret-providers:write
+      tags: [settings]
+      summary: Connect a Git stack to a provider
+      description: |
+        `shared` uses a connection as it is, `own` its address with this stack's credentials, `separate` a
+        connection of the stack's own.
+      parameters:
+        - {$ref: "#/components/parameters/StackId"}
+        - {$ref: "#/components/parameters/ProviderType"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/SecretBindingInput"}
+      responses:
+        "204":
+          description: Saved.
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+    delete:
+      operationId: deleteSecretBinding
+      x-scope: secret-providers:write
+      tags: [settings]
+      summary: Disconnect a stack from a provider
+      parameters:
+        - {$ref: "#/components/parameters/StackId"}
+        - {$ref: "#/components/parameters/ProviderType"}
+      responses:
+        "204":
+          description: Removed.
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /api/v1/stacks/{id}/secret-bindings/{type}/test:
+    post:
+      operationId: testSecretBinding
+      x-scope: secret-providers:write
+      tags: [settings]
+      summary: Sign in as the stack would
+      parameters:
+        - {$ref: "#/components/parameters/StackId"}
+        - {$ref: "#/components/parameters/ProviderType"}
+      responses:
+        "200":
+          description: It works.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ConnectionCheck"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /api/v1/stacks/{id}/updates:
+    get:
+      operationId: getStackUpdates
+      x-scope: stacks:read
+      tags: [stacks]
+      summary: What a stack does about newer images and renewed certificates
+      parameters:
+        - {$ref: "#/components/parameters/StackId"}
+      responses:
+        "200":
+          description: The policies and what is waiting.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/StackUpdates"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /api/v1/stacks/{id}/images/{service}/policy:
+    put:
+      operationId: setImagePolicy
+      x-scope: stacks:write
+      tags: [stacks]
+      summary: Change a service's update policy
+      description: |
+        A field left out stays. `auto` also needs `stacks:deploy`. A setting the compose file declares
+        (`wharf.update.*`) is refused with `conflict`.
+      parameters:
+        - {$ref: "#/components/parameters/StackId"}
+        - {$ref: "#/components/parameters/ServiceName"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ImagePolicyChange"}
+      responses:
+        "204":
+          description: Saved.
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /api/v1/stacks/{id}/images/{service}/apply:
+    post:
+      operationId: applyImageUpdate
+      x-scope: stacks:deploy
+      tags: [stacks]
+      summary: Deploy the newer image
+      description: |
+        Works whatever the policy, an update the gate holds back included: the audit log says so.
+      parameters:
+        - {$ref: "#/components/parameters/StackId"}
+        - {$ref: "#/components/parameters/ServiceName"}
+      responses:
+        "202":
+          description: Queued.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Queued"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /api/v1/stacks/{id}/certificates/policy:
+    put:
+      operationId: setCertificatePolicy
+      x-scope: stacks:write
+      tags: [stacks]
+      summary: Change what a stack does about a renewed certificate
+      description: |
+        `auto` also needs `stacks:deploy`.
+      parameters:
+        - {$ref: "#/components/parameters/StackId"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/CertPolicyChange"}
+      responses:
+        "204":
+          description: Saved.
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /api/v1/stacks/{id}/certificates/apply:
+    post:
+      operationId: applyCertificateUpdate
+      x-scope: stacks:deploy
+      tags: [stacks]
+      summary: Deploy the renewed certificates
+      parameters:
+        - {$ref: "#/components/parameters/StackId"}
+      responses:
+        "202":
+          description: Queued.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Queued"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/InsufficientScope"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
   /api/v1/containers/{id}/restart:
     post:
       operationId: restartContainer
@@ -1642,6 +2133,24 @@ components:
         removes them. A client token (`clientToken`) belongs to no account and lasts one hour.
 
   parameters:
+    ProviderId:
+      name: id
+      in: path
+      required: true
+      description: The shared connection's id.
+      schema: {type: string}
+    ProviderType:
+      name: type
+      in: path
+      required: true
+      description: The provider's type, as in the list of providers.
+      schema: {type: string}
+    ServiceName:
+      name: service
+      in: path
+      required: true
+      description: The compose service's name.
+      schema: {type: string}
     ContainerId:
       name: id
       in: path
@@ -1818,12 +2327,169 @@ components:
       enum: ["hosts:read", "hosts:write", "stacks:read", "stacks:write", "stacks:deploy", "containers:read",
              "containers:logs", "containers:operate", "events:read", "backups:read", "git:read", "git:write",
              "registries:read", "registries:write", "containers:write", "images:read", "images:write", "volumes:read",
-             "volumes:write", "networks:read", "networks:write", "backups:write"]
+             "volumes:write", "networks:read", "networks:write", "backups:write", "notifications:read",
+             "notifications:write", "scans:read", "scans:write", "secret-providers:read", "secret-providers:write"]
       description: |
         What a token may do; each operation names its own in `x-scope`. The account's role applies on top, so a scope
-        never gives more than the account has (both `backups` scopes, `git:write`, both `registries` scopes and the removal of
-        images, volumes and networks are for administrators). `containers:logs` is apart from `containers:read` because logs can hold secrets. No `:write`
+        never gives more than the account has (both `backups` scopes, `git:write`, both `registries` scopes, the removal of
+        images, volumes and networks, and the `notifications`, `scans` and `secret-providers` scopes are for
+        administrators). `containers:logs` is apart from `containers:read` because logs can hold secrets. No `:write`
         or `:deploy` scope is ever given by a sign-in.
+
+    Switch:
+      type: object
+      required: [enabled]
+      properties:
+        enabled: {type: boolean}
+    Alerts:
+      type: object
+      required: [oom, unhealthy, crash_loop, heal]
+      properties:
+        oom: {type: boolean}
+        unhealthy: {type: boolean}
+        crash_loop: {type: boolean}
+        heal: {type: boolean}
+    Notifications:
+      type: object
+      required: [configured, kind, alerts]
+      properties:
+        configured: {type: boolean}
+        kind: {type: string, description: "Empty when nothing is configured."}
+        alerts: {$ref: "#/components/schemas/Alerts"}
+    NotificationTarget:
+      type: object
+      required: [kind]
+      properties:
+        kind: {type: string, enum: [slack, discord, ntfy, generic]}
+        url: {type: string}
+    Scanning:
+      type: object
+      required: [enabled, scanner, scanners, busy, phase, task_error, last_pass_at, last_pass_message, threat_intel]
+      properties:
+        enabled: {type: boolean}
+        scanner: {type: string}
+        scanners: {type: array, items: {type: object, required: [name, label, version, installed], properties: {name: {type: string}, label: {type: string}, version: {type: string}, installed: {type: boolean}}}}
+        busy: {type: boolean, description: "A task is running in the background."}
+        phase: {type: string}
+        task_error: {type: string, description: "How the last task failed."}
+        last_pass_at: {type: string, description: "RFC 3339, empty when no pass has run."}
+        last_pass_message: {type: string}
+        threat_intel: {type: object, required: [enabled, refreshed_at, message], properties: {enabled: {type: boolean}, refreshed_at: {type: string}, message: {type: string}}}
+    ScanningChoice:
+      type: object
+      required: [enabled, scanner]
+      properties:
+        enabled: {type: boolean}
+        scanner: {type: string, description: "A name from `scanners`."}
+    SecretProvider:
+      type: object
+      required: [id, name, type, settings, has_credentials, used_by]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        type: {type: string}
+        settings: {type: object, additionalProperties: {type: string}}
+        has_credentials: {type: boolean}
+        used_by: {type: array, items: {type: string}}
+    SecretProviderField:
+      type: object
+      required: [name, label, credential, required, default, options]
+      properties:
+        name: {type: string}
+        label: {type: string}
+        credential: {type: boolean, description: "Goes in `credentials`, not `settings`."}
+        required: {type: boolean}
+        default: {type: string}
+        options: {type: array, items: {type: string}}
+    SecretProviderType:
+      type: object
+      required: [type, label, fields]
+      properties:
+        type: {type: string}
+        label: {type: string}
+        fields: {type: array, items: {$ref: "#/components/schemas/SecretProviderField"}}
+    SecretProviders:
+      type: object
+      required: [providers, types]
+      properties:
+        providers: {type: array, items: {$ref: "#/components/schemas/SecretProvider"}}
+        types: {type: array, items: {$ref: "#/components/schemas/SecretProviderType"}}
+    NewSecretProvider:
+      type: object
+      required: [type, name, settings]
+      properties:
+        type: {type: string}
+        name: {type: string}
+        settings: {type: object, additionalProperties: {type: string}}
+        credentials: {type: object, additionalProperties: {type: string}}
+    SecretProviderChange:
+      type: object
+      required: [name, settings]
+      properties:
+        name: {type: string}
+        settings: {type: object, additionalProperties: {type: string}}
+        credentials: {type: object, additionalProperties: {type: string}}
+        clear_credentials: {type: boolean}
+    ConnectionCheck:
+      type: object
+      required: [source]
+      properties:
+        source: {type: string, description: "Which credentials were used."}
+    SecretBindings:
+      type: object
+      required: [bindings]
+      properties:
+        bindings: {type: array, items: {type: object, required: [type, mode, connection_id, prefixes, has_credentials], properties: {type: {type: string}, mode: {type: string, enum: [shared, own, separate, broken]}, connection_id: {type: string}, prefixes: {type: array, items: {type: string}}, has_credentials: {type: boolean}}}}
+    SecretBindingInput:
+      type: object
+      required: [mode]
+      properties:
+        mode: {type: string, enum: [shared, own, separate]}
+        connection_id: {type: string, description: "`shared` and `own`: the shared connection."}
+        prefixes: {type: array, description: "The paths the stack may read. Needed unless the connection has path rules.", items: {type: string}}
+        settings: {type: object, additionalProperties: {type: string}}
+        credentials: {type: object, additionalProperties: {type: string}}
+    ImagePolicy:
+      type: object
+      required: [service, image, policy, window, block, managed, update_available, blocked_reason]
+      properties:
+        service: {type: string}
+        image: {type: string}
+        policy: {type: string, enum: [pinned, auto, propose]}
+        window: {type: string, description: "When `auto` may apply; empty: any time."}
+        block: {type: string, enum: [never, worse]}
+        managed: {type: array, description: "Settings the compose file owns.", items: {type: string}}
+        update_available: {type: boolean}
+        blocked_reason: {type: string, description: "Why the gate holds the update back, empty when it does not."}
+    CertPolicy:
+      type: object
+      required: [application, common_name, policy, managed, update_available, expires_at]
+      properties:
+        application: {type: string}
+        common_name: {type: string}
+        policy: {type: string, enum: [pinned, auto, propose]}
+        managed: {type: boolean}
+        update_available: {type: boolean}
+        expires_at: {type: string, description: "Of the certificate in use; empty when none is."}
+    StackUpdates:
+      type: object
+      required: [images, certificates]
+      properties:
+        images: {type: array, items: {$ref: "#/components/schemas/ImagePolicy"}}
+        certificates: {type: array, items: {$ref: "#/components/schemas/CertPolicy"}}
+    ImagePolicyChange:
+      type: object
+      properties:
+        policy: {type: string, enum: [pinned, auto, propose]}
+        window: {type: string, description: "Empty: any time."}
+        block: {type: string, enum: [never, worse]}
+    CertPolicyChange:
+      type: object
+      required: [application, common_name, policy]
+      properties:
+        application: {type: string}
+        common_name: {type: string}
+        policy: {type: string, enum: [pinned, auto, propose]}
 
     Enrollment:
       type: object
