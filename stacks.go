@@ -21,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/forgelab-me/wharf-server/internal/store"
 )
@@ -251,6 +252,13 @@ func (a *app) createStackHandler(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+	}
+
+	// git would read an address starting with "-" as an option, and some
+	// options name a program to run.
+	if repo := r.FormValue("repo"); strings.HasPrefix(repo, "-") || strings.IndexFunc(repo, unicode.IsControl) >= 0 {
+		http.Error(w, `invalid repository address: it can't start with "-" or hold control characters`, http.StatusBadRequest)
+		return
 	}
 
 	st := store.Stack{

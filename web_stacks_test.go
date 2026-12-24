@@ -343,6 +343,7 @@ func TestCreateAStack(t *testing.T) {
 		"no name":            {url.Values{"name": {" "}}, 400},
 		"bad schedule":       {url.Values{"name": {"x"}, "trigger": {"polling"}, "poll_schedule": {"often"}}, 400},
 		"bad branch":         {url.Values{"name": {"x"}, "source": {"git"}, "branch": {"--upload-pack=x"}, "compose_path": {"c.yaml"}}, 400},
+		"a repo git would read as an option": {url.Values{"name": {"x"}, "source": {"git"}, "repo": {"--upload-pack=x"}, "branch": {"main"}, "compose_path": {"c.yaml"}}, 400},
 		"unknown connection": {url.Values{"name": {"x"}, "source": {"git"}, "branch": {"main"}, "compose_path": {"c.yaml"}, "git_connection_id": {"nope"}}, 400},
 		// Today's behaviour, and it is wrong: the key is generated before the
 		// stack is stored, so a taken name fails on the key (500, with the

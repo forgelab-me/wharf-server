@@ -191,7 +191,7 @@ func lsRemoteSha(a *app, st store.Stack) (string, error) {
 		env = append(env, "GIT_SSH_COMMAND="+sshCommand)
 	}
 
-	gitArgs = append(gitArgs, "ls-remote", "--heads", st.Repo, st.Branch)
+	gitArgs = append(gitArgs, "ls-remote", "--heads", "--", st.Repo, st.Branch)
 	cmd := exec.Command("git", gitArgs...)
 	cmd.Env = env
 
