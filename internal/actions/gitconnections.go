@@ -3,6 +3,7 @@ package actions
 import (
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 
 	"github.com/forgelab-me/wharf-server/internal/store"
@@ -50,7 +51,7 @@ type NewGitConnection struct {
 	Username, Password string // http_password; the password is never read back
 }
 
-// Create stores a new connection, then its credential.
+// Create stores a new connection with its credential, or nothing at all.
 func (g GitConnections) Create(n NewGitConnection) (store.GitConnection, error) {
 	c := store.GitConnection{Name: strings.TrimSpace(n.Name), AuthKind: n.AuthKind}
 	c.ID = Slugify(c.Name)
@@ -59,26 +60,40 @@ func (g GitConnections) Create(n NewGitConnection) (store.GitConnection, error) 
 		return c, refuse(KindInvalid, "missing or invalid connection name")
 	case c.AuthKind != "ssh_key" && c.AuthKind != "http_password":
 		return c, refuse(KindInvalid, `the kind is "ssh_key" or "http_password"`)
+	case c.AuthKind == "http_password" && (n.Username == "" || n.Password == ""):
+		return c, refuse(KindInvalid, "username and password are required")
+	}
+	// Checked first: the clean-up below must never reach another connection.
+	if _, err := g.connection(c.ID); err == nil {
+		return c, refuse(KindConflict, "could not create connection: name already taken")
+	} else if KindOf(err) != KindNotFound {
+		return c, err
 	}
 	if err := g.DB.CreateGitConnection(c.ID, c.Name, c.AuthKind); err != nil {
-		return c, &Error{Kind: KindConflict, Message: "could not create connection (name already taken?): " + err.Error(), cause: err}
+		return c, err
 	}
+
+	var err error
 	switch {
 	case c.AuthKind == "http_password":
-		if n.Username == "" || n.Password == "" {
-			return c, refuse(KindInvalid, "username and password are required")
-		}
-		if err := g.Keys.ImportConnectionHTTPCredential(c.ID, n.Username, n.Password); err != nil {
-			return c, fmt.Errorf("store credential: %w", err)
+		if e := g.Keys.ImportConnectionHTTPCredential(c.ID, n.Username, n.Password); e != nil {
+			err = fmt.Errorf("store credential: %w", e)
 		}
 	case n.Import:
-		if _, err := g.Keys.ImportConnectionSSHKey(c.ID, n.PrivateKey); err != nil {
-			return c, &Error{Kind: KindInvalid, Message: "could not import key: " + err.Error(), cause: err}
+		if _, e := g.Keys.ImportConnectionSSHKey(c.ID, n.PrivateKey); e != nil {
+			err = &Error{Kind: KindInvalid, Message: "could not import key: " + e.Error(), cause: e}
 		}
 	default:
-		if _, err := g.Keys.GenerateConnectionSSHKeypair(c.ID); err != nil {
-			return c, fmt.Errorf("generate key: %w", err)
+		if _, e := g.Keys.GenerateConnectionSSHKeypair(c.ID); e != nil {
+			err = fmt.Errorf("generate key: %w", e)
 		}
+	}
+	if err != nil {
+		// A connection without its credential is of no use and holds the name.
+		if cleanup := g.remove(c.ID); cleanup != nil {
+			log.Println("create git connection", c.ID, "- could not remove what was left:", cleanup)
+		}
+		return c, err
 	}
 	return c, nil
 }
