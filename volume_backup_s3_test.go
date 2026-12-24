@@ -64,7 +64,7 @@ func TestS3FieldsAreValidatedLikeTheAgentDoes(t *testing.T) {
 		return s3Fields{Name: "s3", Endpoint: "https://s3.example.lan:7070", Bucket: "wharf-backups", Prefix: "prod", Region: "eu-west-1",
 			AccessKey: "AKIAEXAMPLE", SecretKey: "the-s3-secret-key"}
 	}
-	if err := base().validate(true); err != nil {
+	if err := base().Validate(true); err != nil {
 		t.Fatalf("a good destination: %v", err)
 	}
 	for name, mutate := range map[string]func(*s3Fields){
@@ -90,18 +90,18 @@ func TestS3FieldsAreValidatedLikeTheAgentDoes(t *testing.T) {
 	} {
 		f := base()
 		mutate(&f)
-		if f.validate(true) == nil {
+		if f.Validate(true) == nil {
 			t.Errorf("%s must be refused", name)
 		}
 	}
 	f := base()
 	f.SecretKey, f.Prefix, f.Region = "", "", ""
-	if err := f.validate(false); err != nil {
+	if err := f.Validate(false); err != nil {
 		t.Errorf("an edit may leave the secret blank, and prefix and region are optional: %v", err)
 	}
 	f = base()
 	f.CAPEM = testCAPEM(t)
-	if err := f.validate(true); err != nil {
+	if err := f.Validate(true); err != nil {
 		t.Errorf("a CA over https: %v", err)
 	}
 }

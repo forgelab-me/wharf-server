@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -144,7 +145,7 @@ func TestDestinationFieldsAreValidatedLikeTheAgentDoes(t *testing.T) {
 	base := func() smbFields {
 		return smbFields{Name: "nas", Server: "nas.example.lan", Share: "backups", Folder: "wharf", Version: "3.0", Username: "u", Password: "p"}
 	}
-	if err := base().validate(true); err != nil {
+	if err := base().Validate(true); err != nil {
 		t.Fatalf("a good destination: %v", err)
 	}
 	for name, mutate := range map[string]func(*smbFields){
@@ -162,13 +163,13 @@ func TestDestinationFieldsAreValidatedLikeTheAgentDoes(t *testing.T) {
 	} {
 		f := base()
 		mutate(&f)
-		if f.validate(true) == nil {
+		if f.Validate(true) == nil {
 			t.Errorf("%s must be refused", name)
 		}
 	}
 	f := base()
 	f.Password = ""
-	if err := f.validate(false); err != nil {
+	if err := f.Validate(false); err != nil {
 		t.Errorf("an edit may leave the password blank: %v", err)
 	}
 }
@@ -199,7 +200,7 @@ func TestCreatingADestinationShowsTheRepositoryPasswordOnceAndKeepsSecretsOutOfT
 			t.Errorf("a password reached the audit log: %+v", e)
 		}
 	}
-	if !contains(actions, "volume_backup.destination_create") || !contains(actions, "volume_backup.repo_password_reveal") {
+	if !slices.Contains(actions, "volume_backup.destination_create") || !slices.Contains(actions, "volume_backup.repo_password_reveal") {
 		t.Errorf("audit = %v", actions)
 	}
 
